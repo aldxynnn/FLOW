@@ -1,0 +1,105 @@
+import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { OpsWebSocketEvent, TripResponse } from '../api/types';
+import { useAuthStore } from '../stores/authStore';
+import { useOpsStore } from '../stores/opsStore';
+import { OpsWebSocketClient } from './wsClient';
+
+export function useOpsWebSocket(): { reconnectNow: () => void } {
+  const queryClient = useQueryClient();
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const clientRef = useRef<OpsWebSocketClient | null>(null);
+
+  useEffect(() => {
+    if (!accessToken || !user) {
+      clientRef.current?.disconnect();
+      clientRef.current = null;
+      return;
+    }
+
+    const handleEvent = (event: OpsWebSocketEvent) => {
+      const ops = useOpsStore.getState();
+      ops.markEventReceived();
+
+      switch (event.type) {
+        case 'trip.created':
+        case 'trip.assigned':
+        case 'trip.started':
+        case 'trip.completed':
+        case 'trip.cancelled':
+        case 'trip.location': {
+          const updated = event.data;
+          queryClient.setQueryData<TripResponse[]>(['trips'], (prev) => {
+            if (!prev) return [updated];
+            const exists = prev.some((t) => t.id === updated.id);
+            return exists
+              ? prev.map((t) => (t.id === updated.id ? updated : t))
+              : [updated, ...prev];
+          });
+          queryClient.setQueryData<TripResponse>(['trip', updated.id], updated);
+          if (event.type === 'trip.location' || event.type === 'trip.completed') {
+            void queryClient.invalidateQueries({ queryKey: ['trip-route', updated.id] });
+          }
+          if (event.type !== 'trip.location') {
+            void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
+          }
+          break;
+        }
+        case 'trip.pod': {
+          void queryClient.invalidateQueries({ queryKey: ['trip-pod', event.data.tripId] });
+          ops.addToast(`POD submitted for trip #${event.data.tripId}`, 'success');
+          break;
+        }
+        case 'trip.issue.reported': {
+          void queryClient.invalidateQueries({ queryKey: ['trip-issues', event.data.tripId] });
+          ops.pushIssueAlert(event.data);
+          ops.addToast(
+            `Issue reported on ${event.data.tripCode} (${event.data.severity})`,
+            event.data.severity === 'CRITICAL' || event.data.severity === 'HIGH'
+              ? 'error'
+              : 'warning'
+          );
+          break;
+        }
+        case 'trip.issue.updated': {
+          void queryClient.invalidateQueries({ queryKey: ['trip-issues', event.data.tripId] });
+          ops.syncIssueAlert(event.data);
+          break;
+        }
+        case 'vehicle.status':
+        case 'vehicle.maintenance': {
+          void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
+          if (event.type === 'vehicle.maintenance') {
+            void queryClient.invalidateQueries({
+              queryKey: ['vehicle-maintenance', event.data.vehicleId]
+            });
+          }
+          break;
+        }
+      }
+    };
+
+    const client = new OpsWebSocketClient({
+      onStatusChange: (status, retryCount) => {
+        useOpsStore.getState().setWsStatus(status, retryCount);
+      },
+      onEvent: handleEvent
+    });
+
+    clientRef.current = client;
+    void client.connect();
+
+    return () => {
+      client.disconnect();
+      if (clientRef.current === client) {
+        clientRef.current = null;
+      }
+    };
+  }, [accessToken, user, queryClient]);
+
+  return {
+    reconnectNow: () => clientRef.current?.reconnectNow()
+  };
+}

@@ -1,0 +1,284 @@
+export type Role = 'ADMIN' | 'FLEET_MANAGER' | 'DISPATCHER' | 'DRIVER';
+
+export type TripStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export type VehicleStatus = 'AVAILABLE' | 'ON_TRIP' | 'MAINTENANCE';
+
+export type MaintenanceStatus =
+  | 'SCHEDULED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export type TripIssueCategory =
+  | 'VEHICLE_BREAKDOWN'
+  | 'TRAFFIC_DELAY'
+  | 'ROUTE_BLOCKED'
+  | 'CARGO_DAMAGE'
+  | 'CUSTOMER_UNAVAILABLE'
+  | 'OTHER';
+
+export type TripIssueSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export type TripIssueStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+
+export interface FieldValidationError {
+  field: string;
+  message: string;
+}
+
+export interface ApiError {
+  timestamp: string;
+  status: number;
+  error: string;
+  code: string;
+  message: string;
+  path?: string | null;
+  fieldErrors?: FieldValidationError[] | null;
+}
+
+export interface PageResponse<T> {
+  items: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  role: Role;
+  username: string;
+}
+
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
+export interface LogoutRequest {
+  refreshToken?: string;
+  allDevices?: boolean;
+}
+
+export interface WsTicketResponse {
+  ticket: string;
+  expiresIn: number;
+}
+
+export interface MeResponse {
+  username: string;
+  role: Role;
+}
+
+export interface DashboardSummary {
+  activeTrips: number;
+  assignedTrips: number;
+  completedTrips: number;
+  totalTrips: number;
+  activeDrivers: number;
+  activeVehicles: number;
+  availableVehicles: number;
+}
+
+export interface TripResponse {
+  id: number;
+  code: string;
+  origin: string;
+  destination: string;
+  vehiclePlate: string;
+  driverUsername: string;
+  status: TripStatus;
+  etaMinutes: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  lastLocationAt: string | null;
+}
+
+export interface CreateTripRequest {
+  origin: string;
+  destination: string;
+  vehiclePlate: string;
+  driverUsername: string;
+  etaMinutes?: number | null;
+}
+
+export interface AssignTripRequest {
+  driverUsername: string;
+}
+
+export interface CancelTripRequest {
+  reason?: string | null;
+}
+
+export interface TripLocationResponse {
+  latitude: number;
+  longitude: number;
+  recordedAt: string;
+}
+
+export interface TripRouteResponse {
+  tripId: number;
+  tripCode: string;
+  status: TripStatus;
+  pointCount: number;
+  totalDistanceMeters: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  coordinates: [number, number][];
+  points: TripLocationResponse[];
+}
+
+export interface TripPodResponse {
+  id: number;
+  tripId: number;
+  driverUsername: string;
+  recipientName: string;
+  notes: string | null;
+  hasPhoto: boolean;
+  photoUrl: string | null;
+  photoContentType: string | null;
+  photoSizeBytes: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  submittedBy: string;
+  submittedAt: string;
+}
+
+export interface TripIssueResponse {
+  id: number;
+  tripId: number;
+  tripCode: string;
+  driverUsername: string;
+  category: TripIssueCategory;
+  severity: TripIssueSeverity;
+  status: TripIssueStatus;
+  description: string;
+  latitude: number | null;
+  longitude: number | null;
+  reportedBy: string;
+  reportedAt: string;
+  resolutionNote: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+}
+
+export interface UpdateTripIssueRequest {
+  status: TripIssueStatus;
+  resolutionNote?: string | null;
+}
+
+export interface TripExportFilter {
+  status?: TripStatus;
+  driverUsername?: string;
+  vehiclePlate?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface VehicleResponse {
+  id: number;
+  plateNumber: string;
+  model: string;
+  type: string;
+  status: VehicleStatus;
+  lastMaintenanceAt: string | null;
+  nextMaintenanceAt: string | null;
+  maintenanceNotes: string | null;
+}
+
+export interface VehicleRequest {
+  plateNumber: string;
+  model: string;
+  type: string;
+  status?: VehicleStatus;
+}
+
+export interface VehicleMaintenanceResponse {
+  id: number;
+  vehicleId: number;
+  plateNumber: string;
+  title: string;
+  description: string | null;
+  status: MaintenanceStatus;
+  scheduledAt: string;
+  completedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CreateMaintenanceRequest {
+  title: string;
+  description?: string | null;
+  scheduledAt: string;
+  status?: MaintenanceStatus;
+}
+
+export interface UpdateMaintenanceRequest {
+  status: MaintenanceStatus;
+  description?: string | null;
+}
+
+export interface AuditLogResponse {
+  id: number;
+  actorUsername: string;
+  actorRole: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  details: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogFilter {
+  actorUsername?: string;
+  action?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface UserResponse {
+  id: number;
+  username: string;
+  role: Role;
+  enabled: boolean;
+}
+
+export interface CreateUserRequest {
+  username: string;
+  password: string;
+  role: Role;
+  enabled?: boolean;
+}
+
+export interface DriverSummary {
+  username: string;
+  role: Role;
+  enabled: boolean;
+}
+
+export type OpsWebSocketEvent =
+  | { type: 'trip.created'; data: TripResponse }
+  | { type: 'trip.assigned'; data: TripResponse }
+  | { type: 'trip.started'; data: TripResponse }
+  | { type: 'trip.completed'; data: TripResponse }
+  | { type: 'trip.cancelled'; data: TripResponse }
+  | { type: 'trip.location'; data: TripResponse }
+  | { type: 'trip.pod'; data: TripPodResponse }
+  | { type: 'trip.issue.reported'; data: TripIssueResponse }
+  | { type: 'trip.issue.updated'; data: TripIssueResponse }
+  | { type: 'vehicle.status'; data: VehicleResponse }
+  | { type: 'vehicle.maintenance'; data: VehicleMaintenanceResponse };
