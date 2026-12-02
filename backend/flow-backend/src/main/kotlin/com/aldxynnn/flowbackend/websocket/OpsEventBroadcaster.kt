@@ -1,10 +1,10 @@
 package com.aldxynnn.flowbackend.websocket
 
 import com.aldxynnn.flowbackend.auth.Role
-import com.aldxynnn.flowbackend.trip.TripResponse
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator
@@ -35,6 +35,18 @@ class OpsEventBroadcaster(
 
     fun remove(session: WebSocketSession) {
         sessions.remove(session.id)
+    }
+
+    fun disconnectUser(username: String) {
+        sessions.entries.forEach { (id, session) ->
+            val sessionUser = session.attributes["username"] as? String
+            if (sessionUser == username) {
+                sessions.remove(id)
+                if (session.isOpen) {
+                    runCatching { session.close(CloseStatus.POLICY_VIOLATION) }
+                }
+            }
+        }
     }
 
     fun broadcast(type: String, data: Any) {
@@ -80,7 +92,7 @@ class OpsEventBroadcaster(
             Role.ADMIN, Role.FLEET_MANAGER, Role.DISPATCHER -> true
             Role.DRIVER -> {
                 val username = session.attributes["username"] as? String
-                data is TripResponse && username != null && data.driverUsername == username
+                data is DriverScopedEvent && username != null && data.driverUsername == username
             }
         }
     }

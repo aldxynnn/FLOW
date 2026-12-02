@@ -18,7 +18,7 @@ data class CreateUserRequest(
     @field:NotBlank @field:Size(max = 80) val username: String,
     @field:NotBlank @field:Size(min = 8, max = 120) val password: String,
     val role: Role,
-    val enabled: Boolean = true
+    val enabled: Boolean? = null
 )
 
 data class SetUserEnabledRequest(val enabled: Boolean)

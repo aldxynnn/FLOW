@@ -9,6 +9,7 @@ import org.springframework.core.env.Profiles
 import org.springframework.stereotype.Service
 import java.nio.charset.StandardCharsets
 import java.util.Date
+import java.util.UUID
 
 @Service
 class JwtService @Autowired constructor(
@@ -37,18 +38,30 @@ class JwtService @Autowired constructor(
     }
 
     fun generate(user: User): String = Jwts.builder()
+        .id(UUID.randomUUID().toString())
         .subject(user.username)
         .claim("role", user.role.name)
+        .claim("type", ACCESS_TOKEN_TYPE)
         .issuedAt(Date())
         .expiration(Date(System.currentTimeMillis() + expirationMs))
         .signWith(key)
         .compact()
 
-    fun username(token: String): String =
-        Jwts.parser()
+    fun username(token: String): String {
+        val payload = Jwts.parser()
             .verifyWith(key)
             .build()
             .parseSignedClaims(token)
             .payload
-            .subject
+
+        val tokenType = payload["type"] as? String
+        require(tokenType == null || tokenType == ACCESS_TOKEN_TYPE) { "Invalid token type" }
+        return payload.subject
+    }
+
+    fun accessExpirationSeconds(): Long = (expirationMs / 1000L).coerceAtLeast(1L)
+
+    companion object {
+        const val ACCESS_TOKEN_TYPE = "access"
+    }
 }

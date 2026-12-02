@@ -2,9 +2,13 @@ package com.aldxynnn.flowbackend.websocket
 
 import com.aldxynnn.flowbackend.auth.JwtService
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.auth.WebSocketTicketService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.server.ServerHttpRequest
+import org.springframework.http.server.ServerHttpResponse
 import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketHandler
@@ -14,8 +18,6 @@ import org.springframework.web.socket.config.annotation.WebSocketConfigurer
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 import org.springframework.web.socket.handler.TextWebSocketHandler
 import org.springframework.web.socket.server.HandshakeInterceptor
-import org.springframework.http.server.ServerHttpRequest
-import org.springframework.http.server.ServerHttpResponse
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -26,6 +28,7 @@ class OpsWebSocketConfig(
     private val broadcaster: OpsEventBroadcaster,
     private val jwtService: JwtService,
     private val users: UserRepository,
+    private val ticketService: WebSocketTicketService,
     @Value("\${flow.websocket.allowed-origins}") private val allowedOrigins: String
 ) : WebSocketConfigurer {
     override fun registerWebSocketHandlers(registry: WebSocketHandlerRegistry) {
@@ -36,14 +39,15 @@ class OpsWebSocketConfig(
         }
 
         registry.addHandler(handler, "/ws/ops")
-            .addInterceptors(AuthHandshakeInterceptor(jwtService, users))
+            .addInterceptors(AuthHandshakeInterceptor(jwtService, users, ticketService))
             .setAllowedOriginPatterns(*allowedOrigins.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray())
     }
 }
 
 private class AuthHandshakeInterceptor(
     private val jwtService: JwtService,
-    private val users: UserRepository
+    private val users: UserRepository,
+    private val ticketService: WebSocketTicketService
 ) : HandshakeInterceptor {
     override fun beforeHandshake(
         request: ServerHttpRequest,
@@ -51,10 +55,29 @@ private class AuthHandshakeInterceptor(
         wsHandler: WebSocketHandler,
         attributes: MutableMap<String, Any>
     ): Boolean {
+        val ticket = parseQueryParam(request.uri, "ticket")
+        if (!ticket.isNullOrBlank()) {
+            val entry = ticketService.consume(ticket)
+            if (entry != null) {
+                val user = users.findByUsername(entry.username)
+                if (user != null && user.enabled) {
+                    attributes["username"] = user.username
+                    attributes["role"] = user.role
+                    return true
+                }
+            }
+            response.setStatusCode(HttpStatus.UNAUTHORIZED)
+            return false
+        }
+
         val token = request.headers.getFirst(HttpHeaders.AUTHORIZATION)?.removePrefix("Bearer ")?.trim()
-            ?: parseQueryToken(request.uri)
-            ?: return false
-        return runCatching {
+            ?: parseQueryParam(request.uri, "access_token")
+        if (token.isNullOrBlank()) {
+            response.setStatusCode(HttpStatus.UNAUTHORIZED)
+            return false
+        }
+
+        val authenticated = runCatching {
             val username = jwtService.username(token)
             val user = users.findByUsername(username)
             if (user == null || !user.enabled) false else {
@@ -63,6 +86,11 @@ private class AuthHandshakeInterceptor(
                 true
             }
         }.getOrDefault(false)
+
+        if (!authenticated) {
+            response.setStatusCode(HttpStatus.UNAUTHORIZED)
+        }
+        return authenticated
     }
 
     override fun afterHandshake(
@@ -72,10 +100,10 @@ private class AuthHandshakeInterceptor(
         exception: Exception?
     ) = Unit
 
-    private fun parseQueryToken(uri: URI): String? =
+    private fun parseQueryParam(uri: URI, name: String): String? =
         uri.rawQuery?.split('&')?.mapNotNull { part ->
             val pair = part.split('=', limit = 2)
-            if (pair.firstOrNull() == "access_token") {
+            if (pair.firstOrNull() == name) {
                 pair.getOrNull(1)?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
             } else {
                 null

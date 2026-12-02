@@ -1,17 +1,29 @@
 package com.aldxynnn.flowbackend.trip
 
+import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.common.ConflictException
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
+import io.micrometer.core.instrument.MeterRegistry
+import jakarta.persistence.criteria.Predicate
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.web.multipart.MultipartFile
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Service
 class TripService(
@@ -19,8 +31,14 @@ class TripService(
     private val users: UserRepository,
     private val vehicles: VehicleRepository,
     private val broadcaster: OpsEventBroadcaster,
-    private val locationHistory: TripLocationRepository
+    private val locationHistory: TripLocationRepository,
+    private val pods: TripPodRepository,
+    private val issues: TripIssueRepository,
+    private val podStorage: PodStorageService,
+    private val auditService: AuditService,
+    private val meterRegistry: MeterRegistry
 ) {
+    @Transactional(readOnly = true)
     fun listFor(username: String, role: Role): List<TripResponse> {
         val source = if (role == Role.DRIVER) {
             trips.findAllByDriverUsernameOrderByIdDesc(username)
@@ -28,6 +46,15 @@ class TripService(
             trips.findAllByOrderByIdDesc()
         }
         return source.map(TripResponse::from)
+    }
+
+    @Transactional(readOnly = true)
+    fun getById(id: Long, username: String, role: Role): TripResponse {
+        val trip = get(id)
+        if (role == Role.DRIVER) {
+            ensureAssignedDriver(trip, username)
+        }
+        return TripResponse.from(trip)
     }
 
     @Transactional
@@ -47,11 +74,19 @@ class TripService(
                 destination = request.destination.trim(),
                 vehiclePlate = normalizedPlate,
                 driverUsername = request.driverUsername.trim(),
-                etaMinutes = request.etaMinutes
+                etaMinutes = request.etaMinutes ?: 0
             )
         )
         vehicle.status = VehicleStatus.ON_TRIP
         vehicles.save(vehicle)
+
+        meterRegistry.counter("flow.trips.transitions.total", "action", "create").increment()
+        auditService.record(
+            action = "TRIP_CREATED",
+            entityType = "TRIP",
+            entityId = trip.id?.toString(),
+            details = "Created trip ${trip.code} (${trip.vehiclePlate} -> ${trip.driverUsername})"
+        )
         return TripResponse.from(trip).also { broadcastAfterCommit("trip.created", it) }
     }
 
@@ -63,9 +98,19 @@ class TripService(
         require(trip.status !in NON_REASSIGNABLE_STATUSES) {
             "Trip in status ${trip.status} cannot be reassigned"
         }
+        val previousDriver = trip.driverUsername
         trip.driverUsername = request.driverUsername.trim()
         trip.status = TripStatus.ASSIGNED
-        return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.assigned", it) }
+        val saved = trips.save(trip)
+
+        meterRegistry.counter("flow.trips.transitions.total", "action", "assign").increment()
+        auditService.record(
+            action = "TRIP_ASSIGNED",
+            entityType = "TRIP",
+            entityId = saved.id?.toString(),
+            details = "Reassigned trip ${saved.code} from $previousDriver to ${saved.driverUsername}"
+        )
+        return TripResponse.from(saved).also { broadcastAfterCommit("trip.assigned", it) }
     }
 
     @Transactional
@@ -76,7 +121,16 @@ class TripService(
         trip.status = TripStatus.IN_PROGRESS
         vehicles.findByPlateNumber(trip.vehiclePlate)?.let { it.status = VehicleStatus.ON_TRIP; vehicles.save(it) }
         trip.startedAt = Instant.now()
-        return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.started", it) }
+        val saved = trips.save(trip)
+
+        meterRegistry.counter("flow.trips.transitions.total", "action", "start").increment()
+        auditService.record(
+            action = "TRIP_STARTED",
+            entityType = "TRIP",
+            entityId = saved.id?.toString(),
+            details = "Driver $username started trip ${saved.code}"
+        )
+        return TripResponse.from(saved).also { broadcastAfterCommit("trip.started", it) }
     }
 
     @Transactional
@@ -85,10 +139,55 @@ class TripService(
         ensureAssignedDriver(trip, username)
         require(trip.status == TripStatus.IN_PROGRESS) { "Trip must be in progress before completion" }
         trip.status = TripStatus.COMPLETED
-        vehicles.findByPlateNumber(trip.vehiclePlate)?.let { it.status = VehicleStatus.AVAILABLE; vehicles.save(it) }
+        vehicles.findByPlateNumber(trip.vehiclePlate)?.let {
+            if (it.status == VehicleStatus.ON_TRIP) {
+                it.status = VehicleStatus.AVAILABLE
+                vehicles.save(it)
+            }
+        }
         trip.completedAt = Instant.now()
         trip.etaMinutes = 0
-        return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.completed", it) }
+        val saved = trips.save(trip)
+
+        meterRegistry.counter("flow.trips.transitions.total", "action", "complete").increment()
+        auditService.record(
+            action = "TRIP_COMPLETED",
+            entityType = "TRIP",
+            entityId = saved.id?.toString(),
+            details = "Driver $username completed trip ${saved.code}"
+        )
+        return TripResponse.from(saved).also { broadcastAfterCommit("trip.completed", it) }
+    }
+
+    @Transactional
+    fun cancel(id: Long, role: Role, request: CancelTripRequest?): TripResponse {
+        val trip = get(id)
+        if (trip.status == TripStatus.COMPLETED || trip.status == TripStatus.CANCELLED) {
+            throw ConflictException("Trip in status ${trip.status} cannot be cancelled")
+        }
+        if (trip.status == TripStatus.IN_PROGRESS && role == Role.DISPATCHER) {
+            throw AccessDeniedException("Only ADMIN or FLEET_MANAGER can cancel an in-progress trip")
+        }
+
+        trip.status = TripStatus.CANCELLED
+        trip.etaMinutes = 0
+        vehicles.findByPlateNumber(trip.vehiclePlate)?.let {
+            if (it.status == VehicleStatus.ON_TRIP) {
+                it.status = VehicleStatus.AVAILABLE
+                vehicles.save(it)
+            }
+        }
+        val saved = trips.save(trip)
+
+        meterRegistry.counter("flow.trips.transitions.total", "action", "cancel").increment()
+        val reason = request?.reason?.trim()?.takeIf { it.isNotEmpty() }
+        auditService.record(
+            action = "TRIP_CANCELLED",
+            entityType = "TRIP",
+            entityId = saved.id?.toString(),
+            details = "Cancelled trip ${saved.code}" + (reason?.let { " (reason: $it)" } ?: "")
+        )
+        return TripResponse.from(saved).also { broadcastAfterCommit("trip.cancelled", it) }
     }
 
     @Transactional
@@ -96,8 +195,7 @@ class TripService(
         val trip = get(id)
         ensureAssignedDriver(trip, username)
         require(trip.status == TripStatus.IN_PROGRESS) { "Location can only be updated for an active trip" }
-        require(request.latitude.isFinite() && request.latitude in -90.0..90.0) { "Latitude out of range" }
-        require(request.longitude.isFinite() && request.longitude in -180.0..180.0) { "Longitude out of range" }
+        validateCoordinates(request.latitude, request.longitude)
         val now = Instant.now()
         trip.latitude = request.latitude
         trip.longitude = request.longitude
@@ -110,6 +208,7 @@ class TripService(
                 recordedAt = now
             )
         )
+        meterRegistry.counter("flow.trips.locations.total").increment()
         return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.location", it) }
     }
 
@@ -138,6 +237,307 @@ class TripService(
         } else {
             emptyList()
         }
+    }
+
+    @Transactional(readOnly = true)
+    fun route(id: Long, username: String, role: Role): TripRouteResponse {
+        val trip = get(id)
+        if (role == Role.DRIVER) {
+            ensureAssignedDriver(trip, username)
+        }
+        val points = locations(id, username, role)
+        val coordinates = points.map { listOf(it.longitude, it.latitude) }
+        val totalDistanceMeters = calculateTotalDistanceMeters(points)
+        return TripRouteResponse(
+            tripId = requireNotNull(trip.id),
+            tripCode = trip.code,
+            status = trip.status,
+            pointCount = points.size,
+            totalDistanceMeters = totalDistanceMeters,
+            startedAt = trip.startedAt,
+            completedAt = trip.completedAt,
+            coordinates = coordinates,
+            points = points
+        )
+    }
+
+    @Transactional
+    fun submitPod(
+        id: Long,
+        username: String,
+        recipientName: String,
+        notes: String?,
+        latitude: Double?,
+        longitude: Double?,
+        photo: MultipartFile?
+    ): TripPodResponse {
+        val trip = get(id)
+        ensureAssignedDriver(trip, username)
+        if (trip.status != TripStatus.IN_PROGRESS && trip.status != TripStatus.COMPLETED) {
+            throw ConflictException("Proof of delivery can only be submitted for IN_PROGRESS or COMPLETED trips")
+        }
+        val cleanRecipient = recipientName.trim()
+        require(cleanRecipient.isNotEmpty() && cleanRecipient.length <= 120) {
+            "Recipient name must be between 1 and 120 characters"
+        }
+        if (latitude != null || longitude != null) {
+            require(latitude != null && longitude != null) { "Both latitude and longitude are required together" }
+            validateCoordinates(latitude, longitude)
+        }
+
+        val existing = pods.findByTripId(id)
+        val storedPhoto = if (photo != null && !photo.isEmpty) {
+            podStorage.store(id, photo)
+        } else {
+            null
+        }
+
+        val pod = existing ?: TripPod(
+            tripId = id,
+            recipientName = cleanRecipient,
+            submittedBy = username
+        )
+        val oldPhotoPath = pod.photoPath
+        pod.recipientName = cleanRecipient
+        pod.notes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        pod.latitude = latitude
+        pod.longitude = longitude
+        pod.submittedBy = username
+        pod.submittedAt = Instant.now()
+        if (storedPhoto != null) {
+            pod.photoPath = storedPhoto.relativePath
+            pod.photoContentType = storedPhoto.contentType
+            pod.photoSizeBytes = storedPhoto.sizeBytes
+        }
+
+        val saved = pods.save(pod)
+        if (storedPhoto != null && oldPhotoPath != null && oldPhotoPath != storedPhoto.relativePath) {
+            runCatching { podStorage.deleteIfExists(oldPhotoPath) }
+        }
+
+        auditService.record(
+            action = "TRIP_POD_SUBMITTED",
+            entityType = "TRIP",
+            entityId = id.toString(),
+            details = "Submitted POD for ${trip.code} (recipient=${saved.recipientName}, hasPhoto=${saved.photoPath != null})"
+        )
+
+        val response = TripPodResponse.from(saved, trip.driverUsername)
+        broadcastAfterCommit("trip.pod", response)
+        return response
+    }
+
+    @Transactional(readOnly = true)
+    fun getPod(id: Long, username: String, role: Role): TripPodResponse {
+        val trip = get(id)
+        if (role == Role.DRIVER) {
+            ensureAssignedDriver(trip, username)
+        }
+        val pod = pods.findByTripId(id) ?: throw NoSuchElementException("Proof of delivery not found")
+        return TripPodResponse.from(pod, trip.driverUsername)
+    }
+
+    @Transactional(readOnly = true)
+    fun getPodPhoto(id: Long, username: String, role: Role): Pair<String, ByteArray> {
+        val trip = get(id)
+        if (role == Role.DRIVER) {
+            ensureAssignedDriver(trip, username)
+        }
+        val pod = pods.findByTripId(id) ?: throw NoSuchElementException("Proof of delivery not found")
+        val path = pod.photoPath ?: throw NoSuchElementException("POD photo not found")
+        val contentType = pod.photoContentType ?: "application/octet-stream"
+        return contentType to podStorage.load(path)
+    }
+
+    @Transactional
+    fun reportIssue(id: Long, username: String, request: ReportTripIssueRequest): TripIssueResponse {
+        val trip = get(id)
+        ensureAssignedDriver(trip, username)
+        if (trip.status != TripStatus.ASSIGNED && trip.status != TripStatus.IN_PROGRESS) {
+            throw ConflictException("Issues can only be reported on ASSIGNED or IN_PROGRESS trips")
+        }
+        if (request.latitude != null || request.longitude != null) {
+            require(request.latitude != null && request.longitude != null) {
+                "Both latitude and longitude are required together"
+            }
+            validateCoordinates(request.latitude, request.longitude)
+        }
+
+        val saved = issues.save(
+            TripIssue(
+                tripId = id,
+                category = request.category,
+                severity = request.severity ?: TripIssueSeverity.MEDIUM,
+                status = TripIssueStatus.OPEN,
+                description = request.description.trim(),
+                latitude = request.latitude,
+                longitude = request.longitude,
+                reportedBy = username,
+                reportedAt = Instant.now()
+            )
+        )
+        meterRegistry.counter("flow.trips.issues.total", "category", saved.category.name).increment()
+        auditService.record(
+            action = "TRIP_ISSUE_REPORTED",
+            entityType = "TRIP_ISSUE",
+            entityId = saved.id?.toString(),
+            details = "Driver $username reported ${saved.category} (${saved.severity}) on ${trip.code}"
+        )
+
+        val response = TripIssueResponse.from(saved, trip)
+        broadcastAfterCommit("trip.issue.reported", response)
+        return response
+    }
+
+    @Transactional(readOnly = true)
+    fun listIssues(id: Long, username: String, role: Role): List<TripIssueResponse> {
+        val trip = get(id)
+        if (role == Role.DRIVER) {
+            ensureAssignedDriver(trip, username)
+        }
+        return issues.findAllByTripIdOrderByReportedAtDesc(id).map { TripIssueResponse.from(it, trip) }
+    }
+
+    @Transactional
+    fun updateIssue(
+        id: Long,
+        issueId: Long,
+        actorUsername: String,
+        request: UpdateTripIssueRequest
+    ): TripIssueResponse {
+        val trip = get(id)
+        val issue = issues.findById(issueId).orElseThrow { NoSuchElementException("Trip issue not found") }
+        if (issue.tripId != id) {
+            throw NoSuchElementException("Trip issue not found")
+        }
+        issue.status = request.status
+        request.resolutionNote?.trim()?.takeIf { it.isNotEmpty() }?.let { issue.resolutionNote = it }
+        if (request.status == TripIssueStatus.RESOLVED) {
+            issue.resolvedBy = actorUsername
+            issue.resolvedAt = Instant.now()
+        } else if (request.status == TripIssueStatus.OPEN) {
+            issue.resolvedBy = null
+            issue.resolvedAt = null
+        }
+        val saved = issues.save(issue)
+        auditService.record(
+            action = "TRIP_ISSUE_UPDATED",
+            entityType = "TRIP_ISSUE",
+            entityId = saved.id?.toString(),
+            details = "Updated issue #${saved.id} on ${trip.code} to ${saved.status}"
+        )
+
+        val response = TripIssueResponse.from(saved, trip)
+        broadcastAfterCommit("trip.issue.updated", response)
+        return response
+    }
+
+    @Transactional
+    fun exportCsv(
+        status: TripStatus?,
+        driverUsername: String?,
+        vehiclePlate: String?,
+        from: Instant?,
+        to: Instant?
+    ): String {
+        val spec = Specification<Trip> { root, _, cb ->
+            val predicates = mutableListOf<Predicate>()
+            if (status != null) {
+                predicates += cb.equal(root.get<TripStatus>("status"), status)
+            }
+            if (!driverUsername.isNullOrBlank()) {
+                predicates += cb.equal(root.get<String>("driverUsername"), driverUsername.trim())
+            }
+            if (!vehiclePlate.isNullOrBlank()) {
+                predicates += cb.equal(root.get<String>("vehiclePlate"), vehiclePlate.trim().uppercase())
+            }
+            if (from != null) {
+                predicates += cb.greaterThanOrEqualTo(root.get("startedAt"), from)
+            }
+            if (to != null) {
+                predicates += cb.lessThanOrEqualTo(root.get("startedAt"), to)
+            }
+            cb.and(*predicates.toTypedArray())
+        }
+
+        val rows = trips.findAll(spec, Sort.by(Sort.Order.desc("id")))
+        val tripIds = rows.mapNotNull { it.id }
+        val podTripIds = if (tripIds.isEmpty()) emptySet() else pods.findAllByTripIdIn(tripIds).map { it.tripId }.toSet()
+        val openIssueCounts = if (tripIds.isEmpty()) {
+            emptyMap()
+        } else {
+            issues.findAllByTripIdInAndStatusNot(tripIds, TripIssueStatus.RESOLVED)
+                .groupingBy { it.tripId }
+                .eachCount()
+        }
+
+        val sb = StringBuilder()
+        sb.appendLine("id,code,origin,destination,vehiclePlate,driverUsername,status,etaMinutes,startedAt,completedAt,latitude,longitude,lastLocationAt,hasPod,openIssues")
+        rows.forEach { t ->
+            val tid = requireNotNull(t.id)
+            sb.append(tid).append(',')
+                .append(csvText(t.code)).append(',')
+                .append(csvText(t.origin)).append(',')
+                .append(csvText(t.destination)).append(',')
+                .append(csvText(t.vehiclePlate)).append(',')
+                .append(csvText(t.driverUsername)).append(',')
+                .append(t.status.name).append(',')
+                .append(t.etaMinutes).append(',')
+                .append(t.startedAt?.toString() ?: "").append(',')
+                .append(t.completedAt?.toString() ?: "").append(',')
+                .append(t.latitude?.toString() ?: "").append(',')
+                .append(t.longitude?.toString() ?: "").append(',')
+                .append(t.lastLocationAt?.toString() ?: "").append(',')
+                .append(tid in podTripIds).append(',')
+                .append(openIssueCounts[tid] ?: 0)
+                .append('\n')
+        }
+
+        auditService.record(
+            action = "TRIP_CSV_EXPORTED",
+            entityType = "TRIP",
+            details = "Exported ${rows.size} trip rows (status=$status, driver=$driverUsername, plate=$vehiclePlate)"
+        )
+        return sb.toString()
+    }
+
+    private fun csvText(raw: String): String {
+        val neutralized = if (raw.isNotEmpty() && raw[0] in FORMULA_PREFIXES) {
+            "'$raw"
+        } else {
+            raw
+        }
+        val escaped = neutralized.replace("\"", "\"\"")
+        return "\"$escaped\""
+    }
+
+    private fun validateCoordinates(latitude: Double, longitude: Double) {
+        require(latitude.isFinite() && latitude in -90.0..90.0) { "Latitude out of range" }
+        require(longitude.isFinite() && longitude in -180.0..180.0) { "Longitude out of range" }
+    }
+
+    private fun calculateTotalDistanceMeters(points: List<TripLocationResponse>): Double {
+        if (points.size < 2) return 0.0
+        var total = 0.0
+        for (i in 1 until points.size) {
+            total += haversineMeters(
+                points[i - 1].latitude,
+                points[i - 1].longitude,
+                points[i].latitude,
+                points[i].longitude
+            )
+        }
+        return total
+    }
+
+    private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = sin(dLat / 2).pow(2) +
+            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+        val c = 2 * atan2(sqrt(a), sqrt(1 - a))
+        return r * c
     }
 
     private fun ensureAssignedDriver(trip: Trip, username: String) {
@@ -170,5 +570,6 @@ class TripService(
             TripStatus.COMPLETED,
             TripStatus.CANCELLED
         )
+        private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
     }
 }

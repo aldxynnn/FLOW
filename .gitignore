@@ -30,6 +30,8 @@ android/captures/
 backend/flow-backend/.gradle/
 backend/flow-backend/build/
 backend/flow-backend/out/
+backend/flow-backend/data/
+data/
 *.log
 *.pid
 
