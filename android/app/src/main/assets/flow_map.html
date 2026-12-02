@@ -6,7 +6,16 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.11.2/dist/maplibre-gl.css" />
   <style>
     html, body, #map { width:100%; height:100%; margin:0; padding:0; }
-    body { overflow:hidden; background:#f3f6f4; }
+    body { overflow:hidden; background:#f3f6f4; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+    #map { position:relative; }
+    .map-status-banner {
+      position:absolute; left:10px; top:10px; z-index:5; max-width:calc(100% - 20px);
+      padding:6px 10px; border-radius:8px; font-size:11px; line-height:1.35;
+      background:rgba(255,255,255,.92); color:#385149; border:1px solid #d7e1dc;
+      box-shadow:0 2px 8px rgba(17,47,37,.1); pointer-events:none; display:none;
+    }
+    .map-status-banner.is-visible { display:block; }
+    .map-status-banner.is-error { background:rgba(254,239,235,.95); color:#b42318; border-color:#f5c2b8; }
     .maplibregl-ctrl-group { box-shadow:0 2px 12px rgba(17,47,37,.12); border:1px solid #d7e1dc; border-radius:12px; overflow:hidden; }
     .maplibregl-ctrl button { width:36px; height:36px; }
     .maplibregl-ctrl-attrib { font-size:10px; }
@@ -19,16 +28,88 @@
   </style>
 </head>
 <body>
-<div id="map"></div>
+<div id="map">
+  <div id="map-status" class="map-status-banner" role="status" aria-live="polite"></div>
+</div>
 <script type="module">
-  import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.11.2/dist/maplibre-gl.mjs';
+  const statusEl = document.getElementById('map-status');
+  function showStatus(message, isError = false) {
+    if (!statusEl) return;
+    if (!message) {
+      statusEl.textContent = '';
+      statusEl.className = 'map-status-banner';
+      return;
+    }
+    statusEl.textContent = message;
+    statusEl.className = isError ? 'map-status-banner is-visible is-error' : 'map-status-banner is-visible';
+  }
 
-  const STYLE_URL = 'https://vector.openstreetmap.org/styles/shortbread/graybeard.json';
+  function hasWebGLSupport() {
+    try {
+      const canvas = document.createElement('canvas');
+      return !!(
+        window.WebGL2RenderingContext && canvas.getContext('webgl2')
+      ) || !!(
+        window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+
+  let maplibregl;
+  try {
+    maplibregl = await import('https://unpkg.com/maplibre-gl@6.11.2/dist/maplibre-gl.mjs');
+  } catch (err) {
+    console.error('Gagal memuat MapLibre GL JS dari CDN:', err);
+    showStatus('Gagal memuat modul peta (periksa koneksi internet).', true);
+    window.updateFlowMap = () => {};
+    throw err;
+  }
+
+  if (!hasWebGLSupport()) {
+    console.error('WebGL tidak tersedia di WebView perangkat ini.');
+    showStatus('WebGL tidak didukung di perangkat ini sehingga peta tidak dapat dirender.', true);
+    window.updateFlowMap = () => {};
+    throw new Error('WebGL not supported');
+  }
+
+  const VECTOR_STYLE_URL = 'https://vector.openstreetmap.org/styles/shortbread/graybeard.json';
+  const OSM_RASTER_STYLE = {
+    version: 8,
+    sources: {
+      'osm-raster': {
+        type: 'raster',
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }
+    },
+    layers: [
+      {
+        id: 'osm-raster-layer',
+        type: 'raster',
+        source: 'osm-raster',
+        minzoom: 0,
+        maxzoom: 20
+      }
+    ]
+  };
   const DEFAULT_CENTER = [106.8456, -6.2088];
+
+  let usingFallbackStyle = false;
+  let vectorStyleLoaded = false;
+  let autoFollow = true;
+  let marker = null;
+  let pending = null;
+  let lastPoint = null;
+  let currentPoint = null;
+  let fitted = false;
 
   const map = new maplibregl.Map({
     container: 'map',
-    style: STYLE_URL,
+    style: VECTOR_STYLE_URL,
     center: DEFAULT_CENTER,
     zoom: 12,
     attributionControl: true,
@@ -36,6 +117,31 @@
     pitchWithRotate: false,
     maxPitch: 0
   });
+
+  const styleFallbackTimer = setTimeout(() => {
+    if (!vectorStyleLoaded && !usingFallbackStyle) {
+      switchToRasterFallback('Timeout memuat vector style Shortbread (8s)');
+    }
+  }, 8000);
+
+  function switchToRasterFallback(reason) {
+    if (usingFallbackStyle) return;
+    usingFallbackStyle = true;
+    clearTimeout(styleFallbackTimer);
+    console.warn('Beralih ke OSM raster fallback:', reason);
+    showStatus('Menggunakan peta standar OSM (fallback).', false);
+    setTimeout(() => {
+      if (statusEl && !statusEl.classList.contains('is-error')) {
+        showStatus('', false);
+      }
+    }, 3500);
+    try {
+      map.setStyle(OSM_RASTER_STYLE);
+    } catch (err) {
+      console.error('Gagal menerapkan OSM raster fallback:', err);
+      showStatus('Gagal memuat layer peta fallback.', true);
+    }
+  }
 
   map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'bottom-right');
 
@@ -62,16 +168,31 @@
 
   map.addControl(new RecenterControl(), 'bottom-right');
 
-  let autoFollow = true;
-  let marker = null;
-  let pending = null;
-  let lastPoint = null;
-  let currentPoint = null;
-  let fitted = false;
-
   map.on('dragstart', () => {
     autoFollow = false;
     setFollowState();
+  });
+
+  map.on('webglcontextlost', (e) => {
+    e.preventDefault();
+    console.error('WebGL context lost pada peta MapLibre.');
+    showStatus('Konteks grafis peta terputus. Memuat ulang...', true);
+  });
+
+  map.on('webglcontextrestored', () => {
+    console.info('WebGL context dipulihkan.');
+    showStatus('', false);
+  });
+
+  map.on('error', (event) => {
+    const err = event && event.error ? event.error : event;
+    const message = err && err.message ? err.message : String(err || 'Unknown map error');
+    console.error('MapLibre error:', message, err);
+    if (!usingFallbackStyle && !vectorStyleLoaded) {
+      switchToRasterFallback(message);
+    } else if (usingFallbackStyle && message.toLowerCase().includes('tile')) {
+      showStatus('Sebagian tile peta gagal dimuat. Periksa koneksi internet.', true);
+    }
   });
 
   function setFollowState() {
@@ -93,12 +214,6 @@
       && Number(point.longitude) >= -180 && Number(point.longitude) <= 180;
   }
 
-  const pointFeature = (point) => ({
-    type: 'Feature',
-    geometry: {type:'Point', coordinates:[Number(point.longitude),Number(point.latitude)]},
-    properties: {}
-  });
-
   function routeFeature(points) {
     return {
       type:'Feature',
@@ -117,9 +232,31 @@
     }
   }
 
+  function ensureRouteLayers() {
+    if (!map.getSource('flow-route')) {
+      map.addSource('flow-route', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+    }
+    if (!map.getLayer('flow-route-glow')) {
+      map.addLayer({
+        id:'flow-route-glow', type:'line', source:'flow-route',
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':'#0b7a55','line-opacity':0.14,'line-width':10}
+      });
+    }
+    if (!map.getLayer('flow-route')) {
+      map.addLayer({
+        id:'flow-route', type:'line', source:'flow-route',
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':'#0b7a55','line-opacity':0.94,'line-width':4}
+      });
+    }
+  }
+
   function applyData(payload) {
     pending = payload || {};
     if (!map.isStyleLoaded()) return;
+
+    ensureRouteLayers();
 
     const points = sortPoints(Array.isArray(pending.points) ? pending.points.filter(validPoint) : []);
     const source = map.getSource('flow-route');
@@ -160,18 +297,12 @@
     lastPoint = currentPoint ? {...currentPoint} : null;
   }
 
-  map.on('load', () => {
-    map.addSource('flow-route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-    map.addLayer({
-      id:'flow-route-glow', type:'line', source:'flow-route',
-      layout:{'line-cap':'round','line-join':'round'},
-      paint:{'line-color':'#0b7a55','line-opacity':0.14,'line-width':10}
-    });
-    map.addLayer({
-      id:'flow-route', type:'line', source:'flow-route',
-      layout:{'line-cap':'round','line-join':'round'},
-      paint:{'line-color':'#0b7a55','line-opacity':0.94,'line-width':4}
-    });
+  map.on('style.load', () => {
+    if (!usingFallbackStyle) {
+      vectorStyleLoaded = true;
+      clearTimeout(styleFallbackTimer);
+    }
+    ensureRouteLayers();
     setFollowState();
     if (pending) applyData(pending);
   });
