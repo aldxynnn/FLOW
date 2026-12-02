@@ -1038,3 +1038,61 @@ nav { margin-top: 34px; }
     .ops-hero-visual { padding: 0 20px 18px; }
     .route-stage { border-top-color: var(--border-soft); }
 }
+
+.top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ws-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ws-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--quiet);
+}
+
+.ws-status.is-online {
+    background: var(--green-pale);
+    border-color: #cfe6da;
+    color: var(--green-dark);
+}
+
+.ws-status.is-online .ws-dot {
+    background: var(--green);
+}
+
+.ws-status.is-reconnecting {
+    background: var(--warning-soft);
+    border-color: #f0dfa8;
+    color: var(--warning);
+}
+
+.ws-status.is-reconnecting .ws-dot {
+    background: #c48700;
+}
+
+.ws-status.is-offline {
+    background: var(--danger-soft);
+    border-color: #f2d5d1;
+    color: var(--danger);
+}
+
+.ws-status.is-offline .ws-dot {
+    background: var(--danger);
+}

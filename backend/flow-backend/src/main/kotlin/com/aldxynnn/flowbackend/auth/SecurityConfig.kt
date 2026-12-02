@@ -1,5 +1,6 @@
 package com.aldxynnn.flowbackend.auth
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -20,7 +21,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 @Configuration
 @EnableMethodSecurity
 class SecurityConfig(
-    private val jwtAuthFilter: JwtAuthFilter
+    private val jwtAuthFilter: JwtAuthFilter,
+    @Value("\${flow.cors.allowed-origins}") private val corsAllowedOrigins: String
 ) {
 
     @Bean
@@ -74,15 +76,13 @@ class SecurityConfig(
 
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
+        val origins = corsAllowedOrigins
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
         val config = CorsConfiguration().apply {
-            allowedOrigins = listOf(
-                "http://localhost:5500",
-                "http://127.0.0.1:5500",
-                "http://localhost:3000",
-                "http://127.0.0.1:3000",
-                "http://localhost:8080",
-                "http://127.0.0.1:8080"
-            )
+            allowedOrigins = origins
 
             allowedMethods = listOf(
                 "GET",

@@ -1,11 +1,14 @@
 package com.aldxynnn.flowbackend.websocket
 
+import com.aldxynnn.flowbackend.auth.Role
+import com.aldxynnn.flowbackend.trip.TripResponse
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
-import java.util.concurrent.CopyOnWriteArraySet
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator
+import java.util.concurrent.ConcurrentHashMap
 
 data class OpsEvent(
     val type: String,
@@ -19,14 +22,19 @@ class OpsEventBroadcaster(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    private val sessions = CopyOnWriteArraySet<WebSocketSession>()
+    private val sessions = ConcurrentHashMap<String, WebSocketSession>()
 
     fun register(session: WebSocketSession) {
-        sessions += session
+        val safeSession = if (session is ConcurrentWebSocketSessionDecorator) {
+            session
+        } else {
+            ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT_BYTES)
+        }
+        sessions[session.id] = safeSession
     }
 
     fun remove(session: WebSocketSession) {
-        sessions -= session
+        sessions.remove(session.id)
     }
 
     fun broadcast(type: String, data: Any) {
@@ -45,17 +53,40 @@ class OpsEventBroadcaster(
             return
         }
 
-        sessions.toList().forEach { session ->
+        sessions.entries.forEach { (id, session) ->
+            if (!session.isOpen) {
+                sessions.remove(id)
+                return@forEach
+            }
+            if (!isAuthorizedForEvent(session, data)) {
+                return@forEach
+            }
             runCatching {
-                if (session.isOpen) {
-                    session.sendMessage(message)
-                }
+                session.sendMessage(message)
             }.onFailure { error ->
                 log.debug(
-                    "Failed to send realtime event to websocket session",
+                    "Failed to send realtime event to websocket session {}; removing stale session",
+                    id,
                     error
                 )
+                sessions.remove(id)
             }
         }
+    }
+
+    private fun isAuthorizedForEvent(session: WebSocketSession, data: Any): Boolean {
+        val role = session.attributes["role"] as? Role ?: return false
+        return when (role) {
+            Role.ADMIN, Role.FLEET_MANAGER, Role.DISPATCHER -> true
+            Role.DRIVER -> {
+                val username = session.attributes["username"] as? String
+                data is TripResponse && username != null && data.driverUsername == username
+            }
+        }
+    }
+
+    companion object {
+        private const val SEND_TIME_LIMIT_MS = 5_000
+        private const val BUFFER_SIZE_LIMIT_BYTES = 64 * 1024
     }
 }

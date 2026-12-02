@@ -40,6 +40,7 @@ fun AdminScreen(
     trips: List<Trip>,
     vehicles: List<Vehicle>,
     drivers: List<DriverSummary>,
+    currentUsername: String = "",
     loading: Boolean,
     onCreateUser: (CreateUserRequest, (() -> Unit)?) -> Unit,
     onToggleUser: (UserSummary) -> Unit,
@@ -129,6 +130,7 @@ fun AdminScreen(
                 ) { user ->
                     UserCard(
                         user = user,
+                        isSelf = user.username == currentUsername,
                         onToggle = {
                             onToggleUser(user)
                         }
@@ -592,6 +594,7 @@ private fun SectionAction(
 @Composable
 private fun UserCard(
     user: UserSummary,
+    isSelf: Boolean,
     onToggle: () -> Unit
 ) {
     Surface(
@@ -649,8 +652,11 @@ private fun UserCard(
                 )
             }
 
+            val canToggle = !(isSelf && user.enabled)
+
             Surface(
                 onClick = onToggle,
+                enabled = canToggle,
                 shape = RoundedCornerShape(50),
                 color = if (user.enabled) {
                     AdminGreenSoft
@@ -660,10 +666,10 @@ private fun UserCard(
             ) {
 
                 Text(
-                    text = if (user.enabled) {
-                        "Enabled"
-                    } else {
-                        "Disabled"
+                    text = when {
+                        isSelf && user.enabled -> "You"
+                        user.enabled -> "Enabled"
+                        else -> "Disabled"
                     },
                     color = if (user.enabled) {
                         AdminGreenDark
@@ -793,7 +799,7 @@ private fun TripAdminCard(
                 fontSize = 11.sp
             )
 
-            if (trip.status != "COMPLETED") {
+            if (trip.status !in setOf("IN_PROGRESS", "COMPLETED", "CANCELLED")) {
 
                 OutlinedButton(
                     onClick = onAssign,
@@ -1174,8 +1180,7 @@ fun CreateUserDialog(
         listOf(
             "DRIVER" to "Access own assigned trips and live driving tools.",
             "DISPATCHER" to "Manage assignments and monitor operations.",
-            "FLEET_MANAGER" to "Plan trips and oversee fleet activity.",
-            "ADMIN" to "Manage accounts, fleet and operational settings."
+            "FLEET_MANAGER" to "Plan trips and oversee fleet activity."
         ).forEach { (value, description) ->
             AdminChoiceRow(
                 label = value.replace('_', ' '),

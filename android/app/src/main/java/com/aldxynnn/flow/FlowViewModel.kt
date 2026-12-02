@@ -195,12 +195,7 @@ class FlowViewModel(
                     response
                 )
 
-                _session.value =
-                    sessionStore.currentSession()
-
                 repository.enqueuePendingSync()
-
-                refreshAll()
 
             } catch (error: Exception) {
 
@@ -517,6 +512,14 @@ class FlowViewModel(
                     _users.value =
                         _users.value + it
 
+                    if (it.role == "DRIVER") {
+                        repository
+                            .drivers()
+                            .onSuccess { driversList ->
+                                _drivers.value = driversList
+                            }
+                    }
+
                     _message.value =
                         "User ${it.username} dibuat."
 
@@ -599,6 +602,8 @@ class FlowViewModel(
         viewModelScope.launch {
 
             _message.value = null
+
+            repository.clearPendingSync()
 
             sessionStore.clear()
 

@@ -2,6 +2,7 @@ package com.aldxynnn.flowbackend.auth
 
 import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.security.core.Authentication
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.web.bind.annotation.*
 
@@ -20,7 +21,7 @@ class UserController(
         val username: String = request.username.trim()
         val password: String = request.password
         require(users.findByUsername(username) == null) { "Username already exists" }
-        require(request.role != Role.ADMIN || users.findAll().none { it.role == Role.ADMIN && it.enabled }) {
+        require(request.role != Role.ADMIN || users.countByRoleAndEnabled(Role.ADMIN, true) == 0L) {
             "An enabled admin account already exists"
         }
         return UserResponse.from(users.save(User(
@@ -33,8 +34,24 @@ class UserController(
     }
 
     @PatchMapping("/{id}/enabled")
-    fun setEnabled(@PathVariable id: Long, @RequestBody request: SetUserEnabledRequest): UserResponse {
+    fun setEnabled(
+        @PathVariable id: Long,
+        @RequestBody request: SetUserEnabledRequest,
+        authentication: Authentication
+    ): UserResponse {
         val user = users.findById(id).orElseThrow { NoSuchElementException("User not found") }
+        if (!request.enabled) {
+            require(user.username != authentication.name) { "You cannot disable your own account" }
+            if (user.role == Role.ADMIN && user.enabled) {
+                require(users.countByRoleAndEnabled(Role.ADMIN, true) > 1L) {
+                    "Cannot disable the last active admin"
+                }
+            }
+        } else if (user.role == Role.ADMIN && !user.enabled) {
+            require(users.countByRoleAndEnabled(Role.ADMIN, true) == 0L) {
+                "An enabled admin account already exists"
+            }
+        }
         user.enabled = request.enabled
         return UserResponse.from(users.save(user))
     }

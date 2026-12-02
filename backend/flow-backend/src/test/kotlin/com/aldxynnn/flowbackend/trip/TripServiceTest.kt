@@ -1,19 +1,26 @@
 package com.aldxynnn.flowbackend.trip
 
+import com.aldxynnn.flowbackend.auth.Role
+import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.vehicle.Vehicle
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.any
+import org.mockito.Mockito.lenient
 import org.mockito.Mockito.verify
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.security.access.AccessDeniedException
 import java.util.Optional
 
 @ExtendWith(MockitoExtension::class)
@@ -37,6 +44,8 @@ class TripServiceTest {
     private lateinit var service: TripService
     private lateinit var trip: Trip
     private lateinit var vehicle: Vehicle
+    private lateinit var driver: User
+    private lateinit var secondDriver: User
 
     @BeforeEach
     fun setUp() {
@@ -67,34 +76,107 @@ class TripServiceTest {
             VehicleStatus.AVAILABLE
         )
 
-        `when`(trips.findById(10L))
-            .thenReturn(Optional.of(trip))
+        driver = User(id = 2L, username = "driver01", passwordHash = "hash", role = Role.DRIVER, enabled = true)
+        secondDriver = User(id = 3L, username = "driver02", passwordHash = "hash", role = Role.DRIVER, enabled = true)
+
+        lenient().`when`(trips.findById(10L)).thenReturn(Optional.of(trip))
+    }
+
+    @Test
+    fun `create locks available vehicle and generates unique trip code`() {
+        `when`(users.findByUsername("driver01")).thenReturn(driver)
+        `when`(vehicles.findForUpdateByPlateNumber("B 1234 FLOW")).thenReturn(vehicle)
+        `when`(trips.save(any(Trip::class.java))).thenAnswer { invocation ->
+            (invocation.arguments[0] as Trip).apply { id = 99L }
+        }
+
+        val first = service.create(
+            CreateTripRequest(
+                origin = "Jakarta",
+                destination = "Bandung",
+                vehiclePlate = "b 1234 flow",
+                driverUsername = "driver01",
+                etaMinutes = 120
+            )
+        )
+
+        assertEquals(VehicleStatus.ON_TRIP, vehicle.status)
+        assertTrue(first.code.startsWith("TRP-"))
+        assertTrue(first.code.length > 18)
+        verify(vehicles).findForUpdateByPlateNumber("B 1234 FLOW")
+        verify(vehicles).save(vehicle)
+        verify(broadcaster).broadcast("trip.created", first)
+    }
+
+    @Test
+    fun `create generates distinct codes across back to back calls`() {
+        `when`(users.findByUsername("driver01")).thenReturn(driver)
+        `when`(vehicles.findForUpdateByPlateNumber("B 1234 FLOW")).thenAnswer {
+            Vehicle(1L, "B 1234 FLOW", "Isuzu", "Truck", VehicleStatus.AVAILABLE)
+        }
+        `when`(trips.save(any(Trip::class.java))).thenAnswer { invocation ->
+            (invocation.arguments[0] as Trip).apply { id = 100L }
+        }
+
+        val req = CreateTripRequest("Jakarta", "Depok", "B 1234 FLOW", "driver01", 45)
+        val a = service.create(req)
+        val b = service.create(req)
+
+        assertNotEquals(a.code, b.code)
+    }
+
+    @Test
+    fun `assign allows reassigning assigned trip`() {
+        `when`(users.findByUsername("driver02")).thenReturn(secondDriver)
+        `when`(trips.save(trip)).thenAnswer { it.arguments[0] }
+
+        val result = service.assign(10L, AssignTripRequest("driver02"))
+
+        assertEquals("driver02", result.driverUsername)
+        assertEquals(TripStatus.ASSIGNED, result.status)
+        verify(broadcaster).broadcast("trip.assigned", result)
+    }
+
+    @Test
+    fun `assign rejects in progress, completed, and cancelled trips`() {
+        `when`(users.findByUsername("driver02")).thenReturn(secondDriver)
+
+        for (blocked in listOf(TripStatus.IN_PROGRESS, TripStatus.COMPLETED, TripStatus.CANCELLED)) {
+            trip.status = blocked
+            assertThrows(IllegalArgumentException::class.java) {
+                service.assign(10L, AssignTripRequest("driver02"))
+            }
+        }
     }
 
     @Test
     fun `driver can start assigned trip`() {
-        `when`(vehicles.findByPlateNumber("B 1234 FLOW"))
-            .thenReturn(vehicle)
+        `when`(vehicles.findByPlateNumber("B 1234 FLOW")).thenReturn(vehicle)
+        `when`(trips.save(trip)).thenAnswer { it.arguments[0] }
 
-        `when`(trips.save(trip))
-            .thenAnswer { it.arguments[0] }
+        val result = service.start(10L, "driver01")
 
-        val result = service.start(
-            10L,
-            "driver01"
-        )
-
-        assertEquals(
-            TripStatus.IN_PROGRESS,
-            result.status
-        )
-
+        assertEquals(TripStatus.IN_PROGRESS, result.status)
         verify(vehicles).save(vehicle)
+        verify(broadcaster).broadcast("trip.started", result)
+    }
 
-        verify(broadcaster).broadcast(
-            "trip.started",
-            result
-        )
+    @Test
+    fun `different driver receives AccessDeniedException on trip actions`() {
+        trip.status = TripStatus.IN_PROGRESS
+
+        assertThrows(AccessDeniedException::class.java) {
+            service.start(10L, "driver02")
+        }
+        assertThrows(AccessDeniedException::class.java) {
+            service.complete(10L, "driver02")
+        }
+        assertThrows(AccessDeniedException::class.java) {
+            service.location(10L, "driver02", LocationRequest(-6.2, 106.8))
+        }
+        assertThrows(AccessDeniedException::class.java) {
+            service.locations(10L, "driver02", Role.DRIVER)
+        }
     }
 
     @Test
@@ -102,72 +184,34 @@ class TripServiceTest {
         trip.status = TripStatus.IN_PROGRESS
         vehicle.status = VehicleStatus.ON_TRIP
 
-        `when`(vehicles.findByPlateNumber("B 1234 FLOW"))
-            .thenReturn(vehicle)
+        `when`(vehicles.findByPlateNumber("B 1234 FLOW")).thenReturn(vehicle)
+        `when`(trips.save(trip)).thenAnswer { it.arguments[0] }
 
-        `when`(trips.save(trip))
-            .thenAnswer { it.arguments[0] }
+        val result = service.complete(10L, "driver01")
 
-        val result = service.complete(
-            10L,
-            "driver01"
-        )
-
-        assertEquals(
-            TripStatus.COMPLETED,
-            result.status
-        )
-
-        assertEquals(
-            0,
-            result.etaMinutes
-        )
-
-        assertEquals(
-            VehicleStatus.AVAILABLE,
-            vehicle.status
-        )
-
+        assertEquals(TripStatus.COMPLETED, result.status)
+        assertEquals(0, result.etaMinutes)
+        assertEquals(VehicleStatus.AVAILABLE, vehicle.status)
         verify(vehicles).save(vehicle)
-
-        verify(broadcaster).broadcast(
-            "trip.completed",
-            result
-        )
+        verify(broadcaster).broadcast("trip.completed", result)
     }
 
     @Test
     fun `driver location update changes last known location`() {
         trip.status = TripStatus.IN_PROGRESS
 
-        `when`(trips.save(trip))
-            .thenAnswer { it.arguments[0] }
+        `when`(trips.save(trip)).thenAnswer { it.arguments[0] }
 
         val result = service.location(
             10L,
             "driver01",
-            LocationRequest(
-                latitude = -6.2,
-                longitude = 106.8
-            )
+            LocationRequest(latitude = -6.2, longitude = 106.8)
         )
 
-        assertEquals(
-            -6.2,
-            result.latitude
-        )
-
-        assertEquals(
-            106.8,
-            result.longitude
-        )
-
+        assertEquals(-6.2, result.latitude)
+        assertEquals(106.8, result.longitude)
         verify(locationHistory).save(any(TripLocation::class.java))
-
-        verify(broadcaster).broadcast(
-            "trip.location",
-            result
-        )
+        verify(broadcaster).broadcast("trip.location", result)
     }
 
     @Test
@@ -192,7 +236,7 @@ class TripServiceTest {
                 )
             )
 
-        val result = service.locations(10L, "driver01", com.aldxynnn.flowbackend.auth.Role.DRIVER)
+        val result = service.locations(10L, "driver01", Role.DRIVER)
 
         assertEquals(2, result.size)
         assertEquals(-6.2, result[0].latitude)
