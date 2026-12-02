@@ -52,7 +52,8 @@ private const val FALLBACK_LONGITUDE = 106.8456
 @Composable
 fun TripMapCard(
     trip: Trip,
-    locations: List<TripLocation>
+    locations: List<TripLocation>,
+    totalDistanceMeters: Double? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -150,8 +151,19 @@ fun TripMapCard(
                     )
                 }
 
+                val distanceSuffix = totalDistanceMeters
+                    ?.takeIf { it > 0.0 }
+                    ?.let { meters ->
+                        if (meters >= 1000.0) {
+                            String.format(Locale.US, " · %.1f km", meters / 1000.0)
+                        } else {
+                            String.format(Locale.US, " · %.0f m", meters)
+                        }
+                    }
+                    .orEmpty()
+
                 Text(
-                    text = "${locations.size} points",
+                    text = "${locations.size} points$distanceSuffix",
                     color = MapMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -179,8 +191,6 @@ fun TripMapCard(
                             settings.cacheMode = WebSettings.LOAD_DEFAULT
                             settings.allowFileAccess = true
                             settings.allowContentAccess = true
-                            settings.allowFileAccessFromFileURLs = true
-                            settings.allowUniversalAccessFromFileURLs = true
                             loadUrl("file:///android_asset/flow_map.html")
                             mapWebView = this
                             layoutParams = ViewGroup.LayoutParams(

@@ -1,7 +1,54 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+    id("com.google.dagger.hilt.android")
 }
+
+fun normalizeBaseUrl(raw: String, requireHttps: Boolean, sourceName: String): String {
+    val trimmed = raw.trim()
+    if (requireHttps) {
+        require(trimmed.startsWith("https://")) {
+            "$sourceName must start with https:// for release builds"
+        }
+    } else {
+        require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            "$sourceName must start with http:// or https://"
+        }
+    }
+    return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+}
+
+val releasePlaceholderUrl = "https://api.flow.example.com/api/"
+
+val debugApiBaseUrl = normalizeBaseUrl(
+    raw = providers.gradleProperty("FLOW_DEBUG_API_BASE_URL")
+        .orElse(providers.environmentVariable("FLOW_DEBUG_API_BASE_URL"))
+        .orElse(providers.gradleProperty("FLOW_API_BASE_URL"))
+        .orElse(providers.environmentVariable("FLOW_API_BASE_URL"))
+        .orElse("http://10.0.2.2:8080/api/")
+        .get(),
+    requireHttps = false,
+    sourceName = "FLOW_DEBUG_API_BASE_URL"
+)
+
+val rawReleaseCandidate = providers.gradleProperty("FLOW_RELEASE_API_BASE_URL")
+    .orElse(providers.environmentVariable("FLOW_RELEASE_API_BASE_URL"))
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: providers.gradleProperty("FLOW_API_BASE_URL")
+        .orElse(providers.environmentVariable("FLOW_API_BASE_URL"))
+        .orNull
+        ?.trim()
+        ?.takeIf { it.startsWith("https://") }
+    ?: releasePlaceholderUrl
+
+val releaseApiBaseUrl = normalizeBaseUrl(
+    raw = rawReleaseCandidate,
+    requireHttps = true,
+    sourceName = "FLOW_RELEASE_API_BASE_URL"
+)
 
 android {
     namespace = "com.aldxynnn.flow"
@@ -14,31 +61,6 @@ android {
 
         versionCode = 2
         versionName = "1.1.0"
-
-        val configuredApiBaseUrl = providers.gradleProperty("FLOW_API_BASE_URL")
-            .orElse("http://10.0.2.2:8080/api/")
-            .get()
-            .trim()
-
-        require(
-            configuredApiBaseUrl.startsWith("http://") ||
-                    configuredApiBaseUrl.startsWith("https://")
-        ) {
-            "FLOW_API_BASE_URL must start with http:// or https://"
-        }
-
-        val apiBaseUrl =
-            if (configuredApiBaseUrl.endsWith("/")) {
-                configuredApiBaseUrl
-            } else {
-                "$configuredApiBaseUrl/"
-            }
-
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"${apiBaseUrl.replace("\"", "\\\"")}\""
-        )
     }
 
     buildFeatures {
@@ -47,8 +69,24 @@ android {
     }
 
     buildTypes {
-        release {
+        debug {
+            versionNameSuffix = "-debug"
             isMinifyEnabled = false
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"${debugApiBaseUrl.replace("\"", "\\\"")}\""
+            )
+        }
+
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"${releaseApiBaseUrl.replace("\"", "\\\"")}\""
+            )
 
             proguardFiles(
                 getDefaultProguardFile(
@@ -63,6 +101,34 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+}
+
+abstract class VerifyReleaseApiBaseUrlTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.Input
+    abstract val releaseUrl: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val placeholderUrl: org.gradle.api.provider.Property<String>
+
+    @org.gradle.api.tasks.TaskAction
+    fun verify() {
+        check(releaseUrl.get() != placeholderUrl.get()) {
+            "FLOW_RELEASE_API_BASE_URL must be provided (https://...) when building release variants."
+        }
+    }
+}
+
+val verifyReleaseApiBaseUrl = tasks.register<VerifyReleaseApiBaseUrlTask>("verifyReleaseApiBaseUrl") {
+    releaseUrl.set(releaseApiBaseUrl)
+    placeholderUrl.set(releasePlaceholderUrl)
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleaseApiBaseUrl)
 }
 
 dependencies {
@@ -150,9 +216,25 @@ dependencies {
         "com.google.android.gms:play-services-location:21.4.0"
     )
 
+    implementation("com.google.dagger:hilt-android:2.60.1")
+    ksp("com.google.dagger:hilt-android-compiler:2.60.1")
+    implementation("androidx.hilt:hilt-work:1.4.0")
+    implementation("androidx.hilt:hilt-navigation-compose:1.4.0")
+    ksp("androidx.hilt:hilt-compiler:1.4.0")
+
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+
+    implementation("androidx.exifinterface:exifinterface:1.4.0")
+
     testImplementation(
         "junit:junit:4.13.2"
     )
+    testImplementation("io.mockk:mockk:1.14.12")
+    testImplementation("app.cash.turbine:turbine:1.2.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.1.0")
 
     debugImplementation(
         "androidx.compose.ui:ui-tooling"
