@@ -16,11 +16,11 @@ Dokumen ini menjadi jembatan konteks antar-sesi chat Antigravity. Setiap kali sa
 - [x] Perbaiki seluruh temuan `Critical` dan `High` dari `docs/AUDIT.md`
 
 ## Fase 2 — Backend Production-Grade (Security, OpenAPI, Observability & Testcontainers)
-- [ ] Implementasikan JWT Access + Refresh Token (rotasi & revocation saat logout)
-- [ ] Kunci RBAC (`ADMIN`, `FLEET_MANAGER`, `DISPATCHER`, `DRIVER`) di semua endpoint REST & WebSocket
-- [ ] Pastikan `application-prod.properties` fail-fast tanpa secret hardcoded & tanpa admin bootstrap statis
-- [ ] Tambahkan `springdoc-openapi` (Swagger UI + `/v3/api-docs`), Spring Boot Actuator + Micrometer, dan `@RestControllerAdvice` terstandar
-- [ ] Tambahkan integration test berbasis **Testcontainers (PostgreSQL)** untuk RBAC & transisi status trip
+- [x] Implementasikan JWT Access + Refresh Token (rotasi & revocation saat logout)
+- [x] Kunci RBAC (`ADMIN`, `FLEET_MANAGER`, `DISPATCHER`, `DRIVER`) di semua endpoint REST & WebSocket
+- [x] Pastikan `application-prod.properties` fail-fast tanpa secret hardcoded & tanpa admin bootstrap statis
+- [x] Tambahkan `springdoc-openapi` (Swagger UI + `/v3/api-docs`), Spring Boot Actuator + Micrometer, dan `@RestControllerAdvice` terstandar
+- [x] Tambahkan integration test berbasis **Testcontainers (PostgreSQL)** untuk RBAC & transisi status trip
 
 ## Fase 3 — Android Modern Architecture & Keandalan Lapangan
 - [ ] Integrasikan **Hilt** (DI) dan rapikan arsitektur MVVM + UDF (`StateFlow`/`SharedFlow`)

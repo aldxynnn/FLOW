@@ -4,6 +4,8 @@ import com.aldxynnn.flowbackend.JacksonConfig
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.trip.TripResponse
 import com.aldxynnn.flowbackend.trip.TripStatus
+import com.aldxynnn.flowbackend.vehicle.VehicleResponse
+import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
@@ -11,6 +13,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 import java.time.Instant
@@ -56,6 +59,33 @@ class OpsEventBroadcasterTest {
         val json = captor.value.payload
         assertTrue(json.contains("\"lastLocationAt\":\"2026-12-02T10:15:30Z\""), "Expected ISO-8601 timestamp in: $json")
         assertTrue(json.contains("\"startedAt\":\"2026-12-02T10:00:00Z\""), "Expected ISO-8601 startedAt in: $json")
+    }
+
+    @Test
+    fun `vehicle events are not sent to driver sessions and disconnectUser closes matching sessions`() {
+        val mapper = JacksonConfig().objectMapper()
+        val broadcaster = OpsEventBroadcaster(mapper)
+
+        val managerSession = mockSession("ws-1", "manager01", Role.FLEET_MANAGER)
+        val driverSession = mockSession("ws-2", "driver01", Role.DRIVER)
+
+        broadcaster.register(managerSession)
+        broadcaster.register(driverSession)
+
+        val vehiclePayload = VehicleResponse(
+            id = 7L,
+            plateNumber = "B 9999 FLOW",
+            model = "Hino",
+            type = "Truck",
+            status = VehicleStatus.MAINTENANCE
+        )
+        broadcaster.broadcast("vehicle.status", vehiclePayload)
+
+        verify(managerSession).sendMessage(org.mockito.Mockito.any())
+        verify(driverSession, never()).sendMessage(org.mockito.Mockito.any())
+
+        broadcaster.disconnectUser("driver01")
+        verify(driverSession).close(CloseStatus.POLICY_VIOLATION)
     }
 
     private fun mockSession(id: String, username: String, role: Role): WebSocketSession {

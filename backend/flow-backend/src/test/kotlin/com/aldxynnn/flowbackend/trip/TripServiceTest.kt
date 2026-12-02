@@ -1,12 +1,15 @@
 package com.aldxynnn.flowbackend.trip
 
+import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.common.ConflictException
 import com.aldxynnn.flowbackend.vehicle.Vehicle
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -21,6 +24,7 @@ import org.mockito.Mockito.lenient
 import org.mockito.Mockito.verify
 import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.security.access.AccessDeniedException
+import java.time.Instant
 import java.util.Optional
 
 @ExtendWith(MockitoExtension::class)
@@ -41,6 +45,18 @@ class TripServiceTest {
     @Mock
     lateinit var locationHistory: TripLocationRepository
 
+    @Mock
+    lateinit var pods: TripPodRepository
+
+    @Mock
+    lateinit var issues: TripIssueRepository
+
+    @Mock
+    lateinit var podStorage: PodStorageService
+
+    @Mock
+    lateinit var auditService: AuditService
+
     private lateinit var service: TripService
     private lateinit var trip: Trip
     private lateinit var vehicle: Vehicle
@@ -54,7 +70,12 @@ class TripServiceTest {
             users = users,
             vehicles = vehicles,
             broadcaster = broadcaster,
-            locationHistory = locationHistory
+            locationHistory = locationHistory,
+            pods = pods,
+            issues = issues,
+            podStorage = podStorage,
+            auditService = auditService,
+            meterRegistry = SimpleMeterRegistry()
         )
 
         trip = Trip(
@@ -197,6 +218,23 @@ class TripServiceTest {
     }
 
     @Test
+    fun `cancel releases vehicle and rejects completed trip`() {
+        vehicle.status = VehicleStatus.ON_TRIP
+        `when`(vehicles.findByPlateNumber("B 1234 FLOW")).thenReturn(vehicle)
+        `when`(trips.save(trip)).thenAnswer { it.arguments[0] }
+
+        val cancelled = service.cancel(10L, Role.DISPATCHER, CancelTripRequest("Customer rescheduled"))
+        assertEquals(TripStatus.CANCELLED, cancelled.status)
+        assertEquals(VehicleStatus.AVAILABLE, vehicle.status)
+        verify(broadcaster).broadcast("trip.cancelled", cancelled)
+
+        trip.status = TripStatus.COMPLETED
+        assertThrows(ConflictException::class.java) {
+            service.cancel(10L, Role.ADMIN, null)
+        }
+    }
+
+    @Test
     fun `driver location update changes last known location`() {
         trip.status = TripStatus.IN_PROGRESS
 
@@ -215,7 +253,7 @@ class TripServiceTest {
     }
 
     @Test
-    fun `trip location history is returned in time order`() {
+    fun `trip location history and route return ordered polyline and positive distance`() {
         `when`(locationHistory.findAllByTripIdOrderByRecordedAtAsc(10L))
             .thenReturn(
                 listOf(
@@ -224,22 +262,26 @@ class TripServiceTest {
                         tripId = 10L,
                         latitude = -6.2,
                         longitude = 106.8,
-                        recordedAt = java.time.Instant.parse("2026-09-24T06:00:00Z")
+                        recordedAt = Instant.parse("2026-09-24T06:00:00Z")
                     ),
                     TripLocation(
                         id = 2L,
                         tripId = 10L,
                         latitude = -6.21,
                         longitude = 106.81,
-                        recordedAt = java.time.Instant.parse("2026-09-24T06:00:15Z")
+                        recordedAt = Instant.parse("2026-09-24T06:00:15Z")
                     )
                 )
             )
 
         val result = service.locations(10L, "driver01", Role.DRIVER)
-
         assertEquals(2, result.size)
         assertEquals(-6.2, result[0].latitude)
         assertEquals(106.81, result[1].longitude)
+
+        val route = service.route(10L, "driver01", Role.DRIVER)
+        assertEquals(2, route.pointCount)
+        assertEquals(listOf(106.8, -6.2), route.coordinates[0])
+        assertTrue(route.totalDistanceMeters > 1000.0)
     }
 }

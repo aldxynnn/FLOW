@@ -1,28 +1,57 @@
 package com.aldxynnn.flowbackend.trip
 
-import com.aldxynnn.flowbackend.auth.Role
+import com.aldxynnn.flowbackend.common.requireRole
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.Authentication
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RequestPart
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
+import java.nio.charset.StandardCharsets
+import java.time.Instant
 
 @RestController
 @RequestMapping("/api/trips")
+@Tag(name = "Trips")
 class TripController(private val service: TripService) {
 
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping
-    fun list(authentication: Authentication): List<TripResponse> {
-        val authority = requireNotNull(
-            authentication.authorities.firstOrNull()?.authority
-        ) {
-            "User authentication authority is missing"
-        }
+    fun list(authentication: Authentication): List<TripResponse> =
+        service.listFor(authentication.name, authentication.requireRole())
 
-        val role = authority
-            .removePrefix("ROLE_")
-            .let { com.aldxynnn.flowbackend.auth.Role.valueOf(it) }
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
+    @GetMapping("/{id}")
+    fun getOne(
+        @PathVariable id: Long,
+        authentication: Authentication
+    ): TripResponse = service.getById(id, authentication.name, authentication.requireRole())
 
-        return service.listFor(authentication.name, role)
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @GetMapping("/export")
+    fun exportCsv(
+        @RequestParam(required = false) status: TripStatus?,
+        @RequestParam(required = false) driverUsername: String?,
+        @RequestParam(required = false) vehiclePlate: String?,
+        @RequestParam(required = false) from: Instant?,
+        @RequestParam(required = false) to: Instant?
+    ): ResponseEntity<ByteArray> {
+        val csv = service.exportCsv(status, driverUsername, vehiclePlate, from, to)
+        return ResponseEntity.ok()
+            .contentType(MediaType("text", "csv", StandardCharsets.UTF_8))
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"flow-trips-export.csv\"")
+            .body(csv.toByteArray(StandardCharsets.UTF_8))
     }
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER')")
@@ -37,6 +66,14 @@ class TripController(private val service: TripService) {
         @PathVariable id: Long,
         @Valid @RequestBody request: AssignTripRequest
     ): TripResponse = service.assign(id, request)
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @PostMapping("/{id}/cancel")
+    fun cancel(
+        @PathVariable id: Long,
+        @Valid @RequestBody(required = false) request: CancelTripRequest?,
+        authentication: Authentication
+    ): TripResponse = service.cancel(id, authentication.requireRole(), request)
 
     @PreAuthorize("hasRole('DRIVER')")
     @PostMapping("/{id}/start")
@@ -58,18 +95,84 @@ class TripController(private val service: TripService) {
         @PathVariable id: Long,
         authentication: Authentication,
         @Valid @RequestBody request: LocationRequest
-    ): TripResponse =
-        service.location(id, authentication.name, request)
+    ): TripResponse = service.location(id, authentication.name, request)
 
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping("/{id}/locations")
     fun locations(
         @PathVariable id: Long,
         authentication: Authentication
-    ): List<TripLocationResponse> {
-        val authority = requireNotNull(authentication.authorities.firstOrNull()?.authority) {
-            "User authentication authority is missing"
-        }
-        val role = Role.valueOf(authority.removePrefix("ROLE_"))
-        return service.locations(id, authentication.name, role)
+    ): List<TripLocationResponse> =
+        service.locations(id, authentication.name, authentication.requireRole())
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
+    @GetMapping("/{id}/route")
+    fun route(
+        @PathVariable id: Long,
+        authentication: Authentication
+    ): TripRouteResponse =
+        service.route(id, authentication.name, authentication.requireRole())
+
+    @PreAuthorize("hasRole('DRIVER')")
+    @PostMapping("/{id}/pod", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun submitPod(
+        @PathVariable id: Long,
+        authentication: Authentication,
+        @RequestParam recipientName: String,
+        @RequestParam(required = false) notes: String?,
+        @RequestParam(required = false) latitude: Double?,
+        @RequestParam(required = false) longitude: Double?,
+        @RequestPart(value = "photo", required = false) photo: MultipartFile?
+    ): TripPodResponse = service.submitPod(
+        id = id,
+        username = authentication.name,
+        recipientName = recipientName,
+        notes = notes,
+        latitude = latitude,
+        longitude = longitude,
+        photo = photo
+    )
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
+    @GetMapping("/{id}/pod")
+    fun getPod(
+        @PathVariable id: Long,
+        authentication: Authentication
+    ): TripPodResponse = service.getPod(id, authentication.name, authentication.requireRole())
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
+    @GetMapping("/{id}/pod/photo")
+    fun getPodPhoto(
+        @PathVariable id: Long,
+        authentication: Authentication
+    ): ResponseEntity<ByteArray> {
+        val (contentType, bytes) = service.getPodPhoto(id, authentication.name, authentication.requireRole())
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(contentType))
+            .body(bytes)
     }
+
+    @PreAuthorize("hasRole('DRIVER')")
+    @PostMapping("/{id}/issues")
+    fun reportIssue(
+        @PathVariable id: Long,
+        authentication: Authentication,
+        @Valid @RequestBody request: ReportTripIssueRequest
+    ): TripIssueResponse = service.reportIssue(id, authentication.name, request)
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
+    @GetMapping("/{id}/issues")
+    fun listIssues(
+        @PathVariable id: Long,
+        authentication: Authentication
+    ): List<TripIssueResponse> = service.listIssues(id, authentication.name, authentication.requireRole())
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @PatchMapping("/{id}/issues/{issueId}")
+    fun updateIssue(
+        @PathVariable id: Long,
+        @PathVariable issueId: Long,
+        authentication: Authentication,
+        @Valid @RequestBody request: UpdateTripIssueRequest
+    ): TripIssueResponse = service.updateIssue(id, issueId, authentication.name, request)
 }

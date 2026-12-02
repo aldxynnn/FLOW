@@ -1,35 +1,138 @@
 package com.aldxynnn.flowbackend.common
 
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.validation.ConstraintViolationException
+import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.core.AuthenticationException
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
+import java.time.Instant
 
-data class ApiError(val message: String)
+data class FieldValidationError(
+    val field: String,
+    val message: String
+)
+
+data class ApiError(
+    val timestamp: Instant = Instant.now(),
+    val status: Int,
+    val error: String,
+    val code: String,
+    val message: String,
+    val path: String? = null,
+    val fieldErrors: List<FieldValidationError>? = null
+)
 
 @RestControllerAdvice
 class ApiExceptionHandler {
-    @ExceptionHandler(IllegalArgumentException::class, IllegalStateException::class)
-    fun badRequest(ex: RuntimeException): ResponseEntity<ApiError> = ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiError(ex.message ?: "Request rejected"))
 
-    @ExceptionHandler(UnauthorizedException::class)
-    fun unauthorized(ex: UnauthorizedException): ResponseEntity<ApiError> = ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiError(ex.message ?: "Unauthorized"))
-
-    @ExceptionHandler(AccessDeniedException::class)
-    fun forbidden(ex: AccessDeniedException): ResponseEntity<ApiError> = ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiError(ex.message ?: "Access denied"))
-
-    @ExceptionHandler(NoSuchElementException::class)
-    fun notFound(ex: NoSuchElementException): ResponseEntity<ApiError> = ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiError(ex.message ?: "Not found"))
-
-    @ExceptionHandler(DataIntegrityViolationException::class)
-    fun conflict(ex: DataIntegrityViolationException): ResponseEntity<ApiError> = ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError("Request conflicts with existing data"))
+    private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun validation(ex: MethodArgumentNotValidException): ResponseEntity<ApiError> {
-        val message = ex.bindingResult.fieldErrors.joinToString(", ") { "${it.field}: ${it.defaultMessage}" }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiError(message))
+    fun validation(ex: MethodArgumentNotValidException, request: HttpServletRequest): ResponseEntity<ApiError> {
+        val fields = ex.bindingResult.fieldErrors.map {
+            FieldValidationError(
+                field = it.field,
+                message = it.defaultMessage ?: "Invalid value"
+            )
+        }
+        val message = if (fields.isNotEmpty()) {
+            fields.joinToString(", ") { "${it.field}: ${it.message}" }
+        } else {
+            "Validation failed"
+        }
+        return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message, request, fields)
     }
+
+    @ExceptionHandler(ConstraintViolationException::class)
+    fun constraintViolation(ex: ConstraintViolationException, request: HttpServletRequest): ResponseEntity<ApiError> {
+        val fields = ex.constraintViolations.map {
+            FieldValidationError(
+                field = it.propertyPath.toString().substringAfterLast('.'),
+                message = it.message
+            )
+        }
+        val message = if (fields.isNotEmpty()) {
+            fields.joinToString(", ") { "${it.field}: ${it.message}" }
+        } else {
+            "Constraint violation"
+        }
+        return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message, request, fields)
+    }
+
+    @ExceptionHandler(
+        HttpMessageNotReadableException::class,
+        MethodArgumentTypeMismatchException::class,
+        MissingServletRequestParameterException::class,
+        MissingServletRequestPartException::class
+    )
+    fun invalidRequest(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", ex.message ?: "Malformed or incomplete request", request)
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun badRequest(ex: IllegalArgumentException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.message ?: "Request rejected", request)
+
+    @ExceptionHandler(UnauthorizedException::class, AuthenticationException::class)
+    fun unauthorized(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", ex.message ?: "Unauthorized", request)
+
+    @ExceptionHandler(AccessDeniedException::class)
+    fun forbidden(ex: AccessDeniedException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.FORBIDDEN, "FORBIDDEN", ex.message ?: "Access denied", request)
+
+    @ExceptionHandler(NoSuchElementException::class)
+    fun notFound(ex: NoSuchElementException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.message ?: "Not found", request)
+
+    @ExceptionHandler(ConflictException::class, IllegalStateException::class)
+    fun conflict(ex: RuntimeException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.CONFLICT, "CONFLICT", ex.message ?: "Request conflicts with current state", request)
+
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun dataConflict(ex: DataIntegrityViolationException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.CONFLICT, "DATA_CONFLICT", "Request conflicts with existing data", request)
+
+    @ExceptionHandler(MaxUploadSizeExceededException::class)
+    fun payloadTooLarge(ex: MaxUploadSizeExceededException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Uploaded file exceeds maximum allowed size", request)
+
+    @ExceptionHandler(Exception::class)
+    fun internalError(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> {
+        log.error("Unhandled exception on {} {}", request.method, request.requestURI, ex)
+        return build(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "INTERNAL_ERROR",
+            "An unexpected internal error occurred",
+            request
+        )
+    }
+
+    private fun build(
+        status: HttpStatus,
+        code: String,
+        message: String,
+        request: HttpServletRequest,
+        fieldErrors: List<FieldValidationError>? = null
+    ): ResponseEntity<ApiError> = ResponseEntity.status(status).body(
+        ApiError(
+            timestamp = Instant.now(),
+            status = status.value(),
+            error = status.reasonPhrase,
+            code = code,
+            message = message,
+            path = request.requestURI,
+            fieldErrors = fieldErrors
+        )
+    )
 }
