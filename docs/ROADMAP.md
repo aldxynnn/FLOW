@@ -39,8 +39,8 @@ Dokumen ini menjadi jembatan konteks antar-sesi chat Antigravity. Setiap kali sa
 - [x] Tambah ESLint, TypeScript check (`tsc --noEmit`), dan Vitest
 
 ## Fase 5 — Full Docker, CI/CD 3-Stack & Polish Repositori GitHub
-- [ ] Buat multi-stage `Dockerfile` untuk backend + web (Nginx/Caddy reverse proxy `/api` & `wss://`) dalam `docker-compose.prod.yml` dengan healthcheck
-- [ ] Tambah `scripts/dev.sh` untuk dukungan Linux/macOS
-- [ ] Lengkapi `.github/workflows/ci.yml` untuk 3 stack: Backend (Testcontainers), Web (lint + typecheck + vitest + build), Android (unit test + lint + assemble)
-- [ ] Rapikan `README.md` (badge CI, tech stack, diagram arsitektur Mermaid, quickstart 3 langkah, fitur per role, panduan deploy) & `RELEASE-NOTES.md`
+- [x] Buat multi-stage `Dockerfile` untuk backend + web (Nginx/Caddy reverse proxy `/api` & `wss://`) dalam `docker-compose.prod.yml` dengan healthcheck
+- [x] Tambah `scripts/dev.sh` untuk dukungan Linux/macOS
+- [x] Lengkapi `.github/workflows/ci.yml` untuk 3 stack: Backend (Testcontainers), Web (lint + typecheck + vitest + build), Android (unit test + lint + assemble)
+- [x] Rapikan `README.md` (badge CI, tech stack, diagram arsitektur Mermaid, quickstart 3 langkah, fitur per role, panduan deploy) & `RELEASE-NOTES.md`
 - [ ] Rilis tag & APK release di GitHub Releases
