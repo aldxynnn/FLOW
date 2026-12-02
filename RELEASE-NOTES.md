@@ -1,52 +1,33 @@
-# FLOW — Release Candidate UI & Operations Upgrade
+# FLOW — Release Notes
 
-This package is a source-controlled release candidate built from the FLOW project source.
+## v1.0.0 — Production-Grade Full-Stack Release
 
-## Included in this iteration
+Rilis final **FLOW — Fleet & Operations Platform** mencakup modernisasi menyeluruh pada **Backend**, **Android Driver App**, **Web Operations Console**, serta kesiapan **Docker & CI/CD 3-Stack**.
 
-- ADMIN control center with People, Fleet, and Trips sections.
-- ADMIN can create real users for DRIVER, DISPATCHER, FLEET_MANAGER, and ADMIN roles (subject to server-side admin policy).
-- ADMIN can add vehicles and operational trips.
-- FLEET_MANAGER can create trips and vehicles.
-- DISPATCHER can assign/reassign drivers.
-- DRIVER sees assigned trips and can start/complete trips.
-- Clear status filtering for operational trips.
-- More polished Material 3 visual system: stronger hierarchy, hero panels, metric cards, status chips, spacing, and role-specific navigation.
-- Server error bodies are surfaced to Android instead of collapsing every API failure into a generic message.
-- Fresh database remains free of demo data unless bootstrap admin environment variables are explicitly supplied.
-- Bootstrap password encoding is explicitly null-safe.
+### Backend (`backend/flow-backend`)
+- **Keamanan & Autentikasi:** JWT Access + Refresh Token dengan rotasi dan pencabutan (*revocation*) saat logout, serta penegakan RBAC eksplisit (`ADMIN`, `FLEET_MANAGER`, `DISPATCHER`, `DRIVER`) di seluruh endpoint REST dan topik WebSocket (`/ws/ops`).
+- **Fail-Fast Production Profile:** `application-prod.properties` mewajibkan injeksi `JWT_SECRET` dan kredensial PostgreSQL via environment variable, menonaktifkan admin bootstrap statis, serta menegakkan `JPA_DDL_AUTO=validate` bersama migrasi **Flyway**.
+- **Observability & OpenAPI:** Dokumentasi API OpenAPI 3 (`/v3/api-docs` & Swagger UI), Spring Boot Actuator health probes (`/actuator/health`), metrik Prometheus (`/actuator/prometheus`), serta respons error terstandar via `@RestControllerAdvice`.
+- **Fitur Operasional:** Dukungan Proof of Delivery (POD upload & retrieval), pelaporan kendala trip, manajemen status *maintenance* kendaraan, serta pencatatan Audit Log.
+- **Integration Testing:** Pengujian terintegrasi berbasis **Testcontainers (PostgreSQL)** untuk alur autentikasi, RBAC, dan transisi status trip.
 
-## Verification status
+### Android App (`android/`)
+- **Arsitektur Modern:** Integrasi **Hilt** (Dependency Injection) dengan pola **MVVM + UDF (`StateFlow`/`SharedFlow`)**.
+- **Keandalan Lapangan (Offline-First):** Pelacakan GPS menggunakan **Foreground Location Service** (termasuk alur izin lokasi & notifikasi Android 13–15+), serta antrean lokal **Room + WorkManager** untuk sinkronisasi titik GPS dan aksi trip saat perangkat kembali online.
+- **Proof of Delivery & Kendala Trip:** Driver dapat mengunggah foto POD terkompresi beserta catatan dan timestamp, serta melaporkan kendala selama trip berjalan.
+- **Build & Pengujian:** Unit test berbasis **MockK + Turbine**, pemisahan build variant `debug` vs `release` (wajib `https://`), dan optimasi **R8/ProGuard** pada build rilis.
 
-The source was statically reviewed after the changes. Full Gradle verification was not completed in the packaging environment because the Gradle wrapper attempted to download Gradle 9.6.0 and outbound network access was unavailable.
+### Web Operations Console (`web/`)
+- **Modern Stack:** Migrasi penuh ke **React 19 + TypeScript + Vite + Tailwind CSS 4**, menggunakan **TanStack Query**, **Zustand**, dan **MapLibre GL JS** (OpenStreetMap Shortbread tanpa billing Google Maps).
+- **Realtime & Keandalan Sesi:** Auto-refresh JWT transparan, *auto-reconnect* WebSocket dengan *exponential backoff*, serta indikator sinyal GPS basi (`> 2 menit`).
+- **Fitur Operasional Baru:**
+  - **Trip Route Playback** (polyline riwayat GPS & detail POD untuk trip selesai).
+  - **Manajemen Maintenance Kendaraan** (`AVAILABLE`, `IN_USE`, `MAINTENANCE`).
+  - **Laporan & Ekspor CSV** dengan filter operasional.
+  - **Halaman Audit Log** untuk `ADMIN` & `FLEET_MANAGER`.
+- **Quality Gates:** ESLint, `tsc --noEmit`, dan unit/component test dengan **Vitest**.
 
-Before pushing this package to GitHub, run the repository validation and local Android/backend builds described in `docs/RELEASE-CHECKLIST.md`.
-
-
-## GPS map hardening
-
-- Android foreground tracking prevents duplicate location callbacks when a trip is opened repeatedly.
-- GPS writes validate coordinates and return structured results to the debug UI.
-- Android debug builds include a release-hidden GPS simulator for deterministic end-to-end map verification.
-- Web tracking uses the latest trip coordinate immediately, resizes the MapLibre canvas after render, fits multi-point trails to bounds, and surfaces tile/library failures instead of leaving a blank panel.
-
-- Web tracking map now uses an inline MapLibre raster style backed by the standard OpenStreetMap raster endpoint instead of depending on an external OpenFreeMap style document.
-- Web tracking keeps a visible current GPS point even when historical points have not yet loaded; the backend history endpoint also falls back to the trip's latest stored coordinate when history is empty.
-
-## 2026-09-24 — Web live map renderer fix
-- Replaced the web trip tracking renderer with Leaflet 1.9.4 for predictable raster-tile rendering.
-- Primary tiles: OpenStreetMap standard tiles.
-- Automatic fallback: CARTO Voyager tiles when the primary tile service fails.
-- Preserved realtime GPS trail, current-position marker, point counter, and last-update metadata.
-- Added a visible map-tile error state without hiding available GPS data.
-
-- October 2026 UI update: web and Android tracking maps moved to OpenStreetMap + MapLibre.
-- Web Live Board now shows every `IN_PROGRESS` trip, ordered by latest GPS/activity timestamp instead of showing only a single featured active trip.
-- Web workspace visuals were shifted back to a light, calm corporate palette; the Android login screen remains unchanged from the original project.
-
-## 2026-10-05 — GPS follow + light web pass
-- Android tracking map now chooses the newest GPS point by timestamp and merges live points with server history so an older history response cannot overwrite a newer live position.
-- Embedded Android map automatically recenters when the current vehicle moves outside the viewport; users can drag freely and use the center control to resume following.
-- Web tracking map receives the same newest-point/follow behavior and a manual recenter control.
-- Web UI shifted to a softer light canvas, lighter surfaces, restrained shadows, and calmer green accents for long operational sessions.
-- Android login remains unchanged.
+### Docker, CI/CD & Kebersihan Repositori
+- **Containerization:** Multi-stage `Dockerfile` untuk Backend (`eclipse-temurin:21-jre-alpine`, non-root) dan Web Console (`nginx:1.27-alpine` dengan reverse proxy `/api/` dan `/ws/` + dukungan `wss://`), disatukan dalam `docker-compose.prod.yml` dengan *healthcheck* berantai.
+- **Cross-Platform Dev & Hygiene:** Penambahan `scripts/dev.sh` untuk Linux/macOS mendampingi `scripts/dev.ps1`, serta `.gitattributes` untuk konsistensi line ending LF/CRLF.
+- **CI 3-Stack Paralel:** `.github/workflows/ci.yml` menjalankan 3 job paralel: **Backend** (Gradle + Testcontainers), **Web** (`npm ci` + `lint` + `typecheck` + `test` + `build`), dan **Android** (`testDebugUnitTest` + `lintDebug` + `assembleDebug`).

@@ -155,7 +155,15 @@ class LocationService : Service() {
             PackageManager.PERMISSION_GRANTED
 
     private fun startLocationUpdates(tripId: Long) {
-        if (!hasLocationPermission()) return
+        val hasFine = ActivityCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ActivityCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return
 
         val request = GmsLocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
             .setMinUpdateIntervalMillis(8_000L)

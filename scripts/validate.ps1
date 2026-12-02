@@ -4,9 +4,15 @@ $root = Split-Path -Parent $PSScriptRoot
 
 $required = @(
     'README.md',
-    'RUN-FIRST.md',
+    '.gitattributes',
     '.env.example',
     'docker-compose.yml',
+    'docker-compose.prod.yml',
+    'backend\flow-backend\Dockerfile',
+    'web\Dockerfile',
+    'web\nginx.conf',
+    'scripts\dev.ps1',
+    'scripts\dev.sh',
     'android\gradle.properties.example',
     'android\gradlew.bat',
     'android\gradle\wrapper\gradle-wrapper.jar',

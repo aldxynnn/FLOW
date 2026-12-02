@@ -5,12 +5,16 @@ on:
     branches: ["main", "master"]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   backend:
-    name: Backend test
+    name: Backend — Gradle & Testcontainers
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,11 +28,44 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Test
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Run unit & Testcontainers integration tests
         run: ./gradlew test --no-daemon
 
+  web:
+    name: Web — Lint, Typecheck, Vitest & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest)
+        run: npm run test
+
+      - name: Production build
+        run: npm run build
+
   android:
-    name: Android debug build
+    name: Android — Unit Test, Lint & Debug APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,8 +84,11 @@ jobs:
         with:
           packages: 'platform-tools'
 
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
       - name: Prepare Android gradle.properties from template
         run: cp -n gradle.properties.example gradle.properties || true
 
-      - name: Unit test and build debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - name: Run unit tests, lint, and build debug APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
