@@ -23,12 +23,12 @@ Dokumen ini menjadi jembatan konteks antar-sesi chat Antigravity. Setiap kali sa
 - [x] Tambahkan integration test berbasis **Testcontainers (PostgreSQL)** untuk RBAC & transisi status trip
 
 ## Fase 3 — Android Modern Architecture & Keandalan Lapangan
-- [ ] Integrasikan **Hilt** (DI) dan rapikan arsitektur MVVM + UDF (`StateFlow`/`SharedFlow`)
-- [ ] Terapkan Foreground Service GPS tracking + alur izin lokasi & notifikasi Android 13–15+
-- [ ] Implementasikan **Room + WorkManager** untuk antrean offline titik GPS & update status trip
-- [ ] Tambahkan fitur Proof of Delivery (foto terkompresi + catatan + timestamp) & lapor kendala trip
-- [ ] Tambahkan unit test ViewModel/Repository dengan **MockK + Turbine**
-- [ ] Pisahkan build variant `debug` vs `release` (HTTPS URL) dan aktifkan R8/ProGuard (`isMinifyEnabled = true`)
+- [x] Integrasikan **Hilt** (DI) dan rapikan arsitektur MVVM + UDF (`StateFlow`/`SharedFlow`)
+- [x] Terapkan Foreground Service GPS tracking + alur izin lokasi & notifikasi Android 13–15+
+- [x] Implementasikan **Room + WorkManager** untuk antrean offline titik GPS & update status trip
+- [x] Tambahkan fitur Proof of Delivery (foto terkompresi + catatan + timestamp) & lapor kendala trip
+- [x] Tambahkan unit test ViewModel/Repository dengan **MockK + Turbine**
+- [x] Pisahkan build variant `debug` vs `release` (HTTPS URL) dan aktifkan R8/ProGuard (`isMinifyEnabled = true`)
 
 ## Fase 4 — Migrasi Web Console ke React + TypeScript + Vite + Tailwind & Fitur Ops
 - [ ] Migrasi `web/` ke **React + TypeScript + Vite + Tailwind CSS + TanStack Query + Zustand + MapLibre GL JS**

@@ -1,8 +1,11 @@
 package com.aldxynnn.flow.core.location
 
 import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,54 +15,83 @@ import android.os.IBinder
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import com.aldxynnn.flow.FlowApplication
+import com.aldxynnn.flow.MainActivity
 import com.aldxynnn.flow.R
-import com.aldxynnn.flow.core.network.LocationRequest
+import com.aldxynnn.flow.core.data.TripRepository
+import com.aldxynnn.flow.core.local.OfflineQueueStore
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest as GmsLocationRequest
 import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class LocationService : Service() {
-    private lateinit var fusedLocationClient: FusedLocationProviderClient
-    private lateinit var callback: LocationCallback
+
+    @Inject
+    lateinit var tripRepository: TripRepository
+
+    @Inject
+    lateinit var fusedLocationClient: FusedLocationProviderClient
+
+    @Inject
+    lateinit var offlineQueueStore: OfflineQueueStore
+
+    @Inject
+    lateinit var trackingStateHolder: LocationTrackingStateHolder
+
+    private var callback: LocationCallback? = null
+    private var pendingObserverJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeTripId: Long? = null
+    private var activeTripCode: String? = null
+    private var lastPendingCount: Int = 0
+    private var lastUpdateTimeText: String? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopTracking()
+            stopTracking(null)
             stopSelf()
             return START_NOT_STICKY
         }
 
         val tripId = intent?.getLongExtra(EXTRA_TRIP_ID, -1L) ?: -1L
+        val tripCode = intent?.getStringExtra(EXTRA_TRIP_CODE)?.takeIf { it.isNotBlank() }
+
         if (tripId <= 0L || !hasLocationPermission()) {
-            stopTracking()
+            val error = if (!hasLocationPermission()) {
+                "Izin lokasi belum diberikan untuk pelacakan GPS."
+            } else {
+                null
+            }
+            stopTracking(error)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_flow_location)
-            .setContentTitle("FLOW trip tracking")
-            .setContentText("Live location is being shared for trip $tripId")
-            .setOngoing(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+        val notification = buildNotification(
+            tripId = tripId,
+            tripCode = tripCode ?: activeTripCode,
+            pendingCount = lastPendingCount,
+            lastUpdateTime = lastUpdateTimeText
+        )
 
         val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
@@ -69,23 +101,58 @@ class LocationService : Service() {
 
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundServiceType)
-        } catch (_: SecurityException) {
-            stopTracking()
+        } catch (error: SecurityException) {
+            stopTracking(error.message ?: "Akses lokasi Foreground Service ditolak sistem.")
             stopSelf()
             return START_NOT_STICKY
+        } catch (error: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                error is ForegroundServiceStartNotAllowedException
+            ) {
+                stopTracking("Layanan GPS tidak dapat dimulai saat aplikasi di background.")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            throw error
         }
 
         if (activeTripId != tripId) {
             stopLocationUpdates()
             activeTripId = tripId
+            activeTripCode = tripCode
+            trackingStateHolder.setTrackingStarted(tripId, tripCode)
+            observePendingCount(tripId)
             startLocationUpdates(tripId)
+        } else if (tripCode != null && activeTripCode != tripCode) {
+            activeTripCode = tripCode
+            trackingStateHolder.setTrackingStarted(tripId, tripCode)
+            refreshNotification()
         }
-        return START_STICKY
+
+        return START_REDELIVER_INTENT
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopTracking("Batas waktu Foreground Service lokasi tercapai.")
+        stopSelf()
+        super.onTimeout(startId, fgsType)
+    }
+
+    private fun observePendingCount(tripId: Long) {
+        pendingObserverJob?.cancel()
+        pendingObserverJob = scope.launch {
+            offlineQueueStore.observePendingCountForTrip(tripId).collectLatest { count ->
+                lastPendingCount = count
+                refreshNotification()
+            }
+        }
     }
 
     private fun hasLocationPermission(): Boolean =
-        ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun startLocationUpdates(tripId: Long) {
         if (!hasLocationPermission()) return
@@ -95,48 +162,102 @@ class LocationService : Service() {
             .setWaitForAccurateLocation(false)
             .build()
 
-        callback = object : LocationCallback() {
+        val locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val location = result.lastLocation ?: return
-                scope.launch {
-                    val app = applicationContext as FlowApplication
-                    app.repository.updateLocation(
-                        tripId,
-                        location.latitude,
-                        location.longitude
-                    )
-                }
+                dispatchLocation(tripId, location.latitude, location.longitude)
             }
         }
-        fusedLocationClient.requestLocationUpdates(request, callback, mainLooper)
+        callback = locationCallback
+        fusedLocationClient.requestLocationUpdates(request, locationCallback, mainLooper)
 
         fusedLocationClient.lastLocation.addOnSuccessListener { location ->
             if (location != null && activeTripId == tripId) {
-                scope.launch {
-                    val app = applicationContext as FlowApplication
-                    app.repository.updateLocation(
-                        tripId,
-                        location.latitude,
-                        location.longitude
-                    )
-                }
+                dispatchLocation(tripId, location.latitude, location.longitude)
             }
         }
     }
 
-    private fun stopLocationUpdates() {
-        if (::callback.isInitialized) {
-            fusedLocationClient.removeLocationUpdates(callback)
+    private fun dispatchLocation(tripId: Long, latitude: Double, longitude: Double) {
+        scope.launch {
+            tripRepository.updateLocation(tripId, latitude, longitude)
+            trackingStateHolder.recordFix(tripId)
+            lastUpdateTimeText = TIME_FORMATTER.format(Instant.now())
+            refreshNotification()
         }
     }
 
-    private fun stopTracking() {
+    private fun refreshNotification() {
+        val tripId = activeTripId ?: return
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(
+            NOTIFICATION_ID,
+            buildNotification(
+                tripId = tripId,
+                tripCode = activeTripCode,
+                pendingCount = lastPendingCount,
+                lastUpdateTime = lastUpdateTimeText
+            )
+        )
+    }
+
+    private fun buildNotification(
+        tripId: Long,
+        tripCode: String?,
+        pendingCount: Int,
+        lastUpdateTime: String?
+    ): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_TRIP_ID, tripId)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            tripId.toInt(),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val label = tripCode ?: "Trip #$tripId"
+        val details = buildString {
+            append("GPS aktif untuk ").append(label)
+            if (!lastUpdateTime.isNullOrBlank()) {
+                append(" · Terakhir ").append(lastUpdateTime)
+            }
+            if (pendingCount > 0) {
+                append(" · ").append(pendingCount).append(" antrean offline")
+            }
+        }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_flow_location)
+            .setContentTitle("FLOW Pelacakan Aktif")
+            .setContentText(details)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details))
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    private fun stopLocationUpdates() {
+        callback?.let { fusedLocationClient.removeLocationUpdates(it) }
+        callback = null
+    }
+
+    private fun stopTracking(error: String?) {
+        pendingObserverJob?.cancel()
+        pendingObserverJob = null
         stopLocationUpdates()
         activeTripId = null
+        activeTripCode = null
+        trackingStateHolder.setStopped(error)
     }
 
     override fun onDestroy() {
-        stopTracking()
+        stopTracking(null)
         scope.cancel()
         super.onDestroy()
     }
@@ -146,14 +267,25 @@ class LocationService : Service() {
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "FLOW trip tracking", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(
+                CHANNEL_ID,
+                "FLOW Pelacakan Trip",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Notifikasi persisten selama driver menjalankan trip aktif."
+                setShowBadge(false)
+            }
         )
     }
 
     companion object {
         const val EXTRA_TRIP_ID = "trip_id"
+        const val EXTRA_TRIP_CODE = "trip_code"
+        const val EXTRA_OPEN_TRIP_ID = "open_trip_id"
         const val ACTION_STOP = "com.aldxynnn.flow.location.STOP"
         private const val CHANNEL_ID = "flow_trip_tracking"
         private const val NOTIFICATION_ID = 2001
+        private val TIME_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
     }
 }

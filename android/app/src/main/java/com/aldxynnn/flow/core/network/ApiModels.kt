@@ -4,9 +4,18 @@ data class LoginRequest(val username: String, val password: String)
 
 data class LoginResponse(
     val accessToken: String,
-    val tokenType: String,
+    val refreshToken: String = "",
+    val tokenType: String = "Bearer",
+    val expiresIn: Long = 0L,
     val role: String,
     val username: String
+)
+
+data class RefreshTokenRequest(val refreshToken: String)
+
+data class LogoutRequest(
+    val refreshToken: String? = null,
+    val allDevices: Boolean? = null
 )
 
 data class MeResponse(val username: String, val role: String)
@@ -29,6 +38,83 @@ data class Trip(
 
 data class LocationRequest(val latitude: Double, val longitude: Double)
 data class TripLocation(val latitude: Double, val longitude: Double, val recordedAt: String)
+
+data class TripRoute(
+    val tripId: Long,
+    val tripCode: String,
+    val status: String,
+    val pointCount: Int,
+    val totalDistanceMeters: Double,
+    val startedAt: String?,
+    val completedAt: String?,
+    val coordinates: List<List<Double>>,
+    val points: List<TripLocation>
+)
+
+data class TripPod(
+    val id: Long,
+    val tripId: Long,
+    val driverUsername: String,
+    val recipientName: String,
+    val notes: String?,
+    val hasPhoto: Boolean,
+    val photoUrl: String?,
+    val photoContentType: String?,
+    val photoSizeBytes: Long?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val submittedBy: String,
+    val submittedAt: String
+)
+
+enum class TripIssueCategory(val label: String) {
+    VEHICLE_BREAKDOWN("Vehicle Breakdown"),
+    TRAFFIC_DELAY("Traffic Delay"),
+    ROUTE_BLOCKED("Route Blocked"),
+    CARGO_DAMAGE("Cargo Damage"),
+    CUSTOMER_UNAVAILABLE("Customer Unavailable"),
+    OTHER("Other")
+}
+
+enum class TripIssueSeverity(val label: String) {
+    LOW("Low"),
+    MEDIUM("Medium"),
+    HIGH("High"),
+    CRITICAL("Critical")
+}
+
+enum class TripIssueStatus {
+    OPEN,
+    ACKNOWLEDGED,
+    RESOLVED
+}
+
+data class ReportTripIssueRequest(
+    val category: TripIssueCategory,
+    val severity: TripIssueSeverity = TripIssueSeverity.MEDIUM,
+    val description: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
+
+data class TripIssue(
+    val id: Long,
+    val tripId: Long,
+    val tripCode: String,
+    val driverUsername: String,
+    val category: TripIssueCategory,
+    val severity: TripIssueSeverity,
+    val status: TripIssueStatus,
+    val description: String,
+    val latitude: Double?,
+    val longitude: Double?,
+    val reportedBy: String,
+    val reportedAt: String,
+    val resolutionNote: String?,
+    val resolvedBy: String?,
+    val resolvedAt: String?
+)
+
 data class CreateTripRequest(val origin: String, val destination: String, val vehiclePlate: String, val driverUsername: String, val etaMinutes: Int)
 data class AssignTripRequest(val driverUsername: String)
 

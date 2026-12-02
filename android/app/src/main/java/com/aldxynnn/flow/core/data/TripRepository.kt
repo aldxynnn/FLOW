@@ -1,532 +1,392 @@
 package com.aldxynnn.flow.core.data
 
-import android.content.Context
+import com.aldxynnn.flow.core.di.IoDispatcher
+import com.aldxynnn.flow.core.local.OfflineQueueStore
+import com.aldxynnn.flow.core.network.ApiError
 import com.aldxynnn.flow.core.network.ApiService
+import com.aldxynnn.flow.core.network.AssignTripRequest
+import com.aldxynnn.flow.core.network.CreateTripRequest
+import com.aldxynnn.flow.core.network.CreateUserRequest
+import com.aldxynnn.flow.core.network.LocationRequest
 import com.aldxynnn.flow.core.network.LoginRequest
 import com.aldxynnn.flow.core.network.LoginResponse
+import com.aldxynnn.flow.core.network.LogoutRequest
+import com.aldxynnn.flow.core.network.ReportTripIssueRequest
+import com.aldxynnn.flow.core.network.SetUserEnabledRequest
 import com.aldxynnn.flow.core.network.Trip
+import com.aldxynnn.flow.core.network.TripIssue
+import com.aldxynnn.flow.core.network.TripIssueCategory
+import com.aldxynnn.flow.core.network.TripIssueSeverity
 import com.aldxynnn.flow.core.network.TripLocation
+import com.aldxynnn.flow.core.network.TripPod
+import com.aldxynnn.flow.core.network.TripRoute
+import com.aldxynnn.flow.core.network.VehicleRequest
 import com.aldxynnn.flow.core.session.SessionStore
-import com.aldxynnn.flow.core.work.SyncWorker
+import com.aldxynnn.flow.core.work.OfflineSyncScheduler
 import com.google.gson.Gson
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.IOException
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class TripRepository(
+@Singleton
+class TripRepository @Inject constructor(
     private val api: ApiService,
     private val session: SessionStore,
-    private val queue: ActionQueue,
-    private val context: Context
+    private val offlineQueue: OfflineQueueStore,
+    private val syncScheduler: OfflineSyncScheduler,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
 
-    private val _locationUpdates =
-        MutableSharedFlow<LocalLocationUpdate>(
-            extraBufferCapacity = 64
-        )
+    private val _locationUpdates = MutableSharedFlow<LocalLocationUpdate>(extraBufferCapacity = 64)
+    val locationUpdates: SharedFlow<LocalLocationUpdate> = _locationUpdates.asSharedFlow()
 
-    val locationUpdates:
-            SharedFlow<LocalLocationUpdate> =
-        _locationUpdates.asSharedFlow()
+    val pendingOfflineCount: Flow<Int> = offlineQueue.pendingCount
 
-    suspend fun login(
-        username: String,
-        password: String
-    ): LoginResponse =
-        withContext(Dispatchers.IO) {
-            api.login(
-                LoginRequest(
-                    username.trim(),
-                    password
-                )
-            )
-        }
+    fun observePendingCountForTrip(tripId: Long): Flow<Int> =
+        offlineQueue.observePendingCountForTrip(tripId)
 
-    fun enqueuePendingSync() {
-        SyncWorker.enqueue(context)
-    }
-
-    suspend fun clearPendingSync() {
-        SyncWorker.cancel(context)
-        queue.clear()
-    }
-
-    suspend fun trips():
-            Result<List<Trip>> =
-        withContext(Dispatchers.IO) {
-
-            runCatching {
-                api.trips()
-                    .also {
-                        session.saveTrips(it)
-                    }
-            }.recoverCatching { error ->
-
-                when {
-
-                    error is IOException -> {
-                        session.cachedTrips()
-                    }
-
-                    error is HttpException &&
-                            error.code() == 401 -> {
-                        session.clearAuthentication()
-                        throw error
-                    }
-
-                    else -> {
-                        throw error
-                    }
-                }
+    suspend fun login(username: String, password: String): LoginResponse =
+        withContext(ioDispatcher) {
+            try {
+                api.login(LoginRequest(username.trim(), password))
+            } catch (error: HttpException) {
+                throw httpMessage(error)
             }
         }
 
-    suspend fun startTrip(
-        trip: Trip
-    ): ActionResult =
+    suspend fun logout() = withContext(ioDispatcher) {
+        val refreshToken = session.currentRefreshToken()
+        runCatching {
+            api.logout(LogoutRequest(refreshToken = refreshToken))
+        }
+        syncScheduler.cancel()
+        offlineQueue.clear()
+        session.clear()
+    }
+
+    fun enqueuePendingSync() {
+        syncScheduler.enqueue()
+    }
+
+    suspend fun clearPendingSync() = withContext(ioDispatcher) {
+        syncScheduler.cancel()
+        offlineQueue.clear()
+    }
+
+    suspend fun trips(): Result<List<Trip>> = withContext(ioDispatcher) {
+        runCatching {
+            api.trips().also { session.saveTrips(it) }
+        }.recoverCatching { error ->
+            when {
+                error is IOException -> session.cachedTrips()
+                error is HttpException && error.code() == 401 -> {
+                    session.clearAuthentication()
+                    throw error
+                }
+                else -> throw error
+            }
+        }
+    }
+
+    suspend fun startTrip(trip: Trip): ActionResult =
         performStatusAction(
             tripId = trip.id,
-            apiCall = {
-                api.startTrip(
-                    trip.id
-                )
-            },
-            offlineAction =
-                QueuedAction(
-                    "START",
-                    trip.id
-                ),
+            apiCall = { api.startTrip(trip.id) },
+            enqueueOffline = { offlineQueue.enqueueStart(trip.id) },
             localStatus = "IN_PROGRESS"
         )
 
-    suspend fun completeTrip(
-        trip: Trip
-    ): ActionResult =
+    suspend fun completeTrip(trip: Trip): ActionResult =
         performStatusAction(
             tripId = trip.id,
-            apiCall = {
-                api.completeTrip(
-                    trip.id
-                )
-            },
-            offlineAction =
-                QueuedAction(
-                    "COMPLETE",
-                    trip.id
-                ),
+            apiCall = { api.completeTrip(trip.id) },
+            enqueueOffline = { offlineQueue.enqueueComplete(trip.id) },
             localStatus = "COMPLETED"
         )
 
-    suspend fun createTrip(
-        request:
-        com.aldxynnn.flow.core.network.CreateTripRequest
-    ) =
-        withContext(Dispatchers.IO) {
+    suspend fun createTrip(request: CreateTripRequest) = withContext(ioDispatcher) {
+        runCatching { api.createTrip(request) }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
 
-            runCatching {
-                api.createTrip(
-                    request
+    suspend fun assignTrip(id: Long, driverUsername: String) = withContext(ioDispatcher) {
+        runCatching {
+            api.assignTrip(id, AssignTripRequest(driverUsername))
+        }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
+
+    suspend fun dashboardSummary() = withContext(ioDispatcher) {
+        runCatching { api.dashboardSummary() }
+    }
+
+    suspend fun drivers() = withContext(ioDispatcher) {
+        runCatching { api.drivers() }
+    }
+
+    suspend fun vehicles() = withContext(ioDispatcher) {
+        runCatching { api.vehicles() }
+    }
+
+    suspend fun createVehicle(request: VehicleRequest) = withContext(ioDispatcher) {
+        runCatching { api.createVehicle(request) }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
+
+    suspend fun users() = withContext(ioDispatcher) {
+        runCatching { api.users() }
+    }
+
+    suspend fun createUser(request: CreateUserRequest) = withContext(ioDispatcher) {
+        runCatching { api.createUser(request) }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
+
+    suspend fun setUserEnabled(id: Long, enabled: Boolean) = withContext(ioDispatcher) {
+        runCatching {
+            api.setUserEnabled(id, SetUserEnabledRequest(enabled))
+        }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
+
+    suspend fun tripLocations(id: Long): Result<List<TripLocation>> = withContext(ioDispatcher) {
+        runCatching { api.tripLocations(id) }
+    }
+
+    suspend fun tripRoute(id: Long): Result<TripRoute> = withContext(ioDispatcher) {
+        runCatching { api.tripRoute(id) }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
+
+    suspend fun getPod(id: Long): Result<TripPod?> = withContext(ioDispatcher) {
+        runCatching<TripPod?> {
+            api.getPod(id)
+        }.recoverCatching { error ->
+            if (error is HttpException && error.code() == 404) {
+                null
+            } else if (error is HttpException) {
+                throw httpMessage(error)
+            } else {
+                throw error
+            }
+        }
+    }
+
+    suspend fun submitPod(
+        tripId: Long,
+        recipientName: String,
+        notes: String?,
+        latitude: Double?,
+        longitude: Double?,
+        photoBytes: ByteArray?,
+        photoFileName: String?
+    ): Result<TripPod> = withContext(ioDispatcher) {
+        runCatching {
+            val cleanRecipient = recipientName.trim()
+            require(cleanRecipient.isNotEmpty() && cleanRecipient.length <= 120) {
+                "Nama penerima wajib diisi (maksimal 120 karakter)."
+            }
+
+            val recipientPart = MultipartBody.Part.createFormData("recipientName", cleanRecipient)
+            val notesPart = notes?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                MultipartBody.Part.createFormData("notes", it)
+            }
+
+            val hasCoords = latitude != null && longitude != null &&
+                latitude.isFinite() && longitude.isFinite()
+            val latPart = if (hasCoords) {
+                MultipartBody.Part.createFormData("latitude", latitude.toString())
+            } else {
+                null
+            }
+            val lonPart = if (hasCoords) {
+                MultipartBody.Part.createFormData("longitude", longitude.toString())
+            } else {
+                null
+            }
+
+            val photoPart = if (photoBytes != null && photoBytes.isNotEmpty()) {
+                val fileName = photoFileName ?: "pod-$tripId.jpg"
+                MultipartBody.Part.createFormData(
+                    "photo",
+                    fileName,
+                    photoBytes.toRequestBody("image/jpeg".toMediaType())
                 )
-            }.recoverCatching {
-                if (it is HttpException) {
-                    throw httpMessage(it)
-                } else {
-                    throw it
-                }
+            } else {
+                null
             }
+
+            api.submitPod(
+                id = tripId,
+                recipientName = recipientPart,
+                notes = notesPart,
+                latitude = latPart,
+                longitude = lonPart,
+                photo = photoPart
+            )
+        }.recoverCatching { error ->
+            if (error is HttpException) throw httpMessage(error) else throw error
         }
+    }
 
-    suspend fun assignTrip(
-        id: Long,
-        driverUsername: String
-    ) =
-        withContext(Dispatchers.IO) {
+    suspend fun tripIssues(id: Long): Result<List<TripIssue>> = withContext(ioDispatcher) {
+        runCatching { api.tripIssues(id) }.recoverCatching {
+            if (it is HttpException) throw httpMessage(it) else throw it
+        }
+    }
 
-            runCatching {
-                api.assignTrip(
-                    id,
-                    com.aldxynnn.flow.core.network.AssignTripRequest(
-                        driverUsername
-                    )
+    suspend fun reportIssue(
+        tripId: Long,
+        category: TripIssueCategory,
+        severity: TripIssueSeverity,
+        description: String,
+        latitude: Double?,
+        longitude: Double?
+    ): Result<TripIssue> = withContext(ioDispatcher) {
+        runCatching {
+            val cleanDesc = description.trim()
+            require(cleanDesc.isNotEmpty() && cleanDesc.length <= 1000) {
+                "Deskripsi kendala wajib diisi (maksimal 1000 karakter)."
+            }
+            val hasCoords = latitude != null && longitude != null &&
+                latitude.isFinite() && longitude.isFinite()
+            api.reportIssue(
+                id = tripId,
+                request = ReportTripIssueRequest(
+                    category = category,
+                    severity = severity,
+                    description = cleanDesc,
+                    latitude = if (hasCoords) latitude else null,
+                    longitude = if (hasCoords) longitude else null
                 )
-            }.recoverCatching {
-                if (it is HttpException) {
-                    throw httpMessage(it)
-                } else {
-                    throw it
-                }
-            }
+            )
+        }.recoverCatching { error ->
+            if (error is HttpException) throw httpMessage(error) else throw error
         }
-
-    suspend fun dashboardSummary() =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                api.dashboardSummary()
-            }
-        }
-
-    suspend fun drivers() =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                api.drivers()
-            }
-        }
-
-    suspend fun vehicles() =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                api.vehicles()
-            }
-        }
-
-    suspend fun createVehicle(
-        request:
-        com.aldxynnn.flow.core.network.VehicleRequest
-    ) =
-        withContext(Dispatchers.IO) {
-
-            runCatching {
-                api.createVehicle(
-                    request
-                )
-            }.recoverCatching {
-                if (it is HttpException) {
-                    throw httpMessage(it)
-                } else {
-                    throw it
-                }
-            }
-        }
-
-    suspend fun users() =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                api.users()
-            }
-        }
-
-    suspend fun createUser(
-        request:
-        com.aldxynnn.flow.core.network.CreateUserRequest
-    ) =
-        withContext(Dispatchers.IO) {
-
-            runCatching {
-                api.createUser(
-                    request
-                )
-            }.recoverCatching {
-                if (it is HttpException) {
-                    throw httpMessage(it)
-                } else {
-                    throw it
-                }
-            }
-        }
-
-    suspend fun setUserEnabled(
-        id: Long,
-        enabled: Boolean
-    ) =
-        withContext(Dispatchers.IO) {
-
-            runCatching {
-                api.setUserEnabled(
-                    id,
-                    com.aldxynnn.flow.core.network.SetUserEnabledRequest(
-                        enabled
-                    )
-                )
-            }.recoverCatching {
-                if (it is HttpException) {
-                    throw httpMessage(it)
-                } else {
-                    throw it
-                }
-            }
-        }
-
-    suspend fun tripLocations(
-        id: Long
-    ): Result<List<TripLocation>> =
-        withContext(Dispatchers.IO) {
-
-            runCatching {
-                api.tripLocations(
-                    id
-                )
-            }
-        }
+    }
 
     suspend fun updateLocation(
         id: Long,
         latitude: Double,
         longitude: Double
-    ): Result<Unit> =
-        withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(ioDispatcher) {
+        runCatching<Unit> {
+            require(latitude.isFinite() && latitude in -90.0..90.0) {
+                "Latitude di luar range valid."
+            }
+            require(longitude.isFinite() && longitude in -180.0..180.0) {
+                "Longitude di luar range valid."
+            }
 
-            runCatching<Unit> {
-
-                require(
-                    latitude in -90.0..90.0
-                ) {
-                    "Latitude di luar range valid."
-                }
-
-                require(
-                    longitude in -180.0..180.0
-                ) {
-                    "Longitude di luar range valid."
-                }
-
-                try {
-
-                    val updated =
-                        api.updateLocation(
-                            id,
-                            com.aldxynnn.flow.core.network.LocationRequest(
-                                latitude,
-                                longitude
-                            )
-                        )
-
-                    session.updateCachedTrip(
-                        updated
-                    )
-
-                    _locationUpdates.tryEmit(
-                        LocalLocationUpdate(
-                            id,
-                            latitude,
-                            longitude
-                        )
-                    )
-
-                    Unit
-
-                } catch (_: IOException) {
-
-                    queue.enqueue(
-                        QueuedAction(
-                            "LOCATION",
-                            id,
-                            latitude,
-                            longitude
-                        )
-                    )
-
-                    SyncWorker.enqueue(
-                        context
-                    )
-
-                    applyLocalLocation(
-                        id,
-                        latitude,
-                        longitude
-                    )
-
-                } catch (error: HttpException) {
-
-                    when {
-
-                        error.code() in
-                                500..599 ||
-                                error.code() == 429 -> {
-
-                            queue.enqueue(
-                                QueuedAction(
-                                    "LOCATION",
-                                    id,
-                                    latitude,
-                                    longitude
-                                )
-                            )
-
-                            SyncWorker.enqueue(
-                                context
-                            )
-
-                            applyLocalLocation(
-                                id,
-                                latitude,
-                                longitude
-                            )
-                        }
-
-                        error.code() == 401 -> {
-                            session.clearAuthentication()
-                            throw httpMessage(
-                                error
-                            )
-                        }
-
-                        else -> {
-                            throw httpMessage(
-                                error
-                            )
-                        }
+            try {
+                val updated = api.updateLocation(id, LocationRequest(latitude, longitude))
+                session.updateCachedTrip(updated)
+                _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude))
+                Unit
+            } catch (_: IOException) {
+                offlineQueue.enqueueLocation(id, latitude, longitude, Instant.now().toString())
+                syncScheduler.enqueue()
+                applyLocalLocation(id, latitude, longitude)
+            } catch (error: HttpException) {
+                when {
+                    error.code() in 500..599 || error.code() == 429 -> {
+                        offlineQueue.enqueueLocation(id, latitude, longitude, Instant.now().toString())
+                        syncScheduler.enqueue()
+                        applyLocalLocation(id, latitude, longitude)
                     }
+
+                    error.code() == 401 -> {
+                        session.clearAuthentication()
+                        throw httpMessage(error)
+                    }
+
+                    else -> throw httpMessage(error)
                 }
             }
         }
+    }
 
-    private suspend fun applyLocalLocation(
-        id: Long,
-        latitude: Double,
-        longitude: Double
-    ) {
-        session
-            .cachedTrips()
-            .firstOrNull {
-                it.id == id
-            }
+    private suspend fun applyLocalLocation(id: Long, latitude: Double, longitude: Double) {
+        session.cachedTrips()
+            .firstOrNull { it.id == id }
             ?.let { cached ->
-
                 session.updateCachedTrip(
                     cached.copy(
                         latitude = latitude,
                         longitude = longitude,
-                        lastLocationAt =
-                            java.time.Instant
-                                .now()
-                                .toString()
+                        lastLocationAt = Instant.now().toString()
                     )
                 )
             }
-
-        _locationUpdates.tryEmit(
-            LocalLocationUpdate(
-                id,
-                latitude,
-                longitude
-            )
-        )
+        _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude))
     }
 
-    private fun httpMessage(
-        error: HttpException
-    ): Exception {
+    private fun httpMessage(error: HttpException): Exception {
+        val raw = error.response()?.errorBody()?.string()?.trim().orEmpty()
+        val parsedMessage = runCatching {
+            Gson().fromJson(raw, ApiError::class.java)?.message
+        }.getOrNull()?.takeIf { it.isNotBlank() }
 
-        val raw =
-            error.response()
-                ?.errorBody()
-                ?.string()
-                ?.trim()
-                .orEmpty()
+        val message = parsedMessage
+            ?: raw.takeIf { it.isNotBlank() }
+            ?: "Server menolak permintaan (${error.code()})"
 
-        val parsedMessage =
-            runCatching {
-                Gson()
-                    .fromJson(
-                        raw,
-                        com.aldxynnn.flow.core.network.ApiError::class.java
-                    )
-                    ?.message
-            }.getOrNull()
-                ?.takeIf {
-                    it.isNotBlank()
-                }
-
-        val message =
-            parsedMessage
-                ?: raw.takeIf {
-                    it.isNotBlank()
-                }
-                ?: "Server menolak permintaan (${error.code()})"
-
-        return IllegalStateException(
-            message
-        )
+        return IllegalStateException(message)
     }
 
     private suspend fun performStatusAction(
         tripId: Long,
         apiCall: suspend () -> Trip,
-        offlineAction: QueuedAction,
+        enqueueOffline: suspend () -> Unit,
         localStatus: String
-    ): ActionResult =
-        withContext(Dispatchers.IO) {
-
-            try {
-
-                val updated =
-                    apiCall()
-
-                session.updateCachedTrip(
-                    updated
-                )
-
-                ActionResult.Applied(
-                    updated
-                )
-
-            } catch (error: IOException) {
-
-                queue.enqueue(
-                    offlineAction
-                )
-
-                SyncWorker.enqueue(
-                    context
-                )
-
-                val cached =
-                    session
-                        .cachedTrips()
-                        .firstOrNull {
-                            it.id == tripId
-                        }
-
-                if (cached != null) {
-
-                    val local =
-                        cached.copy(
-                            status =
-                                localStatus
-                        )
-
-                    session.updateCachedTrip(
-                        local
-                    )
-
-                    ActionResult.Queued(
-                        local
-                    )
-
-                } else {
-
-                    ActionResult.Queued(
-                        null
-                    )
-                }
-
-            } catch (error: HttpException) {
-
-                if (error.code() == 401) {
-                    session.clearAuthentication()
-                }
-
-                ActionResult.Failed(
-                    code = error.code(),
-                    message =
-                        httpMessage(
-                            error
-                        ).message
-                )
-
-            } catch (error: Exception) {
-
-                ActionResult.Failed(
-                    code = null,
-                    message =
-                        error.message
-                )
+    ): ActionResult = withContext(ioDispatcher) {
+        try {
+            val updated = apiCall()
+            session.updateCachedTrip(updated)
+            ActionResult.Applied(updated)
+        } catch (_: IOException) {
+            enqueueOffline()
+            syncScheduler.enqueue()
+            val cached = session.cachedTrips().firstOrNull { it.id == tripId }
+            if (cached != null) {
+                val local = cached.copy(status = localStatus)
+                session.updateCachedTrip(local)
+                ActionResult.Queued(local)
+            } else {
+                ActionResult.Queued(null)
             }
+        } catch (error: HttpException) {
+            if (error.code() == 401) {
+                session.clearAuthentication()
+            }
+            ActionResult.Failed(
+                code = error.code(),
+                message = httpMessage(error).message
+            )
+        } catch (error: Exception) {
+            ActionResult.Failed(
+                code = null,
+                message = error.message
+            )
         }
+    }
 }
 
 data class LocalLocationUpdate(
@@ -542,28 +402,17 @@ enum class ActionResultType {
 }
 
 sealed interface ActionResult {
-
     val type: ActionResultType
 
-    data class Applied(
-        val trip: Trip
-    ) : ActionResult {
-        override val type =
-            ActionResultType.APPLIED
+    data class Applied(val trip: Trip) : ActionResult {
+        override val type = ActionResultType.APPLIED
     }
 
-    data class Queued(
-        val trip: Trip?
-    ) : ActionResult {
-        override val type =
-            ActionResultType.QUEUED
+    data class Queued(val trip: Trip?) : ActionResult {
+        override val type = ActionResultType.QUEUED
     }
 
-    data class Failed(
-        val code: Int?,
-        val message: String?
-    ) : ActionResult {
-        override val type =
-            ActionResultType.FAILED
+    data class Failed(val code: Int?, val message: String?) : ActionResult {
+        override val type = ActionResultType.FAILED
     }
 }
