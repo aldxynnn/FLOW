@@ -68,10 +68,20 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun updateCachedTrip(updated: Trip) {
-        val current = cachedTrips().toMutableList()
-        val index = current.indexOfFirst { it.id == updated.id }
-        if (index >= 0) current[index] = updated else current.add(0, updated)
-        saveTrips(current)
+        context.flowDataStore.edit { prefs ->
+            val json = prefs[cachedTripsKey]
+            val current = if (json != null) {
+                runCatching {
+                    val type = object : TypeToken<List<Trip>>() {}.type
+                    gson.fromJson<List<Trip>>(json, type)?.toMutableList() ?: mutableListOf()
+                }.getOrDefault(mutableListOf())
+            } else {
+                mutableListOf()
+            }
+            val index = current.indexOfFirst { it.id == updated.id }
+            if (index >= 0) current[index] = updated else current.add(0, updated)
+            prefs[cachedTripsKey] = gson.toJson(current)
+        }
     }
 }
 

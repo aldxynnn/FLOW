@@ -47,5 +47,8 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Prepare Android gradle.properties from template
+        run: cp -n gradle.properties.example gradle.properties || true
+
+      - name: Unit test and build debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon

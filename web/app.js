@@ -1,9 +1,12 @@
-const API = 'http://localhost:8080/api';
+const API = (window.FLOW_API_BASE_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
 
 let token = localStorage.getItem('flow_token');
 let me = null;
 let socket = null;
 let socketRetryTimer = null;
+let socketRetryCount = 0;
+let socketState = 'offline';
+let activeScreenMode = 'view';
 
 let trackingMap = null;
 let trackingMapTripId = null;
@@ -15,6 +18,49 @@ let trackingMapAutoFollow = true;
 let mapLibrePromise = null;
 
 const app = document.getElementById('app');
+
+function parseTimestampMs(value) {
+  if (value == null || value === '') return 0;
+  if (typeof value === 'number') {
+    return value < 1e12 ? value * 1000 : value;
+  }
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && /^\d+(\.\d+)?$/.test(String(value).trim())) {
+    return numeric < 1e12 ? numeric * 1000 : numeric;
+  }
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatTimestamp(value) {
+  const ms = parseTimestampMs(value);
+  return ms > 0 ? new Date(ms).toLocaleString() : '—';
+}
+
+function setSocketStatus(state) {
+  socketState = state;
+  const el = document.getElementById('wsStatus');
+  if (!el) return;
+  el.className = `ws-status is-${state}`;
+  const label =
+    state === 'online'
+      ? 'Live'
+      : state === 'reconnecting'
+        ? 'Reconnecting'
+        : 'Offline';
+  el.innerHTML = `<span class="ws-dot"></span><span>${label}</span>`;
+}
+
+function resetCache() {
+  cache = {
+    summary: null,
+    trips: [],
+    drivers: [],
+    vehicles: [],
+    users: [],
+    tripLocations: {}
+  };
+}
 
 const esc = value =>
   String(value ?? '').replace(
@@ -221,7 +267,10 @@ async function boot() {
       error.message?.toLowerCase().includes('unauthorized') ||
       error.message?.toLowerCase().includes('forbidden')
     ) {
+      disconnectSocket();
       token = null;
+      me = null;
+      resetCache();
       localStorage.removeItem('flow_token');
       renderLogin();
       toast('Session expired. Please sign in again.');
@@ -242,7 +291,10 @@ async function boot() {
       return;
     }
 
+    disconnectSocket();
     token = null;
+    me = null;
+    resetCache();
     localStorage.removeItem('flow_token');
     renderLogin();
   }
@@ -331,10 +383,17 @@ function renderShell() {
             <p id="pageSubtitle">Live operational activity and current fleet context.</p>
           </div>
 
-          <button id="refresh" class="btn ghost">
-            <span class="btn-icon">${icon('refresh')}</span>
-            <span>Refresh</span>
-          </button>
+          <div class="top-actions">
+            <span id="wsStatus" class="ws-status is-${socketState}" aria-live="polite">
+              <span class="ws-dot"></span>
+              <span>${socketState === 'online' ? 'Live' : socketState === 'reconnecting' ? 'Reconnecting' : 'Offline'}</span>
+            </span>
+
+            <button id="refresh" class="btn ghost">
+              <span class="btn-icon">${icon('refresh')}</span>
+              <span>Refresh</span>
+            </button>
+          </div>
 
         </header>
 
@@ -357,13 +416,16 @@ function renderShell() {
     };
   });
 
-  document.getElementById('refresh').onclick = load;
+  document.getElementById('refresh').onclick = () => load(false);
 
   document.getElementById('logout').onclick = () => {
     disconnectSocket();
+    destroyTrackingMap();
 
     token = null;
     me = null;
+    activeScreenMode = 'view';
+    resetCache();
 
     localStorage.removeItem('flow_token');
 
@@ -386,7 +448,7 @@ let cache = {
   tripLocations: {}
 };
 
-async function load() {
+async function load(preserveSubView = false) {
   if (!me) {
     return;
   }
@@ -424,6 +486,25 @@ async function load() {
       cache.users = results[4] || [];
     }
 
+    if (preserveSubView && activeScreenMode === 'form') {
+      return;
+    }
+
+    if (preserveSubView && activeScreenMode === 'detail' && trackingMapTripId != null) {
+      const updatedTrip = cache.trips.find(item => item.id === trackingMapTripId);
+      if (updatedTrip) {
+        const previousStatus = trackingMapTrip?.status;
+        const previousDriver = trackingMapTrip?.driverUsername;
+        trackingMapTrip = updatedTrip;
+        if (previousStatus === updatedTrip.status && previousDriver === updatedTrip.driverUsername) {
+          updateTrackingMapData(cache.tripLocations[trackingMapTripId] || []);
+          return;
+        }
+        showTrip(trackingMapTripId);
+        return;
+      }
+    }
+
     const activeView =
       document.querySelector('.nav.active')?.dataset.view ||
       'overview';
@@ -445,6 +526,7 @@ async function load() {
    ========================================================= */
 
 function showView(view) {
+  activeScreenMode = 'view';
   destroyTrackingMap();
 
   const title =
@@ -500,12 +582,8 @@ function overview(view) {
   const active = cache.trips
     .filter(trip => trip.status === 'IN_PROGRESS')
     .sort((a, b) => {
-      const timeA = new Date(
-        a.lastLocationAt || a.startedAt || 0
-      ).getTime();
-      const timeB = new Date(
-        b.lastLocationAt || b.startedAt || 0
-      ).getTime();
+      const timeA = parseTimestampMs(a.lastLocationAt || a.startedAt);
+      const timeB = parseTimestampMs(b.lastLocationAt || b.startedAt);
       return timeB - timeA;
     });
 
@@ -728,7 +806,7 @@ function tripCards(items) {
    ========================================================= */
 
 function trips(view) {
-  const canCreate = me.role === 'FLEET_MANAGER';
+  const canCreate = me.role === 'ADMIN' || me.role === 'FLEET_MANAGER';
   const filter = window.flowTripFilter || 'ALL';
   const filtered = filter === 'ALL'
     ? cache.trips
@@ -815,10 +893,15 @@ function showTrip(id) {
 
   destroyTrackingMap();
 
+  activeScreenMode = 'detail';
   trackingMapTripId = id;
   trackingMapTrip = trip;
 
-  const dispatch = me.role === 'DISPATCHER';
+  const canAssign =
+    me.role === 'ADMIN' ||
+    me.role === 'FLEET_MANAGER' ||
+    me.role === 'DISPATCHER';
+  const canReassignTrip = !['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(trip.status);
   const view = document.getElementById('view');
 
   if (!view) {
@@ -964,12 +1047,8 @@ function showTrip(id) {
             <b id="tripTrackingLastUpdate">
               ${
                 latest?.recordedAt
-                  ? new Date(latest.recordedAt).toLocaleString()
-                  : (
-                      trip.lastLocationAt
-                        ? new Date(trip.lastLocationAt).toLocaleString()
-                        : '—'
-                    )
+                  ? formatTimestamp(latest.recordedAt)
+                  : formatTimestamp(trip.lastLocationAt)
               }
             </b>
           </div>
@@ -1003,18 +1082,14 @@ function showTrip(id) {
         <div>
           <span>Last location</span>
           <b>
-            ${
-              trip.lastLocationAt
-                ? new Date(trip.lastLocationAt).toLocaleString()
-                : '—'
-            }
+            ${formatTimestamp(trip.lastLocationAt)}
           </b>
         </div>
 
       </div>
 
       ${
-        dispatch && trip.status !== 'COMPLETED'
+        canAssign && canReassignTrip
           ? `
             <div class="assign">
 
@@ -1026,7 +1101,7 @@ function showTrip(id) {
                 ${cache.drivers
                   .filter(driver => driver.enabled)
                   .map(driver => `
-                    <option value="${esc(driver.username)}">
+                    <option value="${esc(driver.username)}" ${driver.username === trip.driverUsername ? 'selected' : ''}>
                       ${esc(driver.username)}
                     </option>
                   `)
@@ -1087,8 +1162,8 @@ function sortTrackingPoints(points) {
     .map(normalizeLocationPoint)
     .filter(Boolean)
     .sort((a, b) => {
-      const timeA = a.recordedAt ? new Date(a.recordedAt).getTime() : 0;
-      const timeB = b.recordedAt ? new Date(b.recordedAt).getTime() : 0;
+      const timeA = parseTimestampMs(a.recordedAt);
+      const timeB = parseTimestampMs(b.recordedAt);
       return timeA - timeB;
     });
 }
@@ -1151,13 +1226,8 @@ function sanitizeTrackingPoints(points) {
   }
 
   normalized.sort((a, b) => {
-    const timeA = a.recordedAt
-      ? new Date(a.recordedAt).getTime()
-      : 0;
-
-    const timeB = b.recordedAt
-      ? new Date(b.recordedAt).getTime()
-      : 0;
+    const timeA = parseTimestampMs(a.recordedAt);
+    const timeB = parseTimestampMs(b.recordedAt);
 
     return timeA - timeB;
   });
@@ -1691,9 +1761,7 @@ function updateTrackingMapData(locations) {
 
   const lastUpdate = document.getElementById('tripTrackingLastUpdate');
   if (lastUpdate) {
-    lastUpdate.textContent = current?.recordedAt
-      ? new Date(current.recordedAt).toLocaleString()
-      : '—';
+    lastUpdate.textContent = formatTimestamp(current?.recordedAt);
   }
 
   if (!pointsData.length) return;
@@ -1770,6 +1838,8 @@ async function assignTrip(id) {
    ========================================================= */
 
 function createVehicleForm() {
+  activeScreenMode = 'form';
+  destroyTrackingMap();
   const view =
     document.getElementById(
       'view'
@@ -1891,6 +1961,8 @@ function createVehicleForm() {
    ========================================================= */
 
 function createTripForm() {
+  activeScreenMode = 'form';
+  destroyTrackingMap();
   const drivers =
     cache.drivers.filter(
       driver =>
@@ -2124,6 +2196,7 @@ function users(view) {
 
                     <button
                       class="btn ghost"
+                      ${user.username === me.username && user.enabled ? 'disabled title="You cannot disable your own account"' : ''}
                       onclick="toggleUser(
                         ${user.id},
                         ${!user.enabled}
@@ -2131,7 +2204,7 @@ function users(view) {
                     >
                       ${
                         user.enabled
-                          ? 'Disable'
+                          ? (user.username === me.username ? 'Current account' : 'Disable')
                           : 'Enable'
                       }
                     </button>
@@ -2159,6 +2232,8 @@ function users(view) {
 }
 
 function createUserForm() {
+  activeScreenMode = 'form';
+  destroyTrackingMap();
   const view =
     document.getElementById(
       'view'
@@ -2396,15 +2471,36 @@ function disconnectSocket() {
     socketRetryTimer = null;
   }
 
+  socketRetryCount = 0;
+
   if (socket) {
     socket.onclose = null;
     socket.close();
     socket = null;
   }
+
+  setSocketStatus('offline');
+}
+
+function scheduleSocketReconnect() {
+  if (!token) {
+    setSocketStatus('offline');
+    return;
+  }
+
+  const delayMs = Math.min(30000, 2000 * Math.pow(2, socketRetryCount));
+  socketRetryCount = Math.min(socketRetryCount + 1, 5);
+  setSocketStatus('reconnecting');
+
+  socketRetryTimer = setTimeout(
+    connect,
+    delayMs
+  );
 }
 
 function connect() {
   if (!token) {
+    setSocketStatus('offline');
     return;
   }
 
@@ -2430,12 +2526,16 @@ function connect() {
     const websocketHost =
       new URL(API).host;
 
+    setSocketStatus('reconnecting');
+
     socket =
       new WebSocket(
         `${websocketProtocol}://${websocketHost}/ws/ops?access_token=${encodeURIComponent(token)}`
       );
 
     socket.onopen = () => {
+      socketRetryCount = 0;
+      setSocketStatus('online');
       console.info(
         'FLOW realtime connected'
       );
@@ -2471,6 +2571,13 @@ function connect() {
                     }
                   : item
             );
+
+          if (trackingMapTripId === id && trackingMapTrip) {
+            trackingMapTrip = {
+              ...trackingMapTrip,
+              ...trip
+            };
+          }
 
           if (
             trip.latitude != null &&
@@ -2533,9 +2640,7 @@ function connect() {
 
               if (lastUpdate) {
                 lastUpdate.textContent =
-                  new Date(
-                    point.recordedAt
-                  ).toLocaleString();
+                  formatTimestamp(point.recordedAt);
               }
             }
           }
@@ -2543,7 +2648,7 @@ function connect() {
           return;
         }
 
-        await load();
+        await load(true);
 
       } catch (error) {
         console.error(
@@ -2564,16 +2669,7 @@ function connect() {
     socket.onclose =
       () => {
         socket = null;
-
-        if (!token) {
-          return;
-        }
-
-        socketRetryTimer =
-          setTimeout(
-            connect,
-            4000
-          );
+        scheduleSocketReconnect();
       };
 
   } catch (error) {
@@ -2582,11 +2678,7 @@ function connect() {
       error
     );
 
-    socketRetryTimer =
-      setTimeout(
-        connect,
-        4000
-      );
+    scheduleSocketReconnect();
   }
 }
 

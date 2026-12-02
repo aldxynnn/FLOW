@@ -9,11 +9,11 @@ Dokumen ini menjadi jembatan konteks antar-sesi chat Antigravity. Setiap kali sa
 - [x] Tambahkan template PR & Issue di `.github/`
 
 ## Fase 1 — Audit Menyeluruh & Perbaikan Bug Kritis / Konfigurasi
-- [ ] Audit seluruh `backend/flow-backend`, `web/`, `android/`, `docker-compose.yml`, dan `scripts/` ke `docs/AUDIT.md`
-- [ ] Samakan default port PostgreSQL (`5433`) di semua konfigurasi & `.env.example`
-- [ ] Selaraskan `JPA_DDL_AUTO` dengan Flyway (`validate` untuk staging/prod)
-- [ ] Keluarkan `android/gradle.properties` dari Git tracking (`git rm --cached android/gradle.properties`)
-- [ ] Perbaiki seluruh temuan `Critical` dan `High` dari `docs/AUDIT.md`
+- [x] Audit seluruh `backend/flow-backend`, `web/`, `android/`, `docker-compose.yml`, dan `scripts/` ke `docs/AUDIT.md`
+- [x] Samakan default port PostgreSQL (`5433`) di semua konfigurasi & `.env.example`
+- [x] Selaraskan `JPA_DDL_AUTO` dengan Flyway (`validate` untuk staging/prod)
+- [x] Keluarkan `android/gradle.properties` dari Git tracking (`git rm --cached android/gradle.properties`)
+- [x] Perbaiki seluruh temuan `Critical` dan `High` dari `docs/AUDIT.md`
 
 ## Fase 2 — Backend Production-Grade (Security, OpenAPI, Observability & Testcontainers)
 - [ ] Implementasikan JWT Access + Refresh Token (rotasi & revocation saat logout)

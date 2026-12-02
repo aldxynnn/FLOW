@@ -50,6 +50,11 @@ class TripRepository(
         SyncWorker.enqueue(context)
     }
 
+    suspend fun clearPendingSync() {
+        SyncWorker.cancel(context)
+        queue.clear()
+    }
+
     suspend fun trips():
             Result<List<Trip>> =
         withContext(Dispatchers.IO) {
@@ -500,6 +505,10 @@ class TripRepository(
                 }
 
             } catch (error: HttpException) {
+
+                if (error.code() == 401) {
+                    session.clearAuthentication()
+                }
 
                 ActionResult.Failed(
                     code = error.code(),

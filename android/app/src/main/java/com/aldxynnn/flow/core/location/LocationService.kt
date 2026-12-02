@@ -6,9 +6,12 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.aldxynnn.flow.FlowApplication
 import com.aldxynnn.flow.R
 import com.aldxynnn.flow.core.network.LocationRequest
@@ -44,7 +47,8 @@ class LocationService : Service() {
         }
 
         val tripId = intent?.getLongExtra(EXTRA_TRIP_ID, -1L) ?: -1L
-        if (tripId <= 0L) {
+        if (tripId <= 0L || !hasLocationPermission()) {
+            stopTracking()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -56,7 +60,21 @@ class LocationService : Service() {
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
-        startForeground(NOTIFICATION_ID, notification)
+
+        val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            0
+        }
+
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundServiceType)
+        } catch (_: SecurityException) {
+            stopTracking()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         if (activeTripId != tripId) {
             stopLocationUpdates()
             activeTripId = tripId
@@ -65,10 +83,12 @@ class LocationService : Service() {
         return START_STICKY
     }
 
+    private fun hasLocationPermission(): Boolean =
+        ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     private fun startLocationUpdates(tripId: Long) {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (!hasLocationPermission()) return
 
         val request = GmsLocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
             .setMinUpdateIntervalMillis(8_000L)

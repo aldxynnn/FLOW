@@ -471,8 +471,8 @@ private fun TripListCard(
             }
 
             if (
-                role == "DISPATCHER" &&
-                trip.status != "COMPLETED"
+                (role == "DISPATCHER" || role == "FLEET_MANAGER" || role == "ADMIN") &&
+                trip.status !in setOf("IN_PROGRESS", "COMPLETED", "CANCELLED")
             ) {
 
                 OutlinedButton(

@@ -28,7 +28,6 @@ class ActionQueue(private val context: Context) {
     suspend fun enqueue(action: QueuedAction) = mutex.withLock {
         val actions = read()
         if (action.type == "LOCATION") {
-            actions.removeAll { it.type == "LOCATION" && it.tripId == action.tripId && it.createdAtEpochMs < action.createdAtEpochMs - 60_000L }
             actions += action
             val locations = actions.filter { it.type == "LOCATION" }.sortedBy { it.createdAtEpochMs }
             if (locations.size > MAX_LOCATION_POINTS) {
@@ -40,6 +39,10 @@ class ActionQueue(private val context: Context) {
             actions += action
         }
         context.flowQueueDataStore.edit { it[key] = gson.toJson(actions.sortedBy { a -> a.createdAtEpochMs }) }
+    }
+
+    suspend fun clear() = mutex.withLock {
+        context.flowQueueDataStore.edit { it.remove(key) }
     }
 
     suspend fun takeAll(): List<QueuedAction> = mutex.withLock {

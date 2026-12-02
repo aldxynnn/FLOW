@@ -51,10 +51,17 @@ private val ShellBackground = Color(0xFFF4F7F5)
 
 @Composable
 fun FlowApp(vm: FlowViewModel) {
+    val context = LocalContext.current
     val session by vm.session.collectAsState()
     val trips by vm.trips.collectAsState()
     val loading by vm.loading.collectAsState()
     val message by vm.message.collectAsState()
+
+    LaunchedEffect(session) {
+        if (session == null) {
+            stopLocationTracking(context)
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -234,12 +241,10 @@ private fun startLocationTracking(
 private fun stopLocationTracking(
     context: Context
 ) {
-    context.startService(
+    context.stopService(
         Intent(
             context,
             LocationService::class.java
-        ).setAction(
-            LocationService.ACTION_STOP
         )
     )
 }
@@ -343,6 +348,7 @@ private fun FlowShell(
                             trips = trips,
                             vehicles = vm.vehicles.collectAsState().value,
                             drivers = vm.drivers.collectAsState().value,
+                            currentUsername = session?.username.orEmpty(),
                             loading = loading,
                             onCreateUser = vm::createUser,
                             onToggleUser = vm::setUserEnabled,
@@ -375,7 +381,10 @@ private fun FlowShell(
 
                     ProfileScreen(
                         session,
-                        vm::logout
+                        onLogout = {
+                            stopLocationTracking(context)
+                            vm.logout()
+                        }
                     )
                 }
 
@@ -417,7 +426,8 @@ private fun FlowShell(
 
                             if (
                                 role == "DRIVER" &&
-                                trip.status == "COMPLETED"
+                                trip.status == "COMPLETED" &&
+                                trips.none { it.status == "IN_PROGRESS" }
                             ) {
                                 stopLocationTracking(
                                     context

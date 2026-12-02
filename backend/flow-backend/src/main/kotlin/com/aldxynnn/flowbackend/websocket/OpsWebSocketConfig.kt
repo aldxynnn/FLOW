@@ -17,6 +17,8 @@ import org.springframework.web.socket.server.HandshakeInterceptor
 import org.springframework.http.server.ServerHttpRequest
 import org.springframework.http.server.ServerHttpResponse
 import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 @Configuration
 @EnableWebSocket
@@ -56,7 +58,8 @@ private class AuthHandshakeInterceptor(
             val username = jwtService.username(token)
             val user = users.findByUsername(username)
             if (user == null || !user.enabled) false else {
-                attributes["username"] = username
+                attributes["username"] = user.username
+                attributes["role"] = user.role
                 true
             }
         }.getOrDefault(false)
@@ -72,6 +75,10 @@ private class AuthHandshakeInterceptor(
     private fun parseQueryToken(uri: URI): String? =
         uri.rawQuery?.split('&')?.mapNotNull { part ->
             val pair = part.split('=', limit = 2)
-            if (pair.firstOrNull() == "access_token") pair.getOrNull(1) else null
+            if (pair.firstOrNull() == "access_token") {
+                pair.getOrNull(1)?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
+            } else {
+                null
+            }
         }?.firstOrNull()
 }
