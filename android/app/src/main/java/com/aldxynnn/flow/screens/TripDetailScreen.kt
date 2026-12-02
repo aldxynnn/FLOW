@@ -2,6 +2,7 @@ package com.aldxynnn.flow.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,7 +104,7 @@ fun TripDetailScreen(
     val scope = rememberCoroutineScope()
     val compressor = remember(context) { PodImageCompressor(context.applicationContext) }
 
-    var showPodSheet by remember { mutableStateOf(false) }
+    var showPodSheet by rememberSaveable { mutableStateOf(false) }
     var showIssueSheet by remember { mutableStateOf(false) }
 
     // POD form state (kept across retries if network fails)
@@ -113,7 +115,7 @@ fun TripDetailScreen(
         mutableStateOf(pod?.notes.orEmpty())
     }
     var compressedPhoto by remember(trip.id) { mutableStateOf<CompressedPhoto?>(null) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var photoError by remember { mutableStateOf<String?>(null) }
 
     // Issue form state (kept across retries if network fails)
@@ -144,7 +146,8 @@ fun TripDetailScreen(
             }.onSuccess { result ->
                 compressedPhoto = result
             }.onFailure { err ->
-                photoError = err.message ?: "Gagal memproses foto POD."
+                Log.e("TripDetailScreen", "Gagal memproses foto POD: $uri", err)
+                photoError = err.message ?: "Gagal memproses foto POD (${err::class.java.simpleName})."
             }
         }
     }
@@ -161,8 +164,14 @@ fun TripDetailScreen(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = pendingCameraUri
-        if (success && uri != null) {
-            handlePickedUri(uri)
+        pendingCameraUri = null
+        if (success) {
+            if (uri != null) {
+                handlePickedUri(uri)
+            } else {
+                Log.e("TripDetailScreen", "TakePicture berhasil tetapi pendingCameraUri null (tripId=${trip.id})")
+                photoError = "URI foto kamera tidak ditemukan. Silakan ambil ulang foto."
+            }
         }
     }
 
@@ -496,9 +505,16 @@ fun TripDetailScreen(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val uri = compressor.createTempCameraUri(trip.id)
-                            pendingCameraUri = uri
-                            cameraLauncher.launch(uri)
+                            photoError = null
+                            runCatching {
+                                val uri = compressor.createTempCameraUri(trip.id)
+                                pendingCameraUri = uri
+                                cameraLauncher.launch(uri)
+                            }.onFailure { err ->
+                                Log.e("TripDetailScreen", "Gagal membuka kamera POD", err)
+                                pendingCameraUri = null
+                                photoError = err.message ?: "Gagal membuka kamera (${err::class.java.simpleName})."
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
@@ -516,9 +532,15 @@ fun TripDetailScreen(
 
                     OutlinedButton(
                         onClick = {
-                            galleryLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                            photoError = null
+                            runCatching {
+                                galleryLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }.onFailure { err ->
+                                Log.e("TripDetailScreen", "Gagal membuka galeri POD", err)
+                                photoError = err.message ?: "Gagal membuka galeri (${err::class.java.simpleName})."
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),

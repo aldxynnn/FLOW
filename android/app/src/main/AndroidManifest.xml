@@ -17,6 +17,7 @@
         android:icon="@drawable/flow_logo"
         android:roundIcon="@drawable/flow_logo"
         android:label="FLOW"
+        android:hardwareAccelerated="true"
         android:theme="@style/Theme.FLOW.Starting"
         android:networkSecurityConfig="@xml/network_security_config">
 

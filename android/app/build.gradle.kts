@@ -227,6 +227,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
 
     implementation("androidx.exifinterface:exifinterface:1.4.0")
+    implementation("androidx.webkit:webkit:1.13.0")
 
     testImplementation(
         "junit:junit:4.13.2"

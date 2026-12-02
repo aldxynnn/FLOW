@@ -2,7 +2,14 @@ package com.aldxynnn.flow.screens
 
 import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
+import android.util.Log
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +43,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.webkit.WebViewAssetLoader
+import com.aldxynnn.flow.BuildConfig
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.TripLocation
 import java.util.Locale
@@ -45,6 +55,9 @@ private val MapMuted = Color(0xFF66756E)
 private val MapWhite = Color.White
 private val MapBorder = Color(0xFFD9E3DE)
 
+private const val TAG = "TripMapCard"
+private const val CONSOLE_TAG = "FlowMapWebView"
+private const val MAP_ASSET_URL = "https://appassets.androidplatform.net/assets/flow_map.html"
 private const val FALLBACK_LATITUDE = -6.2088
 private const val FALLBACK_LONGITUDE = 106.8456
 
@@ -70,6 +83,12 @@ fun TripMapCard(
     var mapWebView by remember { mutableStateOf<WebView?>(null) }
     var pageReady by remember { mutableStateOf(false) }
 
+    val assetLoader = remember(context) {
+        WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context.applicationContext))
+            .build()
+    }
+
     fun mapJson(): String {
         val points = orderedLocations.joinToString(",") { point ->
             "{\"latitude\":${point.latitude},\"longitude\":${point.longitude},\"recordedAt\":\"${point.recordedAt.orEmpty().replace("\"", "\\\"")}\"}"
@@ -89,7 +108,13 @@ fun TripMapCard(
         webView.evaluateJavascript("window.updateFlowMap && window.updateFlowMap($json);", null)
     }
 
-    DisposableEffect(lifecycleOwner, locations, trip.latitude, trip.longitude, trip.lastLocationAt) {
+    LaunchedEffect(pageReady, locations, trip.latitude, trip.longitude, trip.lastLocationAt) {
+        if (pageReady) {
+            mapWebView?.let(::pushMapData)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             val webView = mapWebView ?: return@LifecycleEventObserver
             when (event) {
@@ -99,7 +124,6 @@ fun TripMapCard(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        mapWebView?.let(::pushMapData)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
@@ -180,18 +204,67 @@ fun TripMapCard(
                     factory = { viewContext ->
                         WebView(viewContext).apply {
                             setBackgroundColor(AndroidColor.rgb(245, 247, 246))
+                            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                                    if (consoleMessage != null) {
+                                        val msg = "${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
+                                        when (consoleMessage.messageLevel()) {
+                                            ConsoleMessage.MessageLevel.ERROR -> Log.e(CONSOLE_TAG, msg)
+                                            ConsoleMessage.MessageLevel.WARNING -> Log.w(CONSOLE_TAG, msg)
+                                            else -> Log.d(CONSOLE_TAG, msg)
+                                        }
+                                    }
+                                    return true
+                                }
+                            }
+
                             webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView,
+                                    request: WebResourceRequest
+                                ): WebResourceResponse? {
+                                    return assetLoader.shouldInterceptRequest(request.url)
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     pageReady = true
                                     pushMapData(this@apply)
                                 }
+
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    Log.w(
+                                        TAG,
+                                        "WebView error url=${request?.url} code=${error?.errorCode} desc=${error?.description}"
+                                    )
+                                }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    errorResponse: WebResourceResponse?
+                                ) {
+                                    Log.w(
+                                        TAG,
+                                        "WebView HTTP error url=${request?.url} status=${errorResponse?.statusCode}"
+                                    )
+                                }
                             }
+
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.cacheMode = WebSettings.LOAD_DEFAULT
-                            settings.allowFileAccess = true
-                            settings.allowContentAccess = true
-                            loadUrl("file:///android_asset/flow_map.html")
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.userAgentString = "${settings.userAgentString} FLOW-Android/${BuildConfig.VERSION_NAME}"
+
+                            loadUrl(MAP_ASSET_URL)
                             mapWebView = this
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
