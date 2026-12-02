@@ -1,0 +1,73 @@
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { getMe } from './api/auth';
+import { ToastStack } from './components/common/ToastStack';
+import { AppShell } from './components/layout/AppShell';
+import { AuditLogsPage } from './features/audit/AuditLogsPage';
+import { LoginPage } from './features/auth/LoginPage';
+import { OverviewPage } from './features/overview/OverviewPage';
+import { ProfilePage } from './features/profile/ProfilePage';
+import { ReportsPage } from './features/reports/ReportsPage';
+import { TripsPage } from './features/trips/TripsPage';
+import { UsersPage } from './features/users/UsersPage';
+import { VehiclesPage } from './features/vehicles/VehiclesPage';
+import { useOpsWebSocket } from './realtime/useOpsWebSocket';
+import { useAuthStore } from './stores/authStore';
+import { useOpsStore } from './stores/opsStore';
+
+function AuthenticatedWorkspace() {
+  const queryClient = useQueryClient();
+  const activeView = useOpsStore((s) => s.activeView);
+  const { reconnectNow } = useOpsWebSocket();
+
+  const handleRefreshAll = () => {
+    void queryClient.invalidateQueries();
+  };
+
+  return (
+    <AppShell onRefreshAll={handleRefreshAll} onReconnectWs={reconnectNow}>
+      {activeView === 'overview' && <OverviewPage />}
+      {activeView === 'trips' && <TripsPage />}
+      {activeView === 'vehicles' && <VehiclesPage />}
+      {activeView === 'reports' && <ReportsPage />}
+      {activeView === 'audit' && <AuditLogsPage />}
+      {activeView === 'users' && <UsersPage />}
+      {activeView === 'profile' && <ProfilePage />}
+    </AppShell>
+  );
+}
+
+export function App() {
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
+  const clearSession = useAuthStore((s) => s.clearSession);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+    getMe()
+      .then((me) => {
+        if (!cancelled) {
+          setUser(me);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          clearSession();
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, setUser, clearSession]);
+
+  return (
+    <>
+      {accessToken && user ? <AuthenticatedWorkspace /> : <LoginPage />}
+      <ToastStack />
+    </>
+  );
+}
+
+export default App;

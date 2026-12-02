@@ -35,8 +35,8 @@ Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", $BackendComman
 Write-Host "Backend process started."
 Write-Host ""
 
-Write-Host "[3/4] Starting web server..."
-$WebCommand = 'Set-Location "' + $WebDir + '"; python -m http.server 5500'
+Write-Host "[3/4] Starting web server (Vite)..."
+$WebCommand = 'Set-Location "' + $WebDir + '"; if (-not (Test-Path "node_modules")) { npm install }; npm run dev -- --port 5173'
 Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", $WebCommand
 Write-Host "Web server process started."
 Write-Host ""
@@ -56,7 +56,7 @@ while ($Attempt -lt $MaxAttempts) {
             Write-Host "========================================"
             Write-Host ""
             Write-Host "Backend : http://localhost:8080"
-            Write-Host "Web     : http://localhost:5500"
+            Write-Host "Web     : http://localhost:5173"
             Write-Host "Postgres: localhost:5433"
             Write-Host ""
             Write-Host "Login awal: admin / TestPassword-ChangeMe-123!"

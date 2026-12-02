@@ -22,8 +22,10 @@ $required = @(
     'backend\flow-backend\src\main\kotlin\com\aldxynnn\flowbackend\FlowBackendApplication.kt',
     'backend\flow-backend\src\main\kotlin\com\aldxynnn\flowbackend\health\HealthController.kt',
     'web\index.html',
-    'web\app.js',
-    'web\styles.css'
+    'web\package.json',
+    'web\vite.config.ts',
+    'web\tsconfig.json',
+    'web\src\main.tsx'
 )
 
 foreach ($item in $required) {
@@ -76,24 +78,34 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     Write-Host 'Git secret/config tracking check: OK'
 }
 
-if (Get-Command node -ErrorAction SilentlyContinue) {
-    Push-Location (Join-Path $root 'web')
+if (Get-Command npm -ErrorAction SilentlyContinue) {
+    $webDir = Join-Path $root 'web'
+    if (Test-Path (Join-Path $webDir 'node_modules')) {
+        Push-Location $webDir
+        try {
+            npm run lint
+            if ($LASTEXITCODE -ne 0) { throw "Web ESLint check failed." }
 
-    try {
-        node --check app.js
+            npm run typecheck
+            if ($LASTEXITCODE -ne 0) { throw "Web TypeScript check failed." }
 
-        if ($LASTEXITCODE -ne 0) {
-            throw "Web JavaScript syntax check failed."
+            npm run test
+            if ($LASTEXITCODE -ne 0) { throw "Web Vitest unit tests failed." }
+
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw "Web production build failed." }
         }
+        finally {
+            Pop-Location
+        }
+        Write-Host 'Web lint, typecheck, test, build: OK'
     }
-    finally {
-        Pop-Location
+    else {
+        Write-Host 'web/node_modules not found: run "cd web && npm install" to enable Web validation.'
     }
-
-    Write-Host 'Web JavaScript syntax: OK'
 }
 else {
-    Write-Host 'Node not installed: JavaScript syntax check skipped.'
+    Write-Host 'npm not installed: Web validation skipped.'
 }
 
 Write-Host ''

@@ -31,12 +31,12 @@ Dokumen ini menjadi jembatan konteks antar-sesi chat Antigravity. Setiap kali sa
 - [x] Pisahkan build variant `debug` vs `release` (HTTPS URL) dan aktifkan R8/ProGuard (`isMinifyEnabled = true`)
 
 ## Fase 4 — Migrasi Web Console ke React + TypeScript + Vite + Tailwind & Fitur Ops
-- [ ] Migrasi `web/` ke **React + TypeScript + Vite + Tailwind CSS + TanStack Query + Zustand + MapLibre GL JS**
-- [ ] Implementasikan auto-refresh JWT, auto-reconnect WebSocket, dan indikator sinyal GPS basi (>2 menit)
-- [ ] Tambah **Trip Route Playback** (polyline riwayat GPS + detail POD) untuk trip selesai
-- [ ] Tambah manajemen status & jadwal maintenance kendaraan (`AVAILABLE`, `IN_USE`, `MAINTENANCE`)
-- [ ] Tambah filter laporan + ekspor CSV trip + halaman Audit Log (`ADMIN` & `FLEET_MANAGER`)
-- [ ] Tambah ESLint, TypeScript check (`tsc --noEmit`), dan Vitest
+- [x] Migrasi `web/` ke **React + TypeScript + Vite + Tailwind CSS + TanStack Query + Zustand + MapLibre GL JS**
+- [x] Implementasikan auto-refresh JWT, auto-reconnect WebSocket, dan indikator sinyal GPS basi (>2 menit)
+- [x] Tambah **Trip Route Playback** (polyline riwayat GPS + detail POD) untuk trip selesai
+- [x] Tambah manajemen status & jadwal maintenance kendaraan (`AVAILABLE`, `IN_USE`, `MAINTENANCE`)
+- [x] Tambah filter laporan + ekspor CSV trip + halaman Audit Log (`ADMIN` & `FLEET_MANAGER`)
+- [x] Tambah ESLint, TypeScript check (`tsc --noEmit`), dan Vitest
 
 ## Fase 5 — Full Docker, CI/CD 3-Stack & Polish Repositori GitHub
 - [ ] Buat multi-stage `Dockerfile` untuk backend + web (Nginx/Caddy reverse proxy `/api` & `wss://`) dalam `docker-compose.prod.yml` dengan healthcheck
