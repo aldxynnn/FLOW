@@ -1,53 +1,49 @@
-# Gradle
-.gradle/
-**/.gradle/
-**/.gradle-wrapper/
-build/
-**/build/
-
-# Android
-local.properties
-captures/
-
-# IDE
-.idea/
-*.iml
-
-# Kotlin / Java
-*.class
-.kotlin/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs / temporary files
-*.log
-*.tmp
-*.bak
-*.swp
-*.orig
-
-# Environment / secrets
+# Environment & Secrets
 .env
 .env.*
-**/.env
-**/.env.*
 !.env.example
-!**/.env.example
-
-# Signing keys / certificates
-*.jks
-*.keystore
-*.p12
-*.pfx
 *.pem
 *.key
-*.mobileprovision
+*.jks
+*.keystore
+keystore.properties
 
-# Build / release artifacts
+# Web (Node / Vite / TypeScript)
+web/node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+
+# Android local config & build outputs
+android/gradle.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
 *.apk
 *.aab
+*.ap_
+*.dex
 
-# Archives / local packages
-*.zip
+# Backend (Kotlin / Gradle / Spring Boot)
+backend/flow-backend/.gradle/
+backend/flow-backend/build/
+backend/flow-backend/out/
+*.log
+*.pid
+
+# IDE & Editors
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Temporary & Scratch Files
+tmp/
+temp/
+*.tmp
