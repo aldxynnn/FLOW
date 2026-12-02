@@ -3,6 +3,7 @@ package com.aldxynnn.flow.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,8 +35,10 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -205,6 +208,12 @@ fun LoginScreen(
 
             onDismissMessage = onDismissMessage,
 
+            onFillDemoDriver = {
+                username = "demo_driver"
+                password = "FlowDemo!2026"
+                onDismissMessage()
+            },
+
             onPasswordDone = {
                 focusManager.clearFocus()
 
@@ -264,6 +273,7 @@ private fun LoginPanel(
     onTogglePassword: () -> Unit,
     onLogin: () -> Unit,
     onDismissMessage: () -> Unit,
+    onFillDemoDriver: () -> Unit,
     onPasswordDone: () -> Unit
 ) {
 
@@ -564,6 +574,52 @@ private fun LoginPanel(
                 }
             }
         }
+
+        Spacer(
+            modifier = Modifier.height(18.dp)
+        )
+
+        HorizontalDivider(
+            color = FlowBorder,
+            thickness = 1.dp
+        )
+
+        Spacer(
+            modifier = Modifier.height(14.dp)
+        )
+
+        OutlinedButton(
+            onClick = onFillDemoDriver,
+            enabled = !loading,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = FlowBorder
+            ),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = FlowGreen
+            )
+        ) {
+            Text(
+                text = "Demo Driver",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(
+            modifier = Modifier.height(8.dp)
+        )
+
+        Text(
+            text = "Free-tier server may take ~30–60s to wake up from idle on first sign-in.",
+            color = FlowMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp
+        )
     }
 }
 

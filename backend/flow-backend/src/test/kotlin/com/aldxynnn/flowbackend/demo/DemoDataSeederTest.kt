@@ -1,0 +1,177 @@
+package com.aldxynnn.flowbackend.demo
+
+import com.aldxynnn.flowbackend.auth.Role
+import com.aldxynnn.flowbackend.auth.User
+import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.trip.Trip
+import com.aldxynnn.flowbackend.trip.TripLocation
+import com.aldxynnn.flowbackend.trip.TripLocationRepository
+import com.aldxynnn.flowbackend.trip.TripPod
+import com.aldxynnn.flowbackend.trip.TripPodRepository
+import com.aldxynnn.flowbackend.trip.TripRepository
+import com.aldxynnn.flowbackend.trip.TripStatus
+import com.aldxynnn.flowbackend.vehicle.MaintenanceStatus
+import com.aldxynnn.flowbackend.vehicle.Vehicle
+import com.aldxynnn.flowbackend.vehicle.VehicleMaintenanceLog
+import com.aldxynnn.flowbackend.vehicle.VehicleMaintenanceLogRepository
+import com.aldxynnn.flowbackend.vehicle.VehicleRepository
+import com.aldxynnn.flowbackend.vehicle.VehicleStatus
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.Mockito.any
+import org.mockito.Mockito.never
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.security.crypto.password.PasswordEncoder
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
+
+@ExtendWith(MockitoExtension::class)
+class DemoDataSeederTest {
+
+    @Mock
+    lateinit var users: UserRepository
+
+    @Mock
+    lateinit var vehicles: VehicleRepository
+
+    @Mock
+    lateinit var maintenanceLogs: VehicleMaintenanceLogRepository
+
+    @Mock
+    lateinit var trips: TripRepository
+
+    @Mock
+    lateinit var tripLocations: TripLocationRepository
+
+    @Mock
+    lateinit var tripPods: TripPodRepository
+
+    @Mock
+    lateinit var passwordEncoder: PasswordEncoder
+
+    private lateinit var seeder: DemoDataSeeder
+
+    @BeforeEach
+    fun setUp() {
+        seeder = DemoDataSeeder(
+            users = users,
+            vehicles = vehicles,
+            maintenanceLogs = maintenanceLogs,
+            trips = trips,
+            tripLocations = tripLocations,
+            tripPods = tripPods,
+            passwordEncoder = passwordEncoder
+        )
+    }
+
+    @Test
+    fun `seeder is strictly opt-in via ConditionalOnProperty`() {
+        val annotation = DemoDataSeeder::class.java.getAnnotation(ConditionalOnProperty::class.java)
+        assertNotNull(annotation)
+        assertEquals(listOf("flow.demo.seed-enabled"), annotation.name.toList())
+        assertEquals("true", annotation.havingValue)
+    }
+
+    @Test
+    fun `seedDemoData creates demo users, vehicles, maintenance log, trips, gps history, and pod`() {
+        val idGen = AtomicLong(1L)
+
+        `when`(passwordEncoder.encode(DemoDataSeeder.DEMO_PASSWORD)).thenReturn("\$2a\$10\$encodedDemoHash")
+        `when`(users.findByUsername(org.mockito.ArgumentMatchers.anyString())).thenReturn(null)
+        `when`(users.save(any(User::class.java))).thenAnswer { it.arguments[0] as User }
+
+        `when`(vehicles.findByPlateNumber(org.mockito.ArgumentMatchers.anyString())).thenReturn(null)
+        `when`(vehicles.save(any(Vehicle::class.java))).thenAnswer { inv ->
+            val v = inv.arguments[0] as Vehicle
+            v.apply { id = idGen.getAndIncrement() }
+        }
+
+        `when`(maintenanceLogs.findAllByVehicleIdOrderByScheduledAtDesc(org.mockito.ArgumentMatchers.anyLong()))
+            .thenReturn(emptyList())
+        `when`(maintenanceLogs.save(any(VehicleMaintenanceLog::class.java))).thenAnswer { it.arguments[0] as VehicleMaintenanceLog }
+
+        `when`(trips.findByCode(org.mockito.ArgumentMatchers.anyString())).thenReturn(null)
+        `when`(trips.save(any(Trip::class.java))).thenAnswer { inv ->
+            val t = inv.arguments[0] as Trip
+            t.apply { id = idGen.getAndIncrement() }
+        }
+
+        `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(org.mockito.ArgumentMatchers.anyLong()))
+            .thenReturn(emptyList())
+        `when`(tripLocations.save(any(TripLocation::class.java))).thenAnswer { it.arguments[0] as TripLocation }
+
+        `when`(tripPods.findByTripId(org.mockito.ArgumentMatchers.anyLong())).thenReturn(null)
+        `when`(tripPods.save(any(TripPod::class.java))).thenAnswer { it.arguments[0] as TripPod }
+
+        seeder.seedDemoData(Instant.parse("2026-12-03T00:00:00Z"))
+
+        verify(users, times(4)).save(any(User::class.java))
+        verify(vehicles, times(3)).save(any(Vehicle::class.java))
+        verify(maintenanceLogs, times(1)).save(any(VehicleMaintenanceLog::class.java))
+        verify(trips, times(2)).save(any(Trip::class.java))
+        verify(tripLocations, times(13)).save(any(TripLocation::class.java))
+        verify(tripPods, times(1)).save(any(TripPod::class.java))
+    }
+
+    @Test
+    fun `seedDemoData is idempotent when demo records already exist`() {
+        val now = Instant.parse("2026-12-03T00:00:00Z")
+
+        `when`(users.findByUsername("demo_admin")).thenReturn(User(1L, "demo_admin", "h", Role.ADMIN))
+        `when`(users.findByUsername("demo_manager")).thenReturn(User(2L, "demo_manager", "h", Role.FLEET_MANAGER))
+        `when`(users.findByUsername("demo_dispatcher")).thenReturn(User(3L, "demo_dispatcher", "h", Role.DISPATCHER))
+        `when`(users.findByUsername("demo_driver")).thenReturn(User(4L, "demo_driver", "h", Role.DRIVER))
+
+        `when`(vehicles.findByPlateNumber("B 9101 FLW")).thenReturn(Vehicle(10L, "B 9101 FLW", "Isuzu", "TRUCK", VehicleStatus.ON_TRIP))
+        `when`(vehicles.findByPlateNumber("B 9102 FLW")).thenReturn(Vehicle(11L, "B 9102 FLW", "Mitsubishi", "VAN", VehicleStatus.AVAILABLE))
+        `when`(vehicles.findByPlateNumber("B 9103 FLW")).thenReturn(Vehicle(12L, "B 9103 FLW", "Hino", "TRUCK", VehicleStatus.AVAILABLE))
+
+        `when`(maintenanceLogs.findAllByVehicleIdOrderByScheduledAtDesc(11L)).thenReturn(
+            listOf(
+                VehicleMaintenanceLog(
+                    id = 20L,
+                    vehicleId = 11L,
+                    title = "Existing log",
+                    status = MaintenanceStatus.SCHEDULED,
+                    scheduledAt = now,
+                    createdBy = "demo_manager",
+                    createdAt = now
+                )
+            )
+        )
+
+        `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(
+            Trip(30L, "TRP-DEMO-001", "Jakarta", "Cikarang", "B 9101 FLW", "demo_driver", TripStatus.IN_PROGRESS)
+        )
+        `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(
+            Trip(31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver", TripStatus.COMPLETED)
+        )
+
+        `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(30L)).thenReturn(
+            listOf(TripLocation(100L, 30L, -6.2, 106.8, now))
+        )
+        `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(31L)).thenReturn(
+            listOf(TripLocation(101L, 31L, -6.9, 107.6, now))
+        )
+        `when`(tripPods.findByTripId(31L)).thenReturn(
+            TripPod(id = 40L, tripId = 31L, recipientName = "Hendra", submittedBy = "demo_driver", submittedAt = now)
+        )
+
+        seeder.seedDemoData(now)
+
+        verify(users, never()).save(any(User::class.java))
+        verify(vehicles, never()).save(any(Vehicle::class.java))
+        verify(maintenanceLogs, never()).save(any(VehicleMaintenanceLog::class.java))
+        verify(trips, never()).save(any(Trip::class.java))
+        verify(tripLocations, never()).save(any(TripLocation::class.java))
+        verify(tripPods, never()).save(any(TripPod::class.java))
+    }
+}

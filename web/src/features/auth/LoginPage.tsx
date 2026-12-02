@@ -31,6 +31,12 @@ export function LoginPage() {
     }
   };
 
+  const fillDemoCredentials = (demoUsername: string) => {
+    setUsername(demoUsername);
+    setPassword('FlowDemo!2026');
+    setError(null);
+  };
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-flow-bg p-4">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-flow-border bg-white shadow-xl md:grid-cols-2">
@@ -118,6 +124,33 @@ export function LoginPage() {
               {submitting ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
+
+          <div className="mt-6 rounded-2xl border border-flow-border bg-flow-surface/60 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-flow-ink-soft">
+              Quick Demo Login
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => fillDemoCredentials('demo_dispatcher')}
+                className="rounded-xl border border-flow-border bg-white px-3 py-2 text-xs font-semibold text-flow-ink transition hover:border-flow-green hover:text-flow-green disabled:opacity-60"
+              >
+                Demo Dispatcher
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => fillDemoCredentials('demo_admin')}
+                className="rounded-xl border border-flow-border bg-white px-3 py-2 text-xs font-semibold text-flow-ink transition hover:border-flow-green hover:text-flow-green disabled:opacity-60"
+              >
+                Demo Admin
+              </button>
+            </div>
+            <p className="mt-2.5 text-[11px] leading-relaxed text-flow-muted">
+              Free-tier server may take ~30–60s to wake up from idle on first sign-in.
+            </p>
+          </div>
         </section>
       </div>
     </main>

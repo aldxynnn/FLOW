@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ConnectionBadge } from '../components/common/ConnectionBadge';
 import { GpsSignalBadge } from '../components/common/GpsSignalBadge';
 import { IssueAlertBanner } from '../components/common/IssueAlertBanner';
+import { LoginPage } from '../features/auth/LoginPage';
 import { TripPodCard } from '../features/trips/TripPodCard';
 import * as tripsApi from '../api/trips';
 
@@ -128,5 +129,24 @@ describe('Core UI components', () => {
       URL.revokeObjectURL = origRevoke;
       vi.restoreAllMocks();
     }
+  });
+
+  it('fills demo dispatcher and admin credentials via Quick Demo Login', async () => {
+    render(<LoginPage />);
+
+    const usernameInput = screen.getByLabelText('Username') as HTMLInputElement;
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Demo Dispatcher' }));
+    expect(usernameInput.value).toBe('demo_dispatcher');
+    expect(passwordInput.value).toBe('FlowDemo!2026');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Demo Admin' }));
+    expect(usernameInput.value).toBe('demo_admin');
+    expect(passwordInput.value).toBe('FlowDemo!2026');
+
+    expect(
+      screen.getByText(/Free-tier server may take ~30–60s to wake up from idle/i)
+    ).toBeInTheDocument();
   });
 });
