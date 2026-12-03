@@ -4,7 +4,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import type { TripRouteResponse } from '../../api/types';
 import { formatDistance, formatDuration } from '../../lib/gps';
 import { formatTimestamp } from '../../lib/format';
-import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLOW_MAP_STYLE_URL } from './mapStyle';
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLOW_MAP_STYLE } from './mapStyle';
 
 interface RoutePlaybackMapProps {
   route: TripRouteResponse;
@@ -37,14 +37,14 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
 
     const map = new maplibregl.Map({
       container,
-      style: FLOW_MAP_STYLE_URL,
+      style: FLOW_MAP_STYLE,
       center: DEFAULT_MAP_CENTER,
       zoom: DEFAULT_MAP_ZOOM,
       attributionControl: { compact: true }
     });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.on('load', () => {
+    map.on('style.load', () => {
       setMapReady(true);
     });
     mapRef.current = map;

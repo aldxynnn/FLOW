@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { TripResponse } from '../../api/types';
 import { getGpsSignalStatus } from '../../lib/gps';
-import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLOW_MAP_STYLE_URL } from './mapStyle';
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLOW_MAP_STYLE } from './mapStyle';
 
 interface LiveTrackingMapProps {
   trips: TripResponse[];
@@ -21,6 +21,7 @@ export function LiveTrackingMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
   const hasFittedRef = useRef(false);
+  const [mapReady, setMapReady] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
 
   useEffect(() => {
@@ -29,13 +30,16 @@ export function LiveTrackingMap({
 
     const map = new maplibregl.Map({
       container,
-      style: FLOW_MAP_STYLE_URL,
+      style: FLOW_MAP_STYLE,
       center: DEFAULT_MAP_CENTER,
       zoom: DEFAULT_MAP_ZOOM,
       attributionControl: { compact: true }
     });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.on('style.load', () => {
+      setMapReady(true);
+    });
     mapRef.current = map;
 
     const markers = markersRef.current;
@@ -46,12 +50,13 @@ export function LiveTrackingMap({
       map.remove();
       mapRef.current = null;
       hasFittedRef.current = false;
+      setMapReady(false);
     };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !mapReady) return;
 
     const activeWithCoords = trips.filter(
       (t) =>
@@ -139,7 +144,7 @@ export function LiveTrackingMap({
         hasFittedRef.current = true;
       }
     }
-  }, [trips, selectedTripId, autoFollow, onSelectTrip]);
+  }, [mapReady, trips, selectedTripId, autoFollow, onSelectTrip]);
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-flow-border bg-white">
