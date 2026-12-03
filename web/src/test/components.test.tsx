@@ -131,22 +131,28 @@ describe('Core UI components', () => {
     }
   });
 
-  it('fills demo dispatcher and admin credentials via Quick Demo Login', async () => {
+  it('fills demo dispatcher and admin credentials via Demo access and toggles password visibility', async () => {
     render(<LoginPage />);
 
     const usernameInput = screen.getByLabelText('Username') as HTMLInputElement;
     const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
 
-    await userEvent.click(screen.getByRole('button', { name: 'Demo Dispatcher' }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatcher/i }));
     expect(usernameInput.value).toBe('demo_dispatcher');
     expect(passwordInput.value).toBe('FlowDemo!2026');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Demo Admin' }));
+    await userEvent.click(screen.getByRole('button', { name: /Admin/i }));
     expect(usernameInput.value).toBe('demo_admin');
     expect(passwordInput.value).toBe('FlowDemo!2026');
 
+    expect(passwordInput.type).toBe('password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(passwordInput.type).toBe('text');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(passwordInput.type).toBe('password');
+
     expect(
-      screen.getByText(/Free-tier server may take ~30–60s to wake up from idle/i)
+      screen.getByText(/First request may take ~30–60s while the free-tier server wakes from idle/i)
     ).toBeInTheDocument();
   });
 });
