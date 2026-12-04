@@ -1,27 +1,30 @@
 # FLOW — Fleet & Operations Platform
 
-[![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
+[](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
 
-**FLOW** adalah platform operasional armada (*fleet & trip operations*) berbasis peran (*role-based*) yang menghubungkan **Android Driver App**, **Web Operations Console**, dan **Spring Boot Backend** dalam satu alur kerja *end-to-end*:
+
+**FLOW** is a role-based fleet and trip operations platform connecting an **Android Driver App**, **Web Operations Console**, and **Spring Boot Backend** in a single end-to-end workflow:
 
 **plan → assign → execute → track → complete**
 
-Dirancang untuk operasional nyata tanpa data demo hardcoded: pelacakan GPS *realtime* melalui WebSocket, antrean *offline-first* di perangkat driver, Proof of Delivery (POD), manajemen kendala trip, pemantauan *maintenance* kendaraan, ekspor laporan CSV, hingga Audit Log.
+Built for real-world operations without hardcoded demo data: real-time GPS tracking over WebSocket, an offline-first queue on driver devices, Proof of Delivery (POD), trip issue management, vehicle maintenance tracking, CSV report exports, and full Audit Logs.
+
+**Live Web Console:** [https://flow-fleet-operations.vercel.app](https://www.google.com/search?q=https://flow-fleet-operations.vercel.app)
 
 ---
 
-## Tech Stack Modern
+## Modern Tech Stack
 
-| Layer | Teknologi Utama |
+| Layer | Core Technologies |
 | :--- | :--- |
 | **Backend** | Kotlin 2.2, Java 21, Spring Boot 4.1.1, Spring Security (JWT Access + Refresh Token Rotation), Spring Data JPA, WebSocket (`/ws/ops`), Flyway, PostgreSQL 18, `springdoc-openapi` (`/v3/api-docs`), Actuator + Micrometer/Prometheus, Testcontainers |
-| **Web Console** | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, Zustand, MapLibre GL JS (OpenStreetMap Shortbread, tanpa billing Google Maps), ESLint, Vitest |
+| **Web Console** | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, Zustand, MapLibre GL JS (OpenStreetMap Shortbread, zero Google Maps billing), ESLint, Vitest |
 | **Android App** | Kotlin, Jetpack Compose Material 3, Hilt (DI), Room + WorkManager (offline GPS & trip queue), Foreground Location Service, Play Services Location, Retrofit + OkHttp, DataStore, MockK + Turbine, R8/ProGuard |
-| **Infra & CI/CD** | Multi-stage Docker (`eclipse-temurin:21`, `node:22-alpine`, `nginx:1.27-alpine`), `docker-compose.prod.yml`, GitHub Actions (3 job paralel: Backend, Web, Android) |
+| **Infra & CI/CD** | Multi-stage Docker (`eclipse-temurin:21`, `node:22-alpine`, `nginx:1.27-alpine`), `docker-compose.prod.yml`, GitHub Actions (3 parallel jobs: Backend, Web, Android) |
 
 ---
 
-## Arsitektur Platform
+## Platform Architecture
 
 ```mermaid
 flowchart TB
@@ -41,17 +44,17 @@ flowchart TB
 
 ---
 
-## Quick Start (3 Langkah)
+## Quick Start (3 Steps)
 
-**Prasyarat:** Docker Desktop (atau Docker Engine + Compose), Java 21, Node.js 22+, dan Android Studio (untuk menjalankan aplikasi Android).
+**Prerequisites:** Docker Desktop (or Docker Engine + Compose), Java 21, Node.js 22+, and Android Studio (to run the Android app).
 
-### 1. Jalankan Backend, PostgreSQL & Web Console
+### 1. Start Backend, PostgreSQL & Web Console
 
 **Windows (PowerShell / CMD):**
 ```powershell
 .\scripts\dev.ps1
 ```
-*(atau klik dua kali `scripts\dev.bat`)*
+*(or double-click `scripts\dev.bat`)*
 
 **Linux / macOS:**
 ```bash
@@ -59,11 +62,11 @@ chmod +x scripts/dev.sh
 ./scripts/dev.sh
 ```
 
-Launcher akan otomatis menyalakan PostgreSQL di port `5433`, menjalankan Spring Boot Backend (`http://localhost:8080`), dan menjalankan Vite Web Console (`http://localhost:5173`).
+The launcher automatically starts PostgreSQL on port `5433`, runs the Spring Boot Backend (`http://localhost:8080`), and starts the Vite Web Console (`http://localhost:5173`).
 
-### 2. Masuk ke Web Console
+### 2. Sign In to the Web Console
 
-Buka **[http://localhost:5173](http://localhost:5173)** dan login dengan akun bootstrap lokal:
+Open **[http://localhost:5173](http://localhost:5173)** and sign in with the local bootstrap account:
 
 ```text
 Username : admin
@@ -71,32 +74,32 @@ Password : TestPassword-ChangeMe-123!
 ```
 
 > [!WARNING]
-> Kredensial di atas hanya untuk pengembangan lokal. Pada profil produksi (`SPRING_PROFILES_ACTIVE=prod`), bootstrap admin dinonaktifkan dan `JWT_SECRET` serta kredensial database wajib disuntikkan melalui environment variable.
+> The credentials above are for local development only. Under the production profile (`SPRING_PROFILES_ACTIVE=prod`), admin bootstrapping is disabled and both `JWT_SECRET` and database credentials must be injected via environment variables.
 
-### 3. Jalankan Aplikasi Android
+### 3. Run the Android App
 
-1. Salin `android/gradle.properties.example` menjadi `android/gradle.properties` (jangan di-commit ke Git).
-2. Buka folder `android/` di **Android Studio** dan jalankan konfigurasi `app` pada emulator Android.
-3. Emulator otomatis terhubung ke backend melalui `http://10.0.2.2:8080/api/`.
+1. Copy `android/gradle.properties.example` to `android/gradle.properties` (do not commit to Git).
+2. Open the `android/` folder in **Android Studio** and run the `app` configuration on an Android emulator.
+3. The emulator connects automatically to the local backend at `http://10.0.2.2:8080/api/`.
 
 ---
 
-## Fitur per Role (RBAC)
+## Role-Based Features (RBAC)
 
-| Role | Kemampuan Utama |
+| Role | Key Capabilities |
 | :--- | :--- |
-| **`ADMIN`** | Manajemen pengguna & role, aktivasi/nonaktivasi akun, manajemen armada & trip, akses penuh Audit Log, laporan & ekspor CSV, serta metrik Actuator/Prometheus. |
-| **`FLEET_MANAGER`** | Membuat & mengelola trip, mengelola armada dan status *maintenance* kendaraan (`AVAILABLE`, `IN_USE`, `MAINTENANCE`), meninjau POD, laporan & ekspor CSV, serta Audit Log. |
-| **`DISPATCHER`** | Memantau *Live Operations Board*, menugaskan atau mengalihkan driver ke trip, memantau sinyal GPS realtime (termasuk deteksi sinyal basi `> 2 menit`), serta memantau kendala trip. |
-| **`DRIVER`** | Melihat trip yang ditugaskan di aplikasi Android, memulai/menyelesaikan trip, mengirim lokasi GPS via Foreground Service, tetap beroperasi saat offline (Room + WorkManager sync), mengunggah Proof of Delivery (foto terkompresi + catatan), dan melaporkan kendala trip. |
+| **`ADMIN`** | User and role management, account activation/deactivation, fleet and trip management, full Audit Log access, reports & CSV export, and Actuator/Prometheus metrics. |
+| **`FLEET_MANAGER`** | Create and manage trips, manage vehicles and maintenance statuses (`AVAILABLE`, `IN_USE`, `MAINTENANCE`), review PODs, reports & CSV export, and Audit Logs. |
+| **`DISPATCHER`** | Monitor the *Live Operations Board*, assign or reassign drivers to trips, monitor real-time GPS signals (including stale-signal detection `> 2 minutes`), and track trip issues. |
+| **`DRIVER`** | View assigned trips in the Android app, start/complete trips, stream GPS location via Foreground Service, continue operating offline (Room + WorkManager sync), upload Proof of Delivery (compressed photo + notes), and report trip issues. |
 
 ---
 
-## Panduan Deploy Production (Docker)
+## Production Deployment Guide (Docker)
 
-File `docker-compose.prod.yml` membangun image produksi multi-stage untuk **Backend** (`eclipse-temurin:21-jre-alpine`, non-root) dan **Web Console** (`nginx:1.27-alpine` dengan reverse proxy `/api/` dan `/ws/`), terhubung ke **PostgreSQL 18** melalui jaringan internal dengan *healthcheck* berantai.
+`docker-compose.prod.yml` builds multi-stage production images for the **Backend** (`eclipse-temurin:21-jre-alpine`, non-root) and **Web Console** (`nginx:1.27-alpine` with `/api/` and `/ws/` reverse proxy), connected to **PostgreSQL 18** over an internal network with chained healthchecks.
 
-1. Siapkan environment variable wajib (mis. di file `.env` yang tidak di-commit atau secret manager):
+1. Configure required environment variables (e.g., in an uncommitted `.env` file or secret manager):
    ```bash
    POSTGRES_DB=flow
    POSTGRES_USER=postgres
@@ -106,49 +109,49 @@ File `docker-compose.prod.yml` membangun image produksi multi-stage untuk **Back
    FLOW_WEBSOCKET_ALLOWED_ORIGINS=https://ops.example.com
    FLOW_WEB_PORT=80
    ```
-2. Validasi dan jalankan stack produksi:
+2. Validate and launch the production stack:
    ```bash
    docker compose -f docker-compose.prod.yml config --quiet
    docker compose -f docker-compose.prod.yml up -d --build
    ```
-3. Tempatkan di balik **TLS Terminator / Reverse Proxy** (Caddy, Traefik, Nginx, atau Cloud Load Balancer) yang meneruskan `X-Forwarded-Proto: https` sehingga klien Web Console mengakses melalui `https://` dan koneksi WebSocket otomatis meningkat ke `wss://`.
-4. Cek status layanan:
+3. Place behind a **TLS Terminator / Reverse Proxy** (Caddy, Traefik, Nginx, or Cloud Load Balancer) forwarding `X-Forwarded-Proto: https` so Web Console clients connect over `https://` and WebSocket connections automatically upgrade to `wss://`.
+4. Verify service health:
    - Web & Proxy healthcheck: `GET /healthz`
-   - Backend healthcheck: `GET /api/health` dan `/actuator/health`
+   - Backend healthcheck: `GET /api/health` and `/actuator/health`
 
 ---
 
-## Struktur Repositori
+## Repository Structure
 
 ```text
 FLOW/
-├── .github/workflows/ci.yml      # CI 3-stack paralel (Backend, Web, Android)
+├── .github/workflows/ci.yml      # Parallel 3-stack CI (Backend, Web, Android)
 ├── backend/flow-backend/         # Spring Boot 4 + Kotlin + Flyway + Dockerfile
 ├── web/                          # React 19 + TypeScript + Vite + Nginx Dockerfile
 ├── android/                      # Jetpack Compose + Hilt + Room + WorkManager
 ├── scripts/                      # dev.ps1, dev.bat, dev.sh, validate.ps1
 ├── docs/                         # ARCHITECTURE.md, AUDIT.md, ROADMAP.md, MAPS-NO-BILLING.md
-├── docker-compose.yml            # PostgreSQL lokal (port 5433)
-├── docker-compose.prod.yml       # Stack produksi (postgres + backend + web)
-├── .env.example                  # Template environment variable
-├── .gitattributes                # Konsistensi line-ending LF/CRLF lintas OS
-└── RELEASE-NOTES.md              # Catatan rilis versi final
+├── docker-compose.yml            # Local PostgreSQL (port 5433)
+├── docker-compose.prod.yml       # Production stack (postgres + backend + web)
+├── .env.example                  # Environment variable template
+├── .gitattributes                # Cross-OS LF/CRLF line-ending consistency
+└── RELEASE-NOTES.md              # Final release notes
 ```
 
-Dokumentasi tambahan:
-- [Arsitektur Sistem](docs/ARCHITECTURE.md)
-- [Kebijakan Peta Tanpa Billing (OpenStreetMap + MapLibre)](docs/MAPS-NO-BILLING.md)
-- [Peta Jalan Pengembangan](docs/ROADMAP.md)
+Additional documentation:
+- [System Architecture](https://www.google.com/search?q=docs/ARCHITECTURE.md)
+- [Zero-Billing Maps Policy (OpenStreetMap + MapLibre)](https://www.google.com/search?q=docs/MAPS-NO-BILLING.md)
+- [Development Roadmap](https://www.google.com/search?q=docs/ROADMAP.md)
 
 ---
 
-## Verifikasi Lokal (3 Stack)
+## Local Verification (3 Stacks)
 
 ```bash
-# 1. Validasi struktur & invarian repositori (Windows PowerShell)
+# 1. Validate repository structure & invariants (Windows PowerShell)
 powershell -ExecutionPolicy Bypass -File scripts/validate.ps1
 
-# 2. Backend (Unit + Testcontainers PostgreSQL)
+# 2. Backend (Unit + PostgreSQL Testcontainers)
 cd backend/flow-backend && ./gradlew test --no-daemon
 
 # 3. Web Console (Lint, Typecheck, Vitest, Production Build)
