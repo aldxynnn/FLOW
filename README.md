@@ -1,5 +1,7 @@
 # FLOW — Fleet & Operations Platform
 
+[![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
+
 [](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
 
 
