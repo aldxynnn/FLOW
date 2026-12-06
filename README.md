@@ -2,16 +2,36 @@
 
 [![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
 
-[](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
-
-
 **FLOW** is a role-based fleet and trip operations platform connecting an **Android Driver App**, **Web Operations Console**, and **Spring Boot Backend** in a single end-to-end workflow:
 
 **plan → assign → execute → track → complete**
 
 Built for real-world operations without hardcoded demo data: real-time GPS tracking over WebSocket, an offline-first queue on driver devices, Proof of Delivery (POD), trip issue management, vehicle maintenance tracking, CSV report exports, and full Audit Logs.
 
-**Live Web Console:** [https://flow-fleet-operations.vercel.app](https://www.google.com/search?q=https://flow-fleet-operations.vercel.app)
+**Live Web Console:** [https://flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app)
+
+---
+
+## Product Screenshots
+
+### Web Operations Console
+
+| Fleet Operations Overview | Live MapLibre Tracking & Trips |
+| :---: | :---: |
+| ![Fleet Operations Overview](docs/screenshots/web-dashboard.png) | ![Live MapLibre Tracking & Trips](docs/screenshots/web-live-map.png) |
+| *Real-time KPI cards, Live Fleet Map, and active execution board* | *Trip inspection drawer with MapLibre live position & route history* |
+
+| Vehicle & Maintenance Management | |
+| :---: | :---: |
+| ![Vehicle & Maintenance Management](docs/screenshots/web-vehicles.png) | |
+| *Fleet status filtering (`Available`, `In Use`, `Maintenance`) & scheduling* | |
+
+### Android Driver App
+
+| Driver Trip List | Live Map & GPS Tracking | Proof of Delivery (POD) & Issues |
+| :---: | :---: | :---: |
+| ![Android Driver Trip List](docs/screenshots/android-driver-trips.png) | ![Android Live Map & GPS Tracking](docs/screenshots/android-active-trip.png) | ![Android Proof of Delivery & Trip Issues](docs/screenshots/android-pod.png) |
+| *Assigned, in-progress, and completed driver trips* | *Foreground GPS tracking with MapLibre OSM view* | *Trip completion, POD upload, and issue reporting* |
 
 ---
 
@@ -141,9 +161,9 @@ FLOW/
 ```
 
 Additional documentation:
-- [System Architecture](https://www.google.com/search?q=docs/ARCHITECTURE.md)
-- [Zero-Billing Maps Policy (OpenStreetMap + MapLibre)](https://www.google.com/search?q=docs/MAPS-NO-BILLING.md)
-- [Development Roadmap](https://www.google.com/search?q=docs/ROADMAP.md)
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Zero-Billing Maps Policy (OpenStreetMap + MapLibre)](docs/MAPS-NO-BILLING.md)
+- [Development Roadmap](docs/ROADMAP.md)
 
 ---
 
