@@ -52,6 +52,9 @@ class LocationService : Service() {
     @Inject
     lateinit var trackingStateHolder: LocationTrackingStateHolder
 
+    @Inject
+    lateinit var drivingSafetyMonitor: DrivingSafetyMonitor
+
     private var callback: LocationCallback? = null
     private var pendingObserverJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -121,6 +124,7 @@ class LocationService : Service() {
             activeTripId = tripId
             activeTripCode = tripCode
             trackingStateHolder.setTrackingStarted(tripId, tripCode)
+            drivingSafetyMonitor.start()
             observePendingCount(tripId)
             startLocationUpdates(tripId)
         } else if (tripCode != null && activeTripCode != tripCode) {
@@ -173,7 +177,11 @@ class LocationService : Service() {
         val locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val location = result.lastLocation ?: return
-                dispatchLocation(tripId, location.latitude, location.longitude)
+                val speedKmh = if (location.hasSpeed()) location.speed * 3.6 else null
+                if (speedKmh != null) {
+                    drivingSafetyMonitor.onGpsSpeedKmh(speedKmh)
+                }
+                dispatchLocation(tripId, location.latitude, location.longitude, speedKmh)
             }
         }
         callback = locationCallback
@@ -181,14 +189,30 @@ class LocationService : Service() {
 
         fusedLocationClient.lastLocation.addOnSuccessListener { location ->
             if (location != null && activeTripId == tripId) {
-                dispatchLocation(tripId, location.latitude, location.longitude)
+                val speedKmh = if (location.hasSpeed()) location.speed * 3.6 else null
+                dispatchLocation(tripId, location.latitude, location.longitude, speedKmh)
             }
         }
     }
 
-    private fun dispatchLocation(tripId: Long, latitude: Double, longitude: Double) {
+    private fun dispatchLocation(
+        tripId: Long,
+        latitude: Double,
+        longitude: Double,
+        speedKmh: Double? = null
+    ) {
         scope.launch {
-            tripRepository.updateLocation(tripId, latitude, longitude)
+            val delta = drivingSafetyMonitor.drainPendingDelta()
+            tripRepository.updateLocation(
+                id = tripId,
+                latitude = latitude,
+                longitude = longitude,
+                speedKmh = speedKmh,
+                harshBrakingCount = delta.harshBrakingCount,
+                rapidAccelerationCount = delta.rapidAccelerationCount,
+                overspeedCount = delta.overspeedCount,
+                localSafetyScore = delta.localSafetyScore
+            )
             trackingStateHolder.recordFix(tripId)
             lastUpdateTimeText = TIME_FORMATTER.format(Instant.now())
             refreshNotification()
@@ -259,6 +283,7 @@ class LocationService : Service() {
         pendingObserverJob?.cancel()
         pendingObserverJob = null
         stopLocationUpdates()
+        drivingSafetyMonitor.stop()
         activeTripId = null
         activeTripCode = null
         trackingStateHolder.setStopped(error)

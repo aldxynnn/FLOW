@@ -761,6 +761,62 @@ export interface FleetReplayResponse {
   anomalies: ReplayAnomalyMarker[];
 }
 
+export type XrayStageStatus = 'ACTIVE' | 'IDLE' | 'PRESSURE';
+
+export interface XrayPipelineStage {
+  id: string;
+  label: string;
+  status: XrayStageStatus;
+  metric: string;
+  detail: string;
+}
+
+export interface XrayMetricsSnapshot {
+  timestamp: string;
+  pingsReceivedTotal: number;
+  pingsPerSecond: number;
+  dbBatchesWrittenTotal: number;
+  dbCompressionRatio: number;
+  bufferDepth: number;
+  bufferCapacity: number;
+  flushIntervalSeconds: number;
+  lastFlushBatchSize: number;
+  lastFlushAt: string | null;
+  droppedPingsTotal: number;
+  activeWsSessions: number;
+  apiLatencyP95Ms: number;
+  apiLatencyP50Ms: number;
+  jvmHeapUsedMb: number;
+  jvmHeapMaxMb: number;
+  jvmHeapUsagePercent: number;
+  simulatorRunning: boolean;
+  activeSimVehicles: number;
+  pipelineStages: XrayPipelineStage[];
+}
+
+export interface BurstTestResponse {
+  vehicleCount: number;
+  pingsEnqueued: number;
+  batchesFlushed: number;
+  bufferDepthAfter: number;
+  dbCompressionRatio: number;
+  elapsedMs: number;
+  triggeredAt: string;
+  summary: string;
+}
+
+export interface DriverSafetyScoreResponse {
+  driverUsername: string;
+  safetyScore: number;
+  rating: 'EXCELLENT' | 'GOOD' | 'CAUTION' | 'AT_RISK' | string;
+  harshBrakingCount: number;
+  rapidAccelerationCount: number;
+  overspeedCount: number;
+  totalTelemetryPings: number;
+  lastEventAt: string | null;
+  updatedAt: string;
+}
+
 export type OpsWebSocketEvent =
   | { type: 'trip.created'; data: TripResponse }
   | { type: 'trip.assigned'; data: TripResponse }
@@ -785,4 +841,6 @@ export type OpsWebSocketEvent =
   | { type: 'GEOFENCE_EXIT'; data: GeofenceEventResponse }
   | { type: 'THERMAL_EXCURSION'; data: ColdChainAlertEvent }
   | { type: 'CARGO_THEFT_RISK'; data: ColdChainAlertEvent }
-  | { type: 'AI_DISPATCH_EXECUTED'; data: AiDispatchCommandResponse };
+  | { type: 'AI_DISPATCH_EXECUTED'; data: AiDispatchCommandResponse }
+  | { type: 'driver.safety.updated'; data: DriverSafetyScoreResponse }
+  | { type: 'xray.burst.completed'; data: BurstTestResponse };

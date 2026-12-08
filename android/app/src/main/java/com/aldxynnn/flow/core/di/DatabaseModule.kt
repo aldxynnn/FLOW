@@ -23,7 +23,9 @@ object DatabaseModule {
         context,
         FlowDatabase::class.java,
         "flow_offline.db"
-    ).build()
+    )
+        .addMigrations(FlowDatabase.MIGRATION_1_2)
+        .build()
 
     @Provides
     @Singleton

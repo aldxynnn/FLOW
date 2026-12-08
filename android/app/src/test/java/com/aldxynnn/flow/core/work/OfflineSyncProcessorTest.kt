@@ -78,6 +78,40 @@ class OfflineSyncProcessorTest {
     }
 
     @Test
+    fun `propagates idempotency key and aggregated safety events on location sync`() = runTest {
+        val actions = listOf(
+            OfflineActionEntity(
+                id = 5L,
+                type = OfflineActionType.LOCATION,
+                tripId = 10L,
+                latitude = -6.21,
+                longitude = 106.85,
+                idempotencyKey = "loc-10-fixed-uuid",
+                speedKmh = 94.0,
+                harshBrakingCount = 2,
+                rapidAccelerationCount = 1,
+                overspeedCount = 1
+            )
+        )
+        val expectedPayload = LocationRequest(
+            latitude = -6.21,
+            longitude = 106.85,
+            speedKmh = 94.0,
+            harshBrakingCount = 2,
+            rapidAccelerationCount = 1,
+            overspeedCount = 1
+        )
+        coEvery { offlineQueue.getAllOrdered() } returns actions
+        coEvery { api.updateLocation(10L, expectedPayload, "loc-10-fixed-uuid") } returns sampleTrip
+
+        val outcome = processor.processQueue()
+
+        assertEquals(SyncOutcome.SUCCESS, outcome)
+        coVerify(exactly = 1) { api.updateLocation(10L, expectedPayload, "loc-10-fixed-uuid") }
+        coVerify(exactly = 1) { offlineQueue.deleteById(5L) }
+    }
+
+    @Test
     fun `blocks subsequent actions for same trip when START fails with IOException`() = runTest {
         val actions = listOf(
             OfflineActionEntity(id = 1L, type = OfflineActionType.START, tripId = 10L),

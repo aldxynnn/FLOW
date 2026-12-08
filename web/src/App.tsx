@@ -15,6 +15,7 @@ import { PublicTrackingPage } from './features/tracking/PublicTrackingPage';
 import { TripsPage } from './features/trips/TripsPage';
 import { UsersPage } from './features/users/UsersPage';
 import { VehiclesPage } from './features/vehicles/VehiclesPage';
+import { EngineeringXrayDrawer } from './features/xray/EngineeringXrayDrawer';
 import { useOpsWebSocket } from './realtime/useOpsWebSocket';
 import { useAuthStore } from './stores/authStore';
 import { useOpsStore } from './stores/opsStore';
@@ -58,6 +59,7 @@ function AuthenticatedWorkspace() {
         </ErrorBoundary>
       </AppShell>
       <AiDispatcherPalette />
+      <EngineeringXrayDrawer />
     </ErrorBoundary>
   );
 }

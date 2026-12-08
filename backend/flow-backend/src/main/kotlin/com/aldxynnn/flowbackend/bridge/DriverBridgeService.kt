@@ -4,6 +4,8 @@ import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
 import com.aldxynnn.flowbackend.common.GoneException
 import com.aldxynnn.flowbackend.geofence.GeofenceService
+import com.aldxynnn.flowbackend.ops.BufferedTelemetryEntry
+import com.aldxynnn.flowbackend.ops.TelemetryBatchWriter
 import com.aldxynnn.flowbackend.pod.PodAuditRequest
 import com.aldxynnn.flowbackend.pod.PodVerificationResponse
 import com.aldxynnn.flowbackend.pod.PodVerificationService
@@ -33,7 +35,8 @@ class DriverBridgeService(
     private val auditService: AuditService,
     private val broadcaster: OpsEventBroadcaster,
     private val geofenceService: GeofenceService? = null,
-    private val coldChainAnomalyService: ColdChainAnomalyService? = null
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null,
+    private val telemetryBatchWriter: TelemetryBatchWriter? = null
 ) {
     private val sessions = ConcurrentHashMap<String, BridgeSessionState>()
     private val counter = AtomicInteger(1)
@@ -164,6 +167,19 @@ class DriverBridgeService(
             }
             state.status = DriverBridgeStatus.STREAMING
             state.pingCount.incrementAndGet()
+            telemetryBatchWriter?.enqueue(
+                BufferedTelemetryEntry(
+                    source = "DRIVER_BRIDGE",
+                    tripId = state.tripId,
+                    subjectId = state.sessionId,
+                    latitude = ping.latitude,
+                    longitude = ping.longitude,
+                    recordedAt = ping.capturedAt ?: now,
+                    cargoTempCelsius = ping.cargoTempCelsius,
+                    doorOpen = ping.doorOpen,
+                    fuelPercent = ping.fuelPercent
+                )
+            )
             accepted++
         }
 

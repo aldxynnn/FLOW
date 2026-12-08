@@ -78,6 +78,7 @@ export interface OpsState {
   aiDispatchHistory: AiDispatchCommandResponse[];
   highlightedVehicleIds: string[];
   highlightedHazardId: string | null;
+  xrayDrawerOpen: boolean;
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
   setActiveView: (view: NavView) => void;
@@ -111,6 +112,8 @@ export interface OpsState {
   pushAiDispatchResult: (result: AiDispatchCommandResponse) => void;
   setMapHighlights: (vehicleIds: string[], hazardId: string | null) => void;
   clearMapHighlights: () => void;
+  setXrayDrawerOpen: (open: boolean) => void;
+  toggleXrayDrawer: () => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
   resetOpsState: () => void;
@@ -146,7 +149,7 @@ export const useOpsStore = create<OpsState>((set) => ({
   aiDispatchHistory: [],
   highlightedVehicleIds: [],
   highlightedHazardId: null,
-
+  xrayDrawerOpen: false,
   setWsStatus: (wsStatus, retryCount) =>
     set((state) => ({
       wsStatus,
@@ -338,6 +341,10 @@ export const useOpsStore = create<OpsState>((set) => ({
       highlightedHazardId: null
     }),
 
+  setXrayDrawerOpen: (xrayDrawerOpen) => set({ xrayDrawerOpen }),
+
+  toggleXrayDrawer: () => set((state) => ({ xrayDrawerOpen: !state.xrayDrawerOpen })),
+
   addToast: (message, tone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     set((state) => ({
@@ -385,6 +392,7 @@ export const useOpsStore = create<OpsState>((set) => ({
       aiPaletteOpen: false,
       aiDispatchHistory: [],
       highlightedVehicleIds: [],
-      highlightedHazardId: null
+      highlightedHazardId: null,
+      xrayDrawerOpen: false
     })
 }));

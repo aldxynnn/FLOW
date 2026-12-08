@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
@@ -100,8 +101,9 @@ class TripController(private val service: TripService) {
     fun location(
         @PathVariable id: Long,
         authentication: Authentication,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String? = null,
         @Valid @RequestBody request: LocationRequest
-    ): TripResponse = service.location(id, authentication.name, request)
+    ): TripResponse = service.location(id, authentication.name, request, idempotencyKey)
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping("/{id}/locations")

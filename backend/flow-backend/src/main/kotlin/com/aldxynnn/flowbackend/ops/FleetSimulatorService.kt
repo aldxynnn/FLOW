@@ -48,7 +48,8 @@ class FleetSimulatorService(
     private val meterRegistry: MeterRegistry,
     @Value("\${flow.simulator.auto-start:false}") private val autoStart: Boolean = false,
     private val geofenceService: GeofenceService? = null,
-    private val coldChainAnomalyService: ColdChainAnomalyService? = null
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null,
+    private val telemetryBatchWriter: TelemetryBatchWriter? = null
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -1397,6 +1398,19 @@ class FleetSimulatorService(
                 )
             )
         }
+        telemetryBatchWriter?.enqueue(
+            BufferedTelemetryEntry(
+                source = "SIMULATOR",
+                tripId = null,
+                subjectId = vehicle.id,
+                latitude = vehicle.latitude,
+                longitude = vehicle.longitude,
+                recordedAt = now,
+                cargoTempCelsius = vehicle.cargoTempCelsius,
+                doorOpen = vehicle.doorOpen,
+                fuelPercent = vehicle.fuelPercent
+            )
+        )
     }
 
     private fun toTickEvent(now: Instant, tickNumber: Long = tickCounter.get()): SimulatorTickEvent {

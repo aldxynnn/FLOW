@@ -3,6 +3,7 @@ import {
   Activity,
   Bell,
   ClipboardList,
+  Cpu,
   FileBarChart2,
   LayoutDashboard,
   LogOut,
@@ -19,7 +20,8 @@ import {
   canOperateSimulator,
   canViewAuditLogs,
   canViewReports,
-  canViewVehicles
+  canViewVehicles,
+  canViewXray
 } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { type NavView, useOpsStore } from '../../stores/opsStore';
@@ -50,6 +52,7 @@ export function AppShell({
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
   const setAiPaletteOpen = useOpsStore((s) => s.setAiPaletteOpen);
+  const toggleXrayDrawer = useOpsStore((s) => s.toggleXrayDrawer);
 
   const navItems: { id: NavView; label: string; icon: ReactNode; visible: boolean }[] = [
     {
@@ -184,6 +187,21 @@ export function AppShell({
                 <span>AI Dispatch</span>
                 <kbd className="hidden rounded border border-flow-border bg-white px-1 py-0.5 text-[10px] font-medium text-flow-muted sm:inline">
                   Ctrl+K
+                </kbd>
+              </button>
+            )}
+
+            {canViewXray(user?.role) && (
+              <button
+                type="button"
+                onClick={toggleXrayDrawer}
+                title="Toggle Engineering X-Ray Overlay (Ctrl+Shift+X)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-semibold text-flow-ink transition hover:border-slate-400 hover:bg-flow-surface"
+              >
+                <Cpu className="h-3.5 w-3.5 text-slate-700" />
+                <span>X-Ray</span>
+                <kbd className="hidden rounded border border-flow-border bg-flow-surface px-1 py-0.5 text-[10px] font-medium text-flow-muted lg:inline">
+                  Ctrl+Shift+X
                 </kbd>
               </button>
             )}

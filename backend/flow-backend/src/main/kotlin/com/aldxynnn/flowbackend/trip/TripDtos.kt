@@ -38,7 +38,18 @@ data class LocationRequest(
     val doorOpen: Boolean? = null,
     @field:DecimalMin("0.0")
     @field:DecimalMax("100.0")
-    val fuelPercent: Double? = null
+    val fuelPercent: Double? = null,
+    @field:DecimalMin("0.0")
+    @field:DecimalMax("300.0")
+    val speedKmh: Double? = null,
+    @field:PositiveOrZero
+    val harshBrakingCount: Int? = null,
+    @field:PositiveOrZero
+    val rapidAccelerationCount: Int? = null,
+    @field:PositiveOrZero
+    val overspeedCount: Int? = null,
+    @field:PositiveOrZero
+    val localSafetyScore: Int? = null
 )
 
 data class TripLocationResponse(

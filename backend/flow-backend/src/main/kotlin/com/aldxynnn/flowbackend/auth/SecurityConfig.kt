@@ -167,7 +167,8 @@ class SecurityConfig(
 
             allowedHeaders = listOf(
                 "Authorization",
-                "Content-Type"
+                "Content-Type",
+                "Idempotency-Key"
             )
 
             exposedHeaders = listOf(

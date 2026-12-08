@@ -3,6 +3,7 @@ package com.aldxynnn.flow.core.local
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,7 +16,12 @@ interface OfflineQueueStore {
         tripId: Long,
         latitude: Double,
         longitude: Double,
-        recordedAtIso: String = Instant.now().toString()
+        recordedAtIso: String = Instant.now().toString(),
+        idempotencyKey: String = "loc-$tripId-${UUID.randomUUID()}",
+        speedKmh: Double? = null,
+        harshBrakingCount: Int = 0,
+        rapidAccelerationCount: Int = 0,
+        overspeedCount: Int = 0
     )
     suspend fun getAllOrdered(): List<OfflineActionEntity>
     suspend fun deleteById(id: Long)
@@ -62,7 +68,12 @@ class RoomOfflineQueueStore @Inject constructor(
         tripId: Long,
         latitude: Double,
         longitude: Double,
-        recordedAtIso: String
+        recordedAtIso: String,
+        idempotencyKey: String,
+        speedKmh: Double?,
+        harshBrakingCount: Int,
+        rapidAccelerationCount: Int,
+        overspeedCount: Int
     ) {
         db.withTransaction {
             dao.insert(
@@ -71,7 +82,12 @@ class RoomOfflineQueueStore @Inject constructor(
                     tripId = tripId,
                     latitude = latitude,
                     longitude = longitude,
-                    recordedAtIso = recordedAtIso
+                    recordedAtIso = recordedAtIso,
+                    idempotencyKey = idempotencyKey,
+                    speedKmh = speedKmh,
+                    harshBrakingCount = harshBrakingCount,
+                    rapidAccelerationCount = rapidAccelerationCount,
+                    overspeedCount = overspeedCount
                 )
             )
             val totalLocations = dao.countLocations()

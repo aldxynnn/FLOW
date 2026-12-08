@@ -34,6 +34,7 @@ import { useOpsStore } from '../../stores/opsStore';
 import { PairPhoneModal } from '../bridge/PairPhoneModal';
 import { PodVerificationBreakdownCard } from '../trips/PodVerificationBreakdownCard';
 import { ColdChainAlertsPanel } from './ColdChainAlertsPanel';
+import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 import { SimulationChaosDrawer } from './SimulationChaosDrawer';
 import {
@@ -518,6 +519,8 @@ export function OverviewPage() {
       </div>
 
       {canDispatch(user?.role) && <ColdChainAlertsPanel />}
+
+      {canDispatch(user?.role) && <DriverSafetyPanel />}
 
       {recentPodAudits.length > 0 && (
         <section className="space-y-3">

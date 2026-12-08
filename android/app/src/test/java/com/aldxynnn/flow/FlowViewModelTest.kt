@@ -4,6 +4,8 @@ import app.cash.turbine.test
 import com.aldxynnn.flow.core.data.ActionResult
 import com.aldxynnn.flow.core.data.LocalLocationUpdate
 import com.aldxynnn.flow.core.data.TripRepository
+import com.aldxynnn.flow.core.location.DrivingSafetyMonitor
+import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.core.location.LocationTrackingStateHolder
 import com.aldxynnn.flow.core.network.LoginResponse
 import com.aldxynnn.flow.core.network.Trip
@@ -44,6 +46,7 @@ class FlowViewModelTest {
     private lateinit var repository: TripRepository
     private lateinit var sessionStore: SessionStore
     private lateinit var trackingStateHolder: LocationTrackingStateHolder
+    private lateinit var drivingSafetyMonitor: DrivingSafetyMonitor
     private lateinit var sessionFlow: MutableStateFlow<Session?>
     private lateinit var pendingCountFlow: MutableStateFlow<Int>
     private lateinit var locationUpdatesFlow: MutableSharedFlow<LocalLocationUpdate>
@@ -75,6 +78,8 @@ class FlowViewModelTest {
         repository = mockk(relaxed = true)
         sessionStore = mockk(relaxed = true)
         trackingStateHolder = LocationTrackingStateHolder()
+        drivingSafetyMonitor = mockk(relaxed = true)
+        every { drivingSafetyMonitor.state } returns MutableStateFlow(DrivingSafetyState())
 
         every { repository.locationUpdates } returns locationUpdatesFlow
         every { repository.pendingOfflineCount } returns pendingCountFlow
@@ -87,7 +92,7 @@ class FlowViewModelTest {
     }
 
     private fun createViewModel(): FlowViewModel =
-        FlowViewModel(repository, sessionStore, trackingStateHolder)
+        FlowViewModel(repository, sessionStore, trackingStateHolder, drivingSafetyMonitor)
 
     @Test
     fun `login with blank fields sets validation error in uiState`() = runTest {

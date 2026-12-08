@@ -3,6 +3,7 @@ import type {
   AiDispatchCommandRequest,
   AiDispatchCommandResponse,
   BreakdownRequest,
+  BurstTestResponse,
   ColdChainAlertEvent,
   DeadzoneRequest,
   DeadzoneStartedResponse,
@@ -14,7 +15,8 @@ import type {
   RescueDispatchedEvent,
   SimulatorStateResponse,
   ThermalSpikeRequest,
-  TripResponse
+  TripResponse,
+  XrayMetricsSnapshot
 } from './types';
 
 export function getSimulatorState(): Promise<SimulatorStateResponse> {
@@ -151,4 +153,72 @@ export async function fetchPublicTracking(
 
 export function getPublicPodPhotoUrl(token: string): string {
   return `${API_BASE_URL}/public/track/${encodeURIComponent(token)}/pod/photo`;
+}
+
+export function fetchXraySnapshot(): Promise<XrayMetricsSnapshot> {
+  return apiRequest<XrayMetricsSnapshot>('/ops/xray/snapshot');
+}
+
+export function runXrayBurstTest(vehicleCount = 200): Promise<BurstTestResponse> {
+  return apiRequest<BurstTestResponse>('/ops/xray/burst-test', {
+    method: 'POST',
+    body: JSON.stringify({ vehicleCount })
+  });
+}
+
+/**
+ * Streams Admin-only Engineering X-Ray metrics from `/api/ops/xray/metrics` (SSE)
+ * using Bearer auth headers so JWTs never leak into query strings.
+ */
+export async function streamXrayMetrics(
+  accessToken: string,
+  onSnapshot: (snapshot: XrayMetricsSnapshot) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/ops/xray/metrics`, {
+    method: 'GET',
+    headers: {
+      Accept: 'text/event-stream',
+      Authorization: `Bearer ${accessToken}`
+    },
+    signal
+  });
+
+  if (!response.ok || !response.body) {
+    throw new ApiClientError(
+      response.status,
+      `HTTP_${response.status}`,
+      `Unable to open X-Ray metrics stream (${response.status})`
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split(/\r?\n\r?\n/);
+      buffer = chunks.pop() ?? '';
+
+      for (const chunk of chunks) {
+        const dataLines = chunk
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim());
+        if (dataLines.length === 0) continue;
+        try {
+          const parsed = JSON.parse(dataLines.join('\n')) as XrayMetricsSnapshot;
+          onSnapshot(parsed);
+        } catch {
+          // Ignore malformed keepalive chunks
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

@@ -214,6 +214,11 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           }
           break;
         }
+        case 'driver.safety.updated': {
+          void queryClient.invalidateQueries({ queryKey: ['driver-safety-scores'] });
+          void queryClient.invalidateQueries({ queryKey: ['drivers'] });
+          break;
+        }
       }
     };
 

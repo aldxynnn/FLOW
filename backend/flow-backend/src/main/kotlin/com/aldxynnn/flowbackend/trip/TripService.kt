@@ -6,8 +6,12 @@ import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
 import com.aldxynnn.flowbackend.common.ConflictException
 import com.aldxynnn.flowbackend.geofence.GeofenceService
+import com.aldxynnn.flowbackend.ops.BufferedTelemetryEntry
+import com.aldxynnn.flowbackend.ops.TelemetryBatchWriter
 import com.aldxynnn.flowbackend.pod.PodAuditRequest
 import com.aldxynnn.flowbackend.pod.PodVerificationService
+import com.aldxynnn.flowbackend.safety.DriverSafetyService
+import com.aldxynnn.flowbackend.safety.SafetyTelemetryDelta
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
@@ -44,7 +48,9 @@ class TripService(
     private val trackingTokenService: TrackingTokenService,
     private val podVerificationService: PodVerificationService,
     private val geofenceService: GeofenceService? = null,
-    private val coldChainAnomalyService: ColdChainAnomalyService? = null
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null,
+    private val telemetryBatchWriter: TelemetryBatchWriter? = null,
+    private val driverSafetyService: DriverSafetyService? = null
 ) {
     @Transactional(readOnly = true)
     fun listFor(username: String, role: Role): List<TripResponse> {
@@ -221,26 +227,71 @@ class TripService(
     }
 
     @Transactional
-    fun location(id: Long, username: String, request: LocationRequest): TripResponse {
+    fun location(
+        id: Long,
+        username: String,
+        request: LocationRequest,
+        idempotencyKey: String? = null
+    ): TripResponse {
         val trip = get(id)
         ensureAssignedDriver(trip, username)
         require(trip.status == TripStatus.IN_PROGRESS) { "Location can only be updated for an active trip" }
         validateCoordinates(request.latitude, request.longitude)
         val now = Instant.now()
+        val tripId = requireNotNull(trip.id)
+
+        // Idempotent retry protection: never double-count safety events or duplicate buffered points
+        if (driverSafetyService != null && !idempotencyKey.isNullOrBlank()) {
+            val claimed = driverSafetyService.claimIdempotencyKey(idempotencyKey, username, tripId, now)
+            if (!claimed) {
+                return TripResponse.from(trip)
+            }
+        }
+
         trip.latitude = request.latitude
         trip.longitude = request.longitude
         trip.lastLocationAt = now
-        locationHistory.save(
-            TripLocation(
-                tripId = requireNotNull(trip.id),
-                latitude = request.latitude,
-                longitude = request.longitude,
-                recordedAt = now,
-                cargoTempCelsius = request.cargoTempCelsius,
-                doorOpen = request.doorOpen,
-                fuelPercent = request.fuelPercent
+        if (telemetryBatchWriter != null) {
+            telemetryBatchWriter.enqueue(
+                BufferedTelemetryEntry(
+                    source = "DRIVER_API",
+                    tripId = tripId,
+                    subjectId = "TRIP-$tripId",
+                    latitude = request.latitude,
+                    longitude = request.longitude,
+                    recordedAt = now,
+                    cargoTempCelsius = request.cargoTempCelsius,
+                    doorOpen = request.doorOpen,
+                    fuelPercent = request.fuelPercent
+                )
             )
-        )
+        } else {
+            locationHistory.save(
+                TripLocation(
+                    tripId = tripId,
+                    latitude = request.latitude,
+                    longitude = request.longitude,
+                    recordedAt = now,
+                    cargoTempCelsius = request.cargoTempCelsius,
+                    doorOpen = request.doorOpen,
+                    fuelPercent = request.fuelPercent
+                )
+            )
+            Unit
+        }
+
+        runCatching {
+            driverSafetyService?.recordTelemetrySafety(
+                driverUsername = username,
+                delta = SafetyTelemetryDelta(
+                    harshBrakingCount = request.harshBrakingCount ?: 0,
+                    rapidAccelerationCount = request.rapidAccelerationCount ?: 0,
+                    overspeedCount = request.overspeedCount ?: 0
+                ),
+                now = now
+            )
+        }
+
         val containingGeofences = runCatching {
             geofenceService?.evaluateTelemetry(
                 subjectId = "TRIP-${trip.id}",
@@ -279,9 +330,15 @@ class TripService(
         if (role == Role.DRIVER) {
             ensureAssignedDriver(trip, username)
         }
-        val history = locationHistory.findAllByTripIdOrderByRecordedAtAsc(id)
-        if (history.isNotEmpty()) {
-            return history.map(TripLocationResponse::from)
+        val persisted = locationHistory.findAllByTripIdOrderByRecordedAtAsc(id)
+        val pending = telemetryBatchWriter?.pendingLocationsForTrip(id).orEmpty()
+        val combined = if (pending.isEmpty()) {
+            persisted
+        } else {
+            (persisted + pending).sortedBy { it.recordedAt }
+        }
+        if (combined.isNotEmpty()) {
+            return combined.map(TripLocationResponse::from)
         }
 
         val latitude = trip.latitude
