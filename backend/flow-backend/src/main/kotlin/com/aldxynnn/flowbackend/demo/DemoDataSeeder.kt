@@ -3,6 +3,8 @@ package com.aldxynnn.flowbackend.demo
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.geofence.GeofenceService
+import com.aldxynnn.flowbackend.geofence.GeofenceZoneType
 import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
 import com.aldxynnn.flowbackend.trip.TripLocation
@@ -40,7 +42,8 @@ class DemoDataSeeder(
     private val tripLocations: TripLocationRepository,
     private val tripPods: TripPodRepository,
     private val passwordEncoder: PasswordEncoder,
-    private val trackingTokenService: TrackingTokenService
+    private val trackingTokenService: TrackingTokenService,
+    private val geofenceService: GeofenceService? = null
 ) : ApplicationRunner {
 
     @Transactional
@@ -55,6 +58,47 @@ class DemoDataSeeder(
         seedDemoMaintenanceLog(seededVehicles.getValue("B 9102 FLW"), now)
         seedActiveTrip(now)
         seedCompletedTrip(now)
+        seedDemoGeofences()
+    }
+
+    private fun seedDemoGeofences() {
+        val service = geofenceService ?: return
+        // 1. Jakarta Logistics Hub (Tanjung Priok / Cakung Logistics Corridor)
+        service.seedGeofenceIfMissing(
+            name = "Jakarta Logistics Hub",
+            zoneType = GeofenceZoneType.HUB,
+            polygon = listOf(
+                listOf(106.855, -6.100),
+                listOf(106.950, -6.100),
+                listOf(106.950, -6.205),
+                listOf(106.855, -6.205),
+                listOf(106.855, -6.100)
+            )
+        )
+        // 2. Cikarang Cold Storage (Kawasan Industri Cikarang / Jababeka)
+        service.seedGeofenceIfMissing(
+            name = "Cikarang Cold Storage",
+            zoneType = GeofenceZoneType.COLD_STORAGE,
+            polygon = listOf(
+                listOf(107.115, -6.275),
+                listOf(107.205, -6.275),
+                listOf(107.205, -6.355),
+                listOf(107.115, -6.355),
+                listOf(107.115, -6.275)
+            )
+        )
+        // 3. Bandung Distribution Center (Soekarno-Hatta Industrial Zone)
+        service.seedGeofenceIfMissing(
+            name = "Bandung Distribution Center",
+            zoneType = GeofenceZoneType.WAREHOUSE,
+            polygon = listOf(
+                listOf(107.575, -6.905),
+                listOf(107.665, -6.905),
+                listOf(107.665, -6.975),
+                listOf(107.575, -6.975),
+                listOf(107.575, -6.905)
+            )
+        )
     }
 
     private fun seedDemoUsers() {

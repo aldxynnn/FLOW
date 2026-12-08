@@ -68,7 +68,10 @@ data class DriverBridgeTelemetryRequest(
     @field:DecimalMin("0.0") @field:DecimalMax("300.0") val speedKmh: Double? = null,
     @field:DecimalMin("0.0") @field:DecimalMax("50000.0") val accuracyMeters: Double? = null,
     @field:Size(max = 96) val idempotencyKey: String? = null,
-    val capturedAt: Instant? = null
+    val capturedAt: Instant? = null,
+    @field:DecimalMin("-40.0") @field:DecimalMax("60.0") val cargoTempCelsius: Double? = null,
+    val doorOpen: Boolean? = null,
+    @field:DecimalMin("0.0") @field:DecimalMax("100.0") val fuelPercent: Double? = null
 )
 
 data class DriverBridgeTelemetryBatchRequest(

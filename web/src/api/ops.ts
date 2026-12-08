@@ -1,13 +1,16 @@
 import { API_BASE_URL, ApiClientError, apiRequest } from './client';
 import type {
   BreakdownRequest,
+  ColdChainAlertEvent,
   DeadzoneRequest,
   DeadzoneStartedResponse,
+  DoorBreachRequest,
   HazardRequest,
   HazardRerouteEvent,
   PublicTrackingResponse,
   RescueDispatchedEvent,
   SimulatorStateResponse,
+  ThermalSpikeRequest,
   TripResponse
 } from './types';
 
@@ -57,6 +60,35 @@ export function triggerDeadzone(
     method: 'POST',
     body: JSON.stringify(payload)
   });
+}
+
+export function triggerThermalSpike(
+  payload: ThermalSpikeRequest = {}
+): Promise<ColdChainAlertEvent> {
+  return apiRequest<ColdChainAlertEvent>('/ops/chaos/thermal-spike', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function triggerDoorBreach(
+  payload: DoorBreachRequest = {}
+): Promise<ColdChainAlertEvent> {
+  return apiRequest<ColdChainAlertEvent>('/ops/chaos/door-breach', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function listColdChainAlerts(limit = 30): Promise<ColdChainAlertEvent[]> {
+  return apiRequest<ColdChainAlertEvent[]>(`/ops/cold-chain/alerts?limit=${limit}`);
+}
+
+export function acknowledgeColdChainAlert(alertId: string): Promise<ColdChainAlertEvent> {
+  return apiRequest<ColdChainAlertEvent>(
+    `/ops/cold-chain/alerts/${encodeURIComponent(alertId)}/ack`,
+    { method: 'POST' }
+  );
 }
 
 export function issueTripTrackingToken(tripId: number): Promise<TripResponse> {

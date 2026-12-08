@@ -71,6 +71,9 @@ data class SimVehicleSnapshot(
     val routeCoordinates: List<List<Double>>, // [lng, lat] pairs for deck.gl PathLayer
     val rescueForVehicleId: String? = null,
     val deadzoneRemainingSeconds: Int? = null,
+    val cargoTempCelsius: Double? = null,
+    val doorOpen: Boolean = false,
+    val fuelPercent: Double = 80.0,
     val lastUpdatedAt: Instant
 )
 

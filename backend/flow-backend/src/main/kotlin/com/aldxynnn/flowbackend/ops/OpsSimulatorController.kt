@@ -1,21 +1,28 @@
 package com.aldxynnn.flowbackend.ops
 
+import com.aldxynnn.flowbackend.coldchain.ColdChainAlertEvent
+import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
+import com.aldxynnn.flowbackend.coldchain.DoorBreachRequest
+import com.aldxynnn.flowbackend.coldchain.ThermalSpikeRequest
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/ops")
 @Tag(name = "Digital Twin Simulator & Chaos Engine")
 class OpsSimulatorController(
-    private val simulatorService: FleetSimulatorService
+    private val simulatorService: FleetSimulatorService,
+    private val coldChainAnomalyService: ColdChainAnomalyService
 ) {
 
     @Operation(summary = "Get current Digital Twin simulator state, vehicles, and active hazards")
@@ -60,4 +67,32 @@ class OpsSimulatorController(
     fun triggerDeadzone(
         @Valid @RequestBody(required = false) request: DeadzoneRequest?
     ): DeadzoneStartedResponse = simulatorService.triggerDeadzone(request ?: DeadzoneRequest())
+
+    @Operation(summary = "Simulate a Cold-Chain thermal excursion spike on a refrigerated truck")
+    @PreAuthorize("hasAnyRole('ADMIN','DISPATCHER')")
+    @PostMapping("/chaos/thermal-spike")
+    fun triggerThermalSpike(
+        @Valid @RequestBody(required = false) request: ThermalSpikeRequest?
+    ): ColdChainAlertEvent = simulatorService.triggerThermalSpike(request ?: ThermalSpikeRequest())
+
+    @Operation(summary = "Simulate an unauthorized cargo door opening outside a warehouse/hub geofence")
+    @PreAuthorize("hasAnyRole('ADMIN','DISPATCHER')")
+    @PostMapping("/chaos/door-breach")
+    fun triggerDoorBreach(
+        @Valid @RequestBody(required = false) request: DoorBreachRequest?
+    ): ColdChainAlertEvent = simulatorService.triggerDoorBreach(request ?: DoorBreachRequest())
+
+    @Operation(summary = "List recent Cold-Chain thermal excursion and anti-theft security alerts")
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @GetMapping("/cold-chain/alerts")
+    fun listColdChainAlerts(
+        @RequestParam(defaultValue = "30") limit: Int
+    ): List<ColdChainAlertEvent> = coldChainAnomalyService.listRecentAlerts(limit)
+
+    @Operation(summary = "Acknowledge a Cold-Chain or security alert")
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @PostMapping("/cold-chain/alerts/{alertId}/ack")
+    fun acknowledgeColdChainAlert(
+        @PathVariable alertId: String
+    ): ColdChainAlertEvent = coldChainAnomalyService.acknowledgeAlert(alertId)
 }

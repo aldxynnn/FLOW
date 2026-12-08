@@ -3,6 +3,8 @@ package com.aldxynnn.flowbackend.demo
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.geofence.GeofenceService
+import com.aldxynnn.flowbackend.geofence.GeofenceZoneType
 import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
 import com.aldxynnn.flowbackend.trip.TripLocation
@@ -58,6 +60,9 @@ class DemoDataSeederTest {
     @Mock
     lateinit var passwordEncoder: PasswordEncoder
 
+    @Mock
+    lateinit var geofenceService: GeofenceService
+
     private lateinit var seeder: DemoDataSeeder
 
     @BeforeEach
@@ -70,7 +75,8 @@ class DemoDataSeederTest {
             tripLocations = tripLocations,
             tripPods = tripPods,
             passwordEncoder = passwordEncoder,
-            trackingTokenService = TrackingTokenService("test-jwt-secret-key-at-least-32-bytes-long-for-hmac")
+            trackingTokenService = TrackingTokenService("test-jwt-secret-key-at-least-32-bytes-long-for-hmac"),
+            geofenceService = geofenceService
         )
     }
 
@@ -121,6 +127,42 @@ class DemoDataSeederTest {
         verify(trips, times(2)).save(any(Trip::class.java))
         verify(tripLocations, times(13)).save(any(TripLocation::class.java))
         verify(tripPods, times(1)).save(any(TripPod::class.java))
+        verify(geofenceService, times(1)).seedGeofenceIfMissing(
+            "Jakarta Logistics Hub",
+            GeofenceZoneType.HUB,
+            listOf(
+                listOf(106.855, -6.100),
+                listOf(106.950, -6.100),
+                listOf(106.950, -6.205),
+                listOf(106.855, -6.205),
+                listOf(106.855, -6.100)
+            ),
+            "demo_admin"
+        )
+        verify(geofenceService, times(1)).seedGeofenceIfMissing(
+            "Cikarang Cold Storage",
+            GeofenceZoneType.COLD_STORAGE,
+            listOf(
+                listOf(107.115, -6.275),
+                listOf(107.205, -6.275),
+                listOf(107.205, -6.355),
+                listOf(107.115, -6.355),
+                listOf(107.115, -6.275)
+            ),
+            "demo_admin"
+        )
+        verify(geofenceService, times(1)).seedGeofenceIfMissing(
+            "Bandung Distribution Center",
+            GeofenceZoneType.WAREHOUSE,
+            listOf(
+                listOf(107.575, -6.905),
+                listOf(107.665, -6.905),
+                listOf(107.665, -6.975),
+                listOf(107.575, -6.975),
+                listOf(107.575, -6.905)
+            ),
+            "demo_admin"
+        )
     }
 
     @Test

@@ -3,7 +3,9 @@ package com.aldxynnn.flowbackend.trip
 import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
 import com.aldxynnn.flowbackend.common.ConflictException
+import com.aldxynnn.flowbackend.geofence.GeofenceService
 import com.aldxynnn.flowbackend.pod.PodAuditRequest
 import com.aldxynnn.flowbackend.pod.PodVerificationService
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
@@ -40,7 +42,9 @@ class TripService(
     private val auditService: AuditService,
     private val meterRegistry: MeterRegistry,
     private val trackingTokenService: TrackingTokenService,
-    private val podVerificationService: PodVerificationService
+    private val podVerificationService: PodVerificationService,
+    private val geofenceService: GeofenceService? = null,
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null
 ) {
     @Transactional(readOnly = true)
     fun listFor(username: String, role: Role): List<TripResponse> {
@@ -231,9 +235,40 @@ class TripService(
                 tripId = requireNotNull(trip.id),
                 latitude = request.latitude,
                 longitude = request.longitude,
-                recordedAt = now
+                recordedAt = now,
+                cargoTempCelsius = request.cargoTempCelsius,
+                doorOpen = request.doorOpen,
+                fuelPercent = request.fuelPercent
             )
         )
+        val containingGeofences = runCatching {
+            geofenceService?.evaluateTelemetry(
+                subjectId = "TRIP-${trip.id}",
+                vehiclePlate = trip.vehiclePlate,
+                tripCode = trip.code,
+                latitude = request.latitude,
+                longitude = request.longitude,
+                now = now
+            ) ?: emptyList()
+        }.getOrDefault(emptyList())
+
+        if (request.cargoTempCelsius != null || request.doorOpen == true) {
+            runCatching {
+                coldChainAnomalyService?.evaluateTelemetry(
+                    subjectId = "TRIP-${trip.id}",
+                    vehiclePlate = trip.vehiclePlate,
+                    tripCode = trip.code,
+                    isColdChain = request.cargoTempCelsius != null,
+                    latitude = request.latitude,
+                    longitude = request.longitude,
+                    cargoTempCelsius = request.cargoTempCelsius,
+                    doorOpen = request.doorOpen,
+                    fuelPercent = request.fuelPercent,
+                    containingGeofences = containingGeofences,
+                    now = now
+                )
+            }
+        }
         meterRegistry.counter("flow.trips.locations.total").increment()
         return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.location", it) }
     }

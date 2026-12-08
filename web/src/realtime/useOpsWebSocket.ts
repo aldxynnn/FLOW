@@ -172,6 +172,40 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           );
           break;
         }
+        case 'GEOFENCE_ENTER':
+        case 'GEOFENCE_EXIT': {
+          if (!event.data || !event.data.geofenceName) return;
+          ops.pushGeofenceEvent(event.data);
+          const dwellLabel =
+            event.type === 'GEOFENCE_EXIT' && typeof event.data.dwellSeconds === 'number'
+              ? ` (dwell ${event.data.dwellSeconds}s)`
+              : '';
+          ops.addToast(
+            `${event.data.vehiclePlate ?? event.data.subjectId} ${
+              event.type === 'GEOFENCE_ENTER' ? 'entered' : 'exited'
+            } ${event.data.geofenceName}${dwellLabel}`,
+            event.data.zoneType === 'RESTRICTED' ? 'warning' : 'info'
+          );
+          break;
+        }
+        case 'THERMAL_EXCURSION': {
+          if (!event.data || !event.data.id) return;
+          ops.pushColdChainAlert(event.data);
+          ops.addToast(
+            `Thermal Excursion on ${event.data.vehiclePlate} (${event.data.cargoTempCelsius ?? '—'}°C • Spoilage ~${event.data.timeToSpoilageMinutes ?? '—'}m)`,
+            event.data.severity === 'CRITICAL' ? 'error' : 'warning'
+          );
+          break;
+        }
+        case 'CARGO_THEFT_RISK': {
+          if (!event.data || !event.data.id) return;
+          ops.pushColdChainAlert(event.data);
+          ops.addToast(
+            `CRITICAL Cargo Theft Risk: Unauthorized door open on ${event.data.vehiclePlate}`,
+            'error'
+          );
+          break;
+        }
       }
     };
 

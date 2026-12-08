@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Sliders, Smartphone } from 'lucide-react';
+import { ExternalLink, Pentagon, Sliders, Smartphone } from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
 import {
   listDriverBridgeSessions,
   listRecentPodVerifications
 } from '../../api/driverBridge';
-import { getSimulatorState, issueTripTrackingToken } from '../../api/ops';
+import {
+  createGeofence,
+  listGeofenceEvents,
+  listGeofences
+} from '../../api/geofences';
+import {
+  getSimulatorState,
+  issueTripTrackingToken,
+  listColdChainAlerts
+} from '../../api/ops';
 import { listTrips } from '../../api/trips';
-import type { TripResponse } from '../../api/types';
+import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
@@ -18,6 +27,8 @@ import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { PairPhoneModal } from '../bridge/PairPhoneModal';
 import { PodVerificationBreakdownCard } from '../trips/PodVerificationBreakdownCard';
+import { ColdChainAlertsPanel } from './ColdChainAlertsPanel';
+import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 import { SimulationChaosDrawer } from './SimulationChaosDrawer';
 
 export function OverviewPage() {
@@ -38,6 +49,15 @@ export function OverviewPage() {
   const setPairPhoneModalOpen = useOpsStore((s) => s.setPairPhoneModalOpen);
   const recentPodAudits = useOpsStore((s) => s.recentPodAudits);
   const setRecentPodAudits = useOpsStore((s) => s.setRecentPodAudits);
+  const geofences = useOpsStore((s) => s.geofences);
+  const setGeofences = useOpsStore((s) => s.setGeofences);
+  const upsertGeofence = useOpsStore((s) => s.upsertGeofence);
+  const setGeofenceEvents = useOpsStore((s) => s.setGeofenceEvents);
+  const setGeofenceDrawerOpen = useOpsStore((s) => s.setGeofenceDrawerOpen);
+  const drawingGeofenceMode = useOpsStore((s) => s.drawingGeofenceMode);
+  const setDrawingGeofenceMode = useOpsStore((s) => s.setDrawingGeofenceMode);
+  const setColdChainAlerts = useOpsStore((s) => s.setColdChainAlerts);
+  const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -77,10 +97,63 @@ export function OverviewPage() {
       .catch(() => {
         // Optional on initial load
       });
+    listGeofences()
+      .then((zones) => {
+        if (!cancelled) {
+          setGeofences(zones);
+        }
+      })
+      .catch(() => {
+        // Optional on initial load
+      });
+    listGeofenceEvents(40)
+      .then((events) => {
+        if (!cancelled) {
+          setGeofenceEvents(events);
+        }
+      })
+      .catch(() => {
+        // Optional on initial load
+      });
+    listColdChainAlerts(30)
+      .then((alerts) => {
+        if (!cancelled) {
+          setColdChainAlerts(alerts);
+        }
+      })
+      .catch(() => {
+        // Optional on initial load
+      });
     return () => {
       cancelled = true;
     };
-  }, [user?.role, applySimulatorTick, setBridgeSessions, setRecentPodAudits]);
+  }, [
+    user?.role,
+    applySimulatorTick,
+    setBridgeSessions,
+    setRecentPodAudits,
+    setGeofences,
+    setGeofenceEvents,
+    setColdChainAlerts
+  ]);
+
+  const handleSaveDrawnGeofence = async (payload: {
+    name: string;
+    zoneType: GeofenceZoneType;
+    polygon: [number, number][];
+  }) => {
+    try {
+      const created = await createGeofence(payload);
+      upsertGeofence(created);
+      setDrawingGeofenceMode(false);
+      addToast(`Created ${created.zoneType} geofence "${created.name}"`, 'success');
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : 'Unable to create geofence',
+        'error'
+      );
+    }
+  };
 
   const handleOpenCustomerView = async (trip: TripResponse) => {
     try {
@@ -179,6 +252,14 @@ export function OverviewPage() {
                 <>
                   <button
                     type="button"
+                    onClick={() => setGeofenceDrawerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
+                  >
+                    <Pentagon className="h-3.5 w-3.5 text-flow-green" />
+                    Geofences ({geofences.filter((g) => g.active).length})
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setPairPhoneModalOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
                   >
@@ -202,6 +283,11 @@ export function OverviewPage() {
             simVehicles={simVehicles}
             bridgeSessions={bridgeSessions}
             hazards={activeHazards}
+            geofences={geofences}
+            drawingGeofenceMode={drawingGeofenceMode}
+            onSaveDrawnGeofence={handleSaveDrawnGeofence}
+            onCancelDrawing={() => setDrawingGeofenceMode(false)}
+            mapFocusTarget={mapFocusTarget}
             selectedTripId={selectedTripId}
             selectedSimVehicleId={selectedSimVehicleId}
             onSelectTrip={(tripId) => {
@@ -277,6 +363,8 @@ export function OverviewPage() {
         </section>
       </div>
 
+      {canDispatch(user?.role) && <ColdChainAlertsPanel />}
+
       {recentPodAudits.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -296,6 +384,7 @@ export function OverviewPage() {
       )}
 
       <SimulationChaosDrawer />
+      <GeofenceManagerDrawer />
       <PairPhoneModal
         open={pairPhoneModalOpen}
         onClose={() => setPairPhoneModalOpen(false)}

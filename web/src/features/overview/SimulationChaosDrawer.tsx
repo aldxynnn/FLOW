@@ -3,6 +3,8 @@ import { useMutation } from '@tanstack/react-query';
 import {
   Activity,
   AlertTriangle,
+  DoorOpen,
+  Flame,
   Play,
   Radio,
   ShieldAlert,
@@ -17,7 +19,9 @@ import {
   startSimulator,
   stopSimulator,
   triggerBreakdown,
-  triggerDeadzone
+  triggerDeadzone,
+  triggerDoorBreach,
+  triggerThermalSpike
 } from '../../api/ops';
 import type { HazardType } from '../../api/types';
 import { formatTimestamp } from '../../lib/format';
@@ -77,6 +81,8 @@ export function SimulationChaosDrawer() {
   const chaosEvents = useOpsStore((s) => s.chaosEvents);
   const applySimulatorTick = useOpsStore((s) => s.applySimulatorTick);
   const setSelectedSimVehicleId = useOpsStore((s) => s.setSelectedSimVehicleId);
+  const pushColdChainAlert = useOpsStore((s) => s.pushColdChainAlert);
+  const focusMapOn = useOpsStore((s) => s.focusMapOn);
   const addToast = useOpsStore((s) => s.addToast);
 
   const [vehicleCount, setVehicleCount] = useState(30);
@@ -156,6 +162,35 @@ export function SimulationChaosDrawer() {
       );
     },
     onError: (err: Error) => addToast(err.message || 'Failed to simulate deadzone', 'error')
+  });
+
+  const thermalSpikeMutation = useMutation({
+    mutationFn: () =>
+      triggerThermalSpike({
+        vehicleId: targetVehicleId || undefined,
+        targetTempCelsius: 11.4
+      }),
+    onSuccess: (alert) => {
+      pushColdChainAlert(alert);
+      setSelectedSimVehicleId(alert.subjectId);
+      focusMapOn(alert.latitude, alert.longitude, alert.vehiclePlate, 12.5);
+    },
+    onError: (err: Error) =>
+      addToast(err.message || 'Failed to simulate thermal spike', 'error')
+  });
+
+  const doorBreachMutation = useMutation({
+    mutationFn: () =>
+      triggerDoorBreach({
+        vehicleId: targetVehicleId || undefined
+      }),
+    onSuccess: (alert) => {
+      pushColdChainAlert(alert);
+      setSelectedSimVehicleId(alert.subjectId);
+      focusMapOn(alert.latitude, alert.longitude, alert.vehiclePlate, 12.5);
+    },
+    onError: (err: Error) =>
+      addToast(err.message || 'Failed to simulate door breach', 'error')
   });
 
   if (!open) return null;
@@ -382,6 +417,26 @@ export function SimulationChaosDrawer() {
               >
                 <Radio className="h-3.5 w-3.5" />
                 {deadzoneMutation.isPending ? 'Buffering…' : '15s Deadzone'}
+              </button>
+
+              <button
+                type="button"
+                disabled={!canOperate || thermalSpikeMutation.isPending}
+                onClick={() => thermalSpikeMutation.mutate()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+              >
+                <Flame className="h-3.5 w-3.5 text-amber-600" />
+                {thermalSpikeMutation.isPending ? 'Spiking…' : 'Thermal Spike'}
+              </button>
+
+              <button
+                type="button"
+                disabled={!canOperate || doorBreachMutation.isPending}
+                onClick={() => doorBreachMutation.mutate()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+              >
+                <DoorOpen className="h-3.5 w-3.5" />
+                {doorBreachMutation.isPending ? 'Breaching…' : 'Door Breach'}
               </button>
             </div>
           </section>

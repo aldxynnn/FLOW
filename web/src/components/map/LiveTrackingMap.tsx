@@ -4,10 +4,13 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import maplibregl from 'maplibre-gl';
 import type {
   DriverBridgeSessionSnapshot,
+  GeofenceResponse,
+  GeofenceZoneType,
   HazardZone,
   SimVehicleSnapshot,
   TripResponse
 } from '../../api/types';
+import type { MapFocusTarget } from '../../stores/opsStore';
 import { getGpsSignalStatus } from '../../lib/gps';
 import { detectWebGLCapability } from '../../lib/webgl';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -27,6 +30,15 @@ interface LiveTrackingMapProps {
   simVehicles?: SimVehicleSnapshot[];
   bridgeSessions?: DriverBridgeSessionSnapshot[];
   hazards?: HazardZone[];
+  geofences?: GeofenceResponse[];
+  drawingGeofenceMode?: boolean;
+  onSaveDrawnGeofence?: (payload: {
+    name: string;
+    zoneType: GeofenceZoneType;
+    polygon: [number, number][];
+  }) => Promise<void> | void;
+  onCancelDrawing?: () => void;
+  mapFocusTarget?: MapFocusTarget | null;
   selectedTripId?: number | null;
   selectedSimVehicleId?: string | null;
   onSelectTrip?: (tripId: number) => void;
@@ -81,11 +93,33 @@ function getSimRouteColor(v: SimVehicleSnapshot, isSelected: boolean): RgbaColor
   }
 }
 
+function getGeofenceColors(zoneType: GeofenceZoneType): {
+  fill: RgbaColor;
+  line: RgbaColor;
+} {
+  switch (zoneType) {
+    case 'COLD_STORAGE':
+      return { fill: [2, 132, 199, 45], line: [2, 132, 199, 225] };
+    case 'HUB':
+      return { fill: [11, 122, 85, 45], line: [11, 122, 85, 225] };
+    case 'RESTRICTED':
+      return { fill: [185, 28, 28, 50], line: [185, 28, 28, 230] };
+    case 'WAREHOUSE':
+    default:
+      return { fill: [71, 85, 105, 45], line: [51, 65, 85, 220] };
+  }
+}
+
 function LiveTrackingMapCanvas({
   trips,
   simVehicles = [],
   bridgeSessions = [],
   hazards = [],
+  geofences = [],
+  drawingGeofenceMode = false,
+  onSaveDrawnGeofence,
+  onCancelDrawing,
+  mapFocusTarget,
   selectedTripId,
   selectedSimVehicleId,
   onSelectTrip,
@@ -103,6 +137,10 @@ function LiveTrackingMapCanvas({
   const [autoFollow, setAutoFollow] = useState(true);
   const [is3D, setIs3D] = useState(true);
   const [hoveredSim, setHoveredSim] = useState<SimVehicleSnapshot | null>(null);
+  const [draftVertices, setDraftVertices] = useState<[number, number][]>([]);
+  const [draftName, setDraftName] = useState('');
+  const [draftZoneType, setDraftZoneType] = useState<GeofenceZoneType>('WAREHOUSE');
+  const [savingDraft, setSavingDraft] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
     const capability = detectWebGLCapability();
     return capability.supported ? null : capability.reason ?? 'WebGL unavailable';
@@ -210,7 +248,44 @@ function LiveTrackingMapCanvas({
     });
   }, [is3D, mapReady, fallbackReason]);
 
-  // Update deck.gl 60fps layers for Digital Twin vehicles, routes, and chaos hazard polygons
+  // Handle interactive map clicks when drawing a new geofence polygon
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
+
+    if (!drawingGeofenceMode) {
+      map.getCanvas().style.cursor = '';
+      setDraftVertices([]);
+      return;
+    }
+
+    map.getCanvas().style.cursor = 'crosshair';
+    const handleClick = (ev: maplibregl.MapMouseEvent) => {
+      const point: [number, number] = [
+        Number(ev.lngLat.lng.toFixed(5)),
+        Number(ev.lngLat.lat.toFixed(5))
+      ];
+      setDraftVertices((prev) => [...prev, point]);
+    };
+    map.on('click', handleClick);
+    return () => {
+      map.off('click', handleClick);
+      map.getCanvas().style.cursor = '';
+    };
+  }, [drawingGeofenceMode, mapReady, fallbackReason]);
+
+  // Smoothly focus map when requested by Cold-Chain Alert Feed or Geofence Manager
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason || !mapFocusTarget) return;
+    map.easeTo({
+      center: [mapFocusTarget.longitude, mapFocusTarget.latitude],
+      zoom: Math.max(map.getZoom(), mapFocusTarget.zoom ?? 12.5),
+      duration: 550
+    });
+  }, [mapFocusTarget, mapReady, fallbackReason]);
+
+  // Update deck.gl 60fps layers for Digital Twin vehicles, routes, geofences, and chaos hazard polygons
   const safeSimVehicles = useMemo(
     () => (Array.isArray(simVehicles) ? simVehicles : []),
     [simVehicles]
@@ -218,6 +293,13 @@ function LiveTrackingMapCanvas({
   const safeHazards = useMemo(
     () => (Array.isArray(hazards) ? hazards : []),
     [hazards]
+  );
+  const activeGeofences = useMemo(
+    () =>
+      (Array.isArray(geofences) ? geofences : []).filter(
+        (g) => g && g.active && Array.isArray(g.polygon) && g.polygon.length >= 3
+      ),
+    [geofences]
   );
   const liveBridgeSessions = useMemo(
     () =>
@@ -237,6 +319,50 @@ function LiveTrackingMapCanvas({
     const activeRouteVehicles = safeSimVehicles.filter(
       (v) => v.status !== 'IDLE' && Array.isArray(v.routeCoordinates) && v.routeCoordinates.length >= 2
     );
+
+    const geofenceLayer = new PolygonLayer<GeofenceResponse>({
+      id: 'flow-postgis-geofences',
+      data: activeGeofences,
+      pickable: false,
+      stroked: true,
+      filled: true,
+      extruded: false,
+      getPolygon: (g) => g.polygon,
+      getFillColor: (g) => getGeofenceColors(g.zoneType).fill,
+      getLineColor: (g) => getGeofenceColors(g.zoneType).line,
+      getLineWidth: 2,
+      lineWidthUnits: 'pixels'
+    });
+
+    const draftRing: [number, number][] =
+      draftVertices.length >= 3 ? [...draftVertices, draftVertices[0]!] : [];
+
+    const draftPolygonLayer = new PolygonLayer<[number, number][]>({
+      id: 'flow-geofence-draft-polygon',
+      data: draftRing.length >= 4 ? [draftRing] : [],
+      pickable: false,
+      stroked: true,
+      filled: true,
+      getPolygon: (ring) => ring,
+      getFillColor: () => [11, 122, 85, 55],
+      getLineColor: () => [11, 122, 85, 240],
+      getLineWidth: 2.5,
+      lineWidthUnits: 'pixels'
+    });
+
+    const draftVerticesLayer = new ScatterplotLayer<[number, number]>({
+      id: 'flow-geofence-draft-vertices',
+      data: draftVertices,
+      pickable: false,
+      stroked: true,
+      filled: true,
+      radiusUnits: 'pixels',
+      getPosition: (pt) => pt,
+      getRadius: () => 6,
+      getFillColor: () => [255, 255, 255, 255],
+      getLineColor: () => [11, 122, 85, 255],
+      lineWidthMinPixels: 2
+    });
 
     const hazardLayer = new PolygonLayer<HazardZone>({
       id: 'flow-chaos-hazards',
@@ -365,13 +491,25 @@ function LiveTrackingMapCanvas({
     });
 
     overlay.setProps({
-      layers: [hazardLayer, routeLayer, ringLayer, iconLayer, bridgeRingLayer, bridgeIconLayer]
+      layers: [
+        geofenceLayer,
+        draftPolygonLayer,
+        draftVerticesLayer,
+        hazardLayer,
+        routeLayer,
+        ringLayer,
+        iconLayer,
+        bridgeRingLayer,
+        bridgeIconLayer
+      ]
     });
   }, [
     mapReady,
     fallbackReason,
     safeSimVehicles,
     safeHazards,
+    activeGeofences,
+    draftVertices,
     liveBridgeSessions,
     selectedSimVehicleId,
     is3D,
@@ -592,6 +730,125 @@ function LiveTrackingMapCanvas({
               <span className="text-flow-muted">Status</span>
               <div className="font-semibold text-flow-ink">{hoveredSim.status}</div>
             </div>
+          </div>
+          {(typeof hoveredSim.cargoTempCelsius === 'number' ||
+            typeof hoveredSim.fuelPercent === 'number' ||
+            hoveredSim.doorOpen) && (
+            <div className="mt-1.5 grid grid-cols-3 gap-2 border-t border-flow-border-soft pt-1.5 text-[11px] tabular-nums">
+              <div>
+                <span className="text-flow-muted">Cargo</span>
+                <div
+                  className={`font-semibold ${
+                    typeof hoveredSim.cargoTempCelsius === 'number' &&
+                    (hoveredSim.cargoTempCelsius > 8 || hoveredSim.cargoTempCelsius < 2)
+                      ? 'text-red-700'
+                      : 'text-sky-700'
+                  }`}
+                >
+                  {typeof hoveredSim.cargoTempCelsius === 'number'
+                    ? `${hoveredSim.cargoTempCelsius.toFixed(1)}°C`
+                    : 'Ambient'}
+                </div>
+              </div>
+              <div>
+                <span className="text-flow-muted">Door</span>
+                <div
+                  className={`font-semibold ${
+                    hoveredSim.doorOpen ? 'text-red-700' : 'text-flow-green-dark'
+                  }`}
+                >
+                  {hoveredSim.doorOpen ? 'OPEN' : 'Sealed'}
+                </div>
+              </div>
+              <div>
+                <span className="text-flow-muted">Fuel</span>
+                <div className="font-semibold text-flow-ink">
+                  {typeof hoveredSim.fuelPercent === 'number'
+                    ? `${hoveredSim.fuelPercent.toFixed(0)}%`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {drawingGeofenceMode && (
+        <div className="absolute bottom-3 left-3 right-3 z-10 rounded-xl border border-flow-green bg-white/95 p-3 shadow-lg backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-flow-ink">
+              Draw Geofence Polygon{' '}
+              <span className="font-normal text-flow-muted tabular-nums">
+                ({draftVertices.length} point{draftVertices.length === 1 ? '' : 's'} — click
+                map to add vertices, min 3)
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={draftVertices.length === 0}
+                onClick={() => setDraftVertices((prev) => prev.slice(0, -1))}
+                className="rounded-lg border border-flow-border bg-flow-surface px-2 py-1 text-[11px] font-medium text-flow-ink hover:bg-slate-100 disabled:opacity-40"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftVertices([]);
+                  setDraftName('');
+                  onCancelDrawing?.();
+                }}
+                className="rounded-lg border border-flow-border bg-white px-2 py-1 text-[11px] font-medium text-flow-muted hover:text-flow-ink"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              placeholder="Geofence name (e.g. Karawang Hub)"
+              className="min-w-[180px] flex-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs text-flow-ink focus:border-flow-green focus:outline-none"
+            />
+            <select
+              aria-label="Geofence zone type"
+              value={draftZoneType}
+              onChange={(e) => setDraftZoneType(e.target.value as GeofenceZoneType)}
+              className="rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs text-flow-ink focus:border-flow-green focus:outline-none"
+            >
+              <option value="WAREHOUSE">WAREHOUSE</option>
+              <option value="HUB">HUB</option>
+              <option value="COLD_STORAGE">COLD_STORAGE</option>
+              <option value="RESTRICTED">RESTRICTED</option>
+            </select>
+            <button
+              type="button"
+              disabled={savingDraft || draftVertices.length < 3 || !draftName.trim()}
+              onClick={async () => {
+                if (!onSaveDrawnGeofence || draftVertices.length < 3 || !draftName.trim()) {
+                  return;
+                }
+                setSavingDraft(true);
+                try {
+                  await onSaveDrawnGeofence({
+                    name: draftName.trim(),
+                    zoneType: draftZoneType,
+                    polygon: [...draftVertices, draftVertices[0]!]
+                  });
+                  setDraftVertices([]);
+                  setDraftName('');
+                } finally {
+                  setSavingDraft(false);
+                }
+              }}
+              className="rounded-lg bg-flow-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
+            >
+              {savingDraft ? 'Saving…' : 'Save Geofence'}
+            </button>
           </div>
         </div>
       )}

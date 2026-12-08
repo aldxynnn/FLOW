@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import type {
+  ColdChainAlertEvent,
   DriverBridgeSessionSnapshot,
+  GeofenceEventResponse,
+  GeofenceResponse,
   HazardZone,
   PodVerificationResponse,
   SimulatorStats,
@@ -36,6 +39,14 @@ export interface ChaosFeedItem {
   timestamp: string;
 }
 
+export interface MapFocusTarget {
+  latitude: number;
+  longitude: number;
+  zoom?: number;
+  label?: string;
+  ts: number;
+}
+
 export interface OpsState {
   wsStatus: WsConnectionStatus;
   wsRetryCount: number;
@@ -56,6 +67,12 @@ export interface OpsState {
   bridgeSessions: DriverBridgeSessionSnapshot[];
   pairPhoneModalOpen: boolean;
   recentPodAudits: PodVerificationResponse[];
+  geofences: GeofenceResponse[];
+  geofenceEvents: GeofenceEventResponse[];
+  geofenceDrawerOpen: boolean;
+  drawingGeofenceMode: boolean;
+  coldChainAlerts: ColdChainAlertEvent[];
+  mapFocusTarget: MapFocusTarget | null;
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
   setActiveView: (view: NavView) => void;
@@ -74,6 +91,17 @@ export interface OpsState {
   setPairPhoneModalOpen: (open: boolean) => void;
   pushPodAudit: (audit: PodVerificationResponse) => void;
   setRecentPodAudits: (audits: PodVerificationResponse[]) => void;
+  setGeofences: (geofences: GeofenceResponse[]) => void;
+  upsertGeofence: (geofence: GeofenceResponse) => void;
+  removeGeofence: (id: number) => void;
+  setGeofenceEvents: (events: GeofenceEventResponse[]) => void;
+  pushGeofenceEvent: (event: GeofenceEventResponse) => void;
+  setGeofenceDrawerOpen: (open: boolean) => void;
+  setDrawingGeofenceMode: (drawing: boolean) => void;
+  setColdChainAlerts: (alerts: ColdChainAlertEvent[]) => void;
+  pushColdChainAlert: (alert: ColdChainAlertEvent) => void;
+  markColdChainAlertAck: (alertId: string) => void;
+  focusMapOn: (latitude: number, longitude: number, label?: string, zoom?: number) => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
   resetOpsState: () => void;
@@ -99,6 +127,12 @@ export const useOpsStore = create<OpsState>((set) => ({
   bridgeSessions: [],
   pairPhoneModalOpen: false,
   recentPodAudits: [],
+  geofences: [],
+  geofenceEvents: [],
+  geofenceDrawerOpen: false,
+  drawingGeofenceMode: false,
+  coldChainAlerts: [],
+  mapFocusTarget: null,
 
   setWsStatus: (wsStatus, retryCount) =>
     set((state) => ({
@@ -203,6 +237,70 @@ export const useOpsStore = create<OpsState>((set) => ({
   setRecentPodAudits: (recentPodAudits) =>
     set({ recentPodAudits: Array.isArray(recentPodAudits) ? recentPodAudits : [] }),
 
+  setGeofences: (geofences) =>
+    set({ geofences: Array.isArray(geofences) ? geofences : [] }),
+
+  upsertGeofence: (geofence) =>
+    set((state) => {
+      const exists = state.geofences.some((g) => g.id === geofence.id);
+      return {
+        geofences: exists
+          ? state.geofences.map((g) => (g.id === geofence.id ? geofence : g))
+          : [...state.geofences, geofence]
+      };
+    }),
+
+  removeGeofence: (id) =>
+    set((state) => ({
+      geofences: state.geofences.filter((g) => g.id !== id)
+    })),
+
+  setGeofenceEvents: (geofenceEvents) =>
+    set({ geofenceEvents: Array.isArray(geofenceEvents) ? geofenceEvents : [] }),
+
+  pushGeofenceEvent: (event) =>
+    set((state) => {
+      const filtered = state.geofenceEvents.filter(
+        (item) => !(item.id > 0 && item.id === event.id)
+      );
+      return {
+        geofenceEvents: [event, ...filtered].slice(0, 40)
+      };
+    }),
+
+  setGeofenceDrawerOpen: (geofenceDrawerOpen) => set({ geofenceDrawerOpen }),
+
+  setDrawingGeofenceMode: (drawingGeofenceMode) => set({ drawingGeofenceMode }),
+
+  setColdChainAlerts: (coldChainAlerts) =>
+    set({ coldChainAlerts: Array.isArray(coldChainAlerts) ? coldChainAlerts : [] }),
+
+  pushColdChainAlert: (alert) =>
+    set((state) => {
+      const filtered = state.coldChainAlerts.filter((item) => item.id !== alert.id);
+      return {
+        coldChainAlerts: [alert, ...filtered].slice(0, 30)
+      };
+    }),
+
+  markColdChainAlertAck: (alertId) =>
+    set((state) => ({
+      coldChainAlerts: state.coldChainAlerts.map((item) =>
+        item.id === alertId ? { ...item, acknowledged: true } : item
+      )
+    })),
+
+  focusMapOn: (latitude, longitude, label, zoom = 12.5) =>
+    set({
+      mapFocusTarget: {
+        latitude,
+        longitude,
+        zoom,
+        label,
+        ts: Date.now()
+      }
+    }),
+
   addToast: (message, tone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     set((state) => ({
@@ -240,6 +338,12 @@ export const useOpsStore = create<OpsState>((set) => ({
       chaosDrawerOpen: false,
       bridgeSessions: [],
       pairPhoneModalOpen: false,
-      recentPodAudits: []
+      recentPodAudits: [],
+      geofences: [],
+      geofenceEvents: [],
+      geofenceDrawerOpen: false,
+      drawingGeofenceMode: false,
+      coldChainAlerts: [],
+      mapFocusTarget: null
     })
 }));

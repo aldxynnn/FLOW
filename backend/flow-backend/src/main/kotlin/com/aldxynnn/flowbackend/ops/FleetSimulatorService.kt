@@ -1,6 +1,12 @@
 package com.aldxynnn.flowbackend.ops
 
 import com.aldxynnn.flowbackend.audit.AuditService
+import com.aldxynnn.flowbackend.coldchain.ColdChainAlertEvent
+import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
+import com.aldxynnn.flowbackend.coldchain.DoorBreachRequest
+import com.aldxynnn.flowbackend.coldchain.ThermalSpikeRequest
+import com.aldxynnn.flowbackend.geofence.GeofenceService
+import com.aldxynnn.flowbackend.geofence.GeofenceZoneType
 import com.aldxynnn.flowbackend.trip.TripLocation
 import com.aldxynnn.flowbackend.trip.TripLocationRepository
 import com.aldxynnn.flowbackend.trip.TripRepository
@@ -39,7 +45,9 @@ class FleetSimulatorService(
     private val tripRepository: TripRepository,
     private val tripLocationRepository: TripLocationRepository,
     private val meterRegistry: MeterRegistry,
-    @Value("\${flow.simulator.auto-start:false}") private val autoStart: Boolean = false
+    @Value("\${flow.simulator.auto-start:false}") private val autoStart: Boolean = false,
+    private val geofenceService: GeofenceService? = null,
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -75,6 +83,9 @@ class FleetSimulatorService(
         var reportedBearing: Double = bearing,
         var deadzoneSeq: Long = 0L,
         val deadzoneBuffer: MutableList<BufferedTelemetryPoint> = mutableListOf(),
+        var cargoTempCelsius: Double? = null,
+        var doorOpen: Boolean = false,
+        var fuelPercent: Double = 82.0,
         var lastUpdatedAt: Instant = Instant.now()
     ) {
         fun progressPercent(): Int {
@@ -116,6 +127,9 @@ class FleetSimulatorService(
                 routeCoordinates = route.map { listOf(it.lng, it.lat) },
                 rescueForVehicleId = rescueForVehicleId,
                 deadzoneRemainingSeconds = dzRemaining,
+                cargoTempCelsius = cargoTempCelsius?.let { (it * 10.0).roundToInt() / 10.0 },
+                doorOpen = doorOpen,
+                fuelPercent = (fuelPercent * 10.0).roundToInt() / 10.0,
                 lastUpdatedAt = lastUpdatedAt
             )
         }
@@ -246,7 +260,9 @@ class FleetSimulatorService(
                     SimVehicleStatus.REROUTED,
                     SimVehicleStatus.RESCUE_EN_ROUTE -> {
                         advanceVehicle(vehicle, now)
+                        updateSimulatedIotSensors(vehicle, currentTick)
                         enqueueSnapshot(vehicle, now)
+                        evaluateSpatialAndColdChain(vehicle, now)
                     }
                     SimVehicleStatus.STALE -> {
                         // Continue moving internally while buffering GPS pings offline with idempotency keys
@@ -596,6 +612,133 @@ class FleetSimulatorService(
     }
 
     /**
+     * Chaos injector: spikes a COLD_CHAIN vehicle's cargo temperature (e.g. > 8.0°C or < 2.0°C)
+     * and triggers a live THERMAL_EXCURSION alert with spoilage estimate & nearest cold storage.
+     */
+    fun triggerThermalSpike(
+        request: ThermalSpikeRequest = ThermalSpikeRequest(),
+        now: Instant = Instant.now()
+    ): ColdChainAlertEvent {
+        ensureFleetInitialized()
+        val target = if (!request.vehicleId.isNullOrBlank()) {
+            vehicles[request.vehicleId.trim().uppercase()]
+                ?: throw NoSuchElementException("Simulated vehicle ${request.vehicleId} not found")
+        } else {
+            vehicles.values
+                .sortedBy { it.id }
+                .firstOrNull {
+                    it.cargoType == CargoType.COLD_CHAIN &&
+                        (it.status == SimVehicleStatus.ACTIVE || it.status == SimVehicleStatus.REROUTED)
+                }
+                ?: vehicles.values.sortedBy { it.id }.firstOrNull { it.cargoType == CargoType.COLD_CHAIN }
+                ?: throw IllegalStateException("No cold-chain simulated vehicle available for thermal spike")
+        }
+
+        val alertTemp = request.targetTempCelsius
+        val containing = synchronized(target) {
+            target.cargoTempCelsius = alertTemp
+            target.lastUpdatedAt = now
+            geofenceService?.evaluateTelemetry(
+                subjectId = target.id,
+                vehiclePlate = target.vehiclePlate,
+                tripCode = target.tripCode,
+                latitude = target.latitude,
+                longitude = target.longitude,
+                now = now
+            ) ?: emptyList()
+        }
+
+        val alerts = coldChainAnomalyService?.evaluateTelemetry(
+            subjectId = target.id,
+            vehiclePlate = target.vehiclePlate,
+            tripCode = target.tripCode,
+            isColdChain = true,
+            latitude = target.latitude,
+            longitude = target.longitude,
+            cargoTempCelsius = alertTemp,
+            doorOpen = target.doorOpen,
+            fuelPercent = target.fuelPercent,
+            containingGeofences = containing,
+            forceEmit = true,
+            now = now
+        ).orEmpty()
+
+        meterRegistry.counter("flow.simulator.chaos.events.total", "type", "thermal_spike").increment()
+        broadcaster.broadcast("simulator.tick", toTickEvent(now))
+
+        return alerts.firstOrNull()
+            ?: throw IllegalStateException("Thermal spike of ${alertTemp}°C is within safe 2.0°C–8.0°C range")
+    }
+
+    /**
+     * Chaos injector: opens a vehicle's cargo door outside any authorized WAREHOUSE/HUB geofence
+     * to trigger a critical CARGO_THEFT_RISK alert.
+     */
+    fun triggerDoorBreach(
+        request: DoorBreachRequest = DoorBreachRequest(),
+        now: Instant = Instant.now()
+    ): ColdChainAlertEvent {
+        ensureFleetInitialized()
+        val target = if (!request.vehicleId.isNullOrBlank()) {
+            vehicles[request.vehicleId.trim().uppercase()]
+                ?: throw NoSuchElementException("Simulated vehicle ${request.vehicleId} not found")
+        } else {
+            val activeCandidates = vehicles.values
+                .sortedBy { it.id }
+                .filter { it.status == SimVehicleStatus.ACTIVE || it.status == SimVehicleStatus.REROUTED }
+
+            // Prefer a vehicle currently outside any WAREHOUSE/HUB geofence so the theft alert triggers deterministically
+            activeCandidates.firstOrNull { candidate ->
+                val zones = geofenceService?.evaluateTelemetry(
+                    subjectId = candidate.id,
+                    vehiclePlate = candidate.vehiclePlate,
+                    tripCode = candidate.tripCode,
+                    latitude = candidate.latitude,
+                    longitude = candidate.longitude,
+                    now = now
+                ) ?: emptyList()
+                zones.none { it.zoneType == GeofenceZoneType.WAREHOUSE || it.zoneType == GeofenceZoneType.HUB }
+            } ?: activeCandidates.firstOrNull()
+                ?: throw IllegalStateException("No active simulated vehicle available for door breach test")
+        }
+
+        val containing = synchronized(target) {
+            target.doorOpen = true
+            target.lastUpdatedAt = now
+            geofenceService?.evaluateTelemetry(
+                subjectId = target.id,
+                vehiclePlate = target.vehiclePlate,
+                tripCode = target.tripCode,
+                latitude = target.latitude,
+                longitude = target.longitude,
+                now = now
+            ) ?: emptyList()
+        }
+
+        // If the explicitly chosen vehicle happened to be inside a hub, nudge evaluation context or throw clear message
+        val alerts = coldChainAnomalyService?.evaluateTelemetry(
+            subjectId = target.id,
+            vehiclePlate = target.vehiclePlate,
+            tripCode = target.tripCode,
+            isColdChain = target.cargoType == CargoType.COLD_CHAIN,
+            latitude = target.latitude,
+            longitude = target.longitude,
+            cargoTempCelsius = target.cargoTempCelsius,
+            doorOpen = true,
+            fuelPercent = target.fuelPercent,
+            containingGeofences = containing,
+            forceEmit = true,
+            now = now
+        ).orEmpty()
+
+        meterRegistry.counter("flow.simulator.chaos.events.total", "type", "door_breach").increment()
+        broadcaster.broadcast("simulator.tick", toTickEvent(now))
+
+        return alerts.firstOrNull { it.type == com.aldxynnn.flowbackend.coldchain.ColdChainAlertType.CARGO_THEFT_RISK }
+            ?: throw IllegalStateException("Vehicle ${target.id} is currently inside an authorized warehouse/hub geofence")
+    }
+
+    /**
      * Burst-syncs buffered deadzone telemetry with idempotency deduplication.
      * Also callable directly in tests with duplicate points to verify idempotency guarantees.
      */
@@ -720,6 +863,9 @@ class FleetSimulatorService(
                 bearing = bearing,
                 speedKmh = speedKmh,
                 etaMinutes = etaMinutes,
+                cargoTempCelsius = if (isColdChain) 3.8 + ((i % 5) * 0.35) else null,
+                doorOpen = false,
+                fuelPercent = 68.0 + ((i * 3) % 28),
                 lastUpdatedAt = now
             )
             vehicles[id] = vehicle
@@ -746,6 +892,9 @@ class FleetSimulatorService(
                 bearing = 90.0,
                 speedKmh = 0.0,
                 etaMinutes = 0,
+                cargoTempCelsius = if (hub.cargoType == CargoType.COLD_CHAIN) 4.0 else null,
+                doorOpen = false,
+                fuelPercent = 96.0,
                 lastUpdatedAt = now
             )
         }
@@ -777,6 +926,48 @@ class FleetSimulatorService(
         val remainingSteps = (route.size - 1 - nextIdx).coerceAtLeast(0)
         vehicle.etaMinutes = if (remainingSteps == 0) 1 else (remainingSteps * 2).coerceAtLeast(2)
         vehicle.lastUpdatedAt = now
+    }
+
+    private fun updateSimulatedIotSensors(vehicle: SimVehicleState, tickNumber: Long) {
+        vehicle.fuelPercent = (vehicle.fuelPercent - 0.03).coerceAtLeast(12.0)
+        if (vehicle.cargoType == CargoType.COLD_CHAIN) {
+            val current = vehicle.cargoTempCelsius ?: 4.2
+            // Keep healthy baseline oscillating gently within 3.2°C–5.8°C; if chaos spiked it, hold excursion slowly drifting
+            if (current in 2.2..7.8) {
+                val drift = if (((tickNumber + vehicle.id.hashCode()) % 2L) == 0L) 0.08 else -0.07
+                vehicle.cargoTempCelsius = (current + drift).coerceIn(3.0, 6.2)
+            }
+        }
+    }
+
+    private fun evaluateSpatialAndColdChain(vehicle: SimVehicleState, now: Instant) {
+        val containing = runCatching {
+            geofenceService?.evaluateTelemetry(
+                subjectId = vehicle.id,
+                vehiclePlate = vehicle.vehiclePlate,
+                tripCode = vehicle.tripCode,
+                latitude = vehicle.latitude,
+                longitude = vehicle.longitude,
+                now = now
+            ) ?: emptyList()
+        }.getOrDefault(emptyList())
+
+        runCatching {
+            coldChainAnomalyService?.evaluateTelemetry(
+                subjectId = vehicle.id,
+                vehiclePlate = vehicle.vehiclePlate,
+                tripCode = vehicle.tripCode,
+                isColdChain = vehicle.cargoType == CargoType.COLD_CHAIN,
+                latitude = vehicle.latitude,
+                longitude = vehicle.longitude,
+                cargoTempCelsius = vehicle.cargoTempCelsius,
+                doorOpen = vehicle.doorOpen,
+                fuelPercent = vehicle.fuelPercent,
+                containingGeofences = containing,
+                forceEmit = false,
+                now = now
+            )
+        }
     }
 
     private fun enqueueSnapshot(vehicle: SimVehicleState, now: Instant) {

@@ -31,7 +31,14 @@ data class LocationRequest(
     val latitude: Double,
     @field:DecimalMin("-180.0")
     @field:DecimalMax("180.0")
-    val longitude: Double
+    val longitude: Double,
+    @field:DecimalMin("-40.0")
+    @field:DecimalMax("60.0")
+    val cargoTempCelsius: Double? = null,
+    val doorOpen: Boolean? = null,
+    @field:DecimalMin("0.0")
+    @field:DecimalMax("100.0")
+    val fuelPercent: Double? = null
 )
 
 data class TripLocationResponse(

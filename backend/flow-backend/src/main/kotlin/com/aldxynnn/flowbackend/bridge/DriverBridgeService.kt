@@ -1,7 +1,9 @@
 package com.aldxynnn.flowbackend.bridge
 
 import com.aldxynnn.flowbackend.audit.AuditService
+import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
 import com.aldxynnn.flowbackend.common.GoneException
+import com.aldxynnn.flowbackend.geofence.GeofenceService
 import com.aldxynnn.flowbackend.pod.PodAuditRequest
 import com.aldxynnn.flowbackend.pod.PodVerificationResponse
 import com.aldxynnn.flowbackend.pod.PodVerificationService
@@ -29,7 +31,9 @@ class DriverBridgeService(
     private val podStorage: PodStorageService,
     private val podVerificationService: PodVerificationService,
     private val auditService: AuditService,
-    private val broadcaster: OpsEventBroadcaster
+    private val broadcaster: OpsEventBroadcaster,
+    private val geofenceService: GeofenceService? = null,
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null
 ) {
     private val sessions = ConcurrentHashMap<String, BridgeSessionState>()
     private val counter = AtomicInteger(1)
@@ -182,6 +186,39 @@ class DriverBridgeService(
                 }
             }
             broadcaster.broadcast("DRIVER_BRIDGE_TELEMETRY", state.toSnapshot())
+            val lat = state.latitude
+            val lng = state.longitude
+            val latestPing = pings.lastOrNull()
+            if (lat != null && lng != null) {
+                val containingGeofences = runCatching {
+                    geofenceService?.evaluateTelemetry(
+                        subjectId = state.sessionId,
+                        vehiclePlate = state.vehiclePlate,
+                        tripCode = state.tripCode,
+                        latitude = lat,
+                        longitude = lng,
+                        now = now
+                    ) ?: emptyList()
+                }.getOrDefault(emptyList())
+
+                if (latestPing?.cargoTempCelsius != null || latestPing?.doorOpen == true) {
+                    runCatching {
+                        coldChainAnomalyService?.evaluateTelemetry(
+                            subjectId = state.sessionId,
+                            vehiclePlate = state.vehiclePlate,
+                            tripCode = state.tripCode,
+                            isColdChain = latestPing.cargoTempCelsius != null,
+                            latitude = lat,
+                            longitude = lng,
+                            cargoTempCelsius = latestPing.cargoTempCelsius,
+                            doorOpen = latestPing.doorOpen,
+                            fuelPercent = latestPing.fuelPercent,
+                            containingGeofences = containingGeofences,
+                            now = now
+                        )
+                    }
+                }
+            }
         }
 
         return DriverBridgeTelemetryAck(
