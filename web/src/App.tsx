@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getMe } from './api/auth';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -9,12 +9,19 @@ import { LoginPage } from './features/auth/LoginPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { ProfilePage } from './features/profile/ProfilePage';
 import { ReportsPage } from './features/reports/ReportsPage';
+import { PublicTrackingPage } from './features/tracking/PublicTrackingPage';
 import { TripsPage } from './features/trips/TripsPage';
 import { UsersPage } from './features/users/UsersPage';
 import { VehiclesPage } from './features/vehicles/VehiclesPage';
 import { useOpsWebSocket } from './realtime/useOpsWebSocket';
 import { useAuthStore } from './stores/authStore';
 import { useOpsStore } from './stores/opsStore';
+
+function extractPublicTrackingToken(pathname: string): string | null {
+  const match = pathname.match(/^\/track\/([^/]+)\/?$/);
+  const raw = match?.[1];
+  return raw ? decodeURIComponent(raw) : null;
+}
 
 function AuthenticatedWorkspace() {
   const queryClient = useQueryClient();
@@ -47,13 +54,24 @@ function AuthenticatedWorkspace() {
 }
 
 export function App() {
+  const [publicTrackToken, setPublicTrackToken] = useState<string | null>(() =>
+    extractPublicTrackingToken(window.location.pathname)
+  );
   const accessToken = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
 
   useEffect(() => {
-    if (!accessToken) return;
+    const onPopState = () => {
+      setPublicTrackToken(extractPublicTrackingToken(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (publicTrackToken || !accessToken) return;
     let cancelled = false;
     getMe()
       .then((me) => {
@@ -69,7 +87,18 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, setUser, clearSession]);
+  }, [publicTrackToken, accessToken, setUser, clearSession]);
+
+  if (publicTrackToken) {
+    return (
+      <ErrorBoundary
+        fallbackTitle="Customer tracking view encountered an error"
+        fallbackMessage="Reload this page to retry loading live shipment tracking."
+      >
+        <PublicTrackingPage token={publicTrackToken} />
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <>

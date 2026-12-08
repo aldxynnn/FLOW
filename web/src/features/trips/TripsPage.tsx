@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { ExternalLink, Plus, Search } from 'lucide-react';
 import { listDrivers } from '../../api/drivers';
+import { issueTripTrackingToken } from '../../api/ops';
 import { assignTrip, cancelTrip, listTrips } from '../../api/trips';
-import type { TripStatus } from '../../api/types';
+import type { TripResponse, TripStatus } from '../../api/types';
 import { listVehicles } from '../../api/vehicles';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
@@ -79,6 +80,25 @@ export function TripsPage() {
   });
 
   const drivers = driversQuery.data ?? [];
+
+  const handleOpenCustomerView = async (trip: TripResponse) => {
+    try {
+      let token = trip.trackingToken;
+      if (!token) {
+        const updated = await issueTripTrackingToken(trip.id);
+        token = updated.trackingToken;
+        void queryClient.invalidateQueries({ queryKey: ['trips'] });
+      }
+      if (token) {
+        window.open(`/track/${encodeURIComponent(token)}`, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : 'Unable to open customer tracking view',
+        'error'
+      );
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -175,6 +195,15 @@ export function TripsPage() {
                           className="rounded-lg border border-flow-border bg-white px-2.5 py-1 font-semibold text-flow-ink hover:bg-flow-surface"
                         >
                           Inspect
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenCustomerView(trip)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1 font-semibold text-flow-green-dark hover:border-flow-green"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Open Customer View
                         </button>
 
                         {canDispatch(user?.role) && trip.status === 'ASSIGNED' && (

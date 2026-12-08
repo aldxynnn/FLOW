@@ -1,0 +1,384 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  CheckCircle2,
+  Clock,
+  MapPin,
+  PackageCheck,
+  RefreshCw,
+  ShieldCheck,
+  Truck
+} from 'lucide-react';
+import maplibregl from 'maplibre-gl';
+import { ApiClientError } from '../../api/client';
+import { fetchPublicTracking, getPublicPodPhotoUrl } from '../../api/ops';
+import type { PublicTrackingResponse } from '../../api/types';
+import { TripStatusBadge } from '../../components/common/StatusBadge';
+import {
+  DEFAULT_MAP_CENTER,
+  FLOW_3D_VECTOR_STYLE_URL,
+  FLOW_MAP_STYLE
+} from '../../components/map/mapStyle';
+import { formatTimestamp } from '../../lib/format';
+import { detectWebGLCapability } from '../../lib/webgl';
+
+interface PublicTrackingPageProps {
+  token: string;
+}
+
+function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
+    const cap = detectWebGLCapability();
+    return cap.supported ? null : cap.reason ?? 'WebGL unavailable';
+  });
+
+  const initialCenterRef = useRef<[number, number]>(
+    typeof data.longitude === 'number' && typeof data.latitude === 'number'
+      ? [data.longitude, data.latitude]
+      : DEFAULT_MAP_CENTER
+  );
+
+  useEffect(() => {
+    if (fallbackReason) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: FLOW_3D_VECTOR_STYLE_URL,
+        center: initialCenterRef.current,
+        zoom: 10.5,
+        attributionControl: { compact: true }
+      });
+    } catch (err) {
+      setFallbackReason(err instanceof Error ? err.message : 'Map unavailable');
+      return;
+    }
+
+    let fellBackToRaster = false;
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.on('style.load', () => setMapReady(true));
+    map.on('error', (event) => {
+      const msg = event?.error?.message ?? '';
+      if (/webgl/i.test(msg)) {
+        setFallbackReason(msg);
+        return;
+      }
+      if (!fellBackToRaster && !map.isStyleLoaded()) {
+        fellBackToRaster = true;
+        try {
+          map.setStyle(FLOW_MAP_STYLE);
+        } catch {
+          // ignore
+        }
+      }
+    });
+    mapRef.current = map;
+
+    return () => {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      try {
+        map.remove();
+      } catch {
+        // ignore
+      }
+      mapRef.current = null;
+      setMapReady(false);
+    };
+  }, [fallbackReason]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
+
+    const coords = Array.isArray(data.routeCoordinates) ? data.routeCoordinates : [];
+    const sourceId = 'public-route-source';
+    const layerId = 'public-route-line';
+
+    if (coords.length >= 2) {
+      const geojson = {
+        type: 'Feature' as const,
+        properties: {},
+        geometry: {
+          type: 'LineString' as const,
+          coordinates: coords
+        }
+      };
+
+      const existingSource = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
+      if (existingSource) {
+        existingSource.setData(geojson);
+      } else {
+        map.addSource(sourceId, { type: 'geojson', data: geojson });
+        map.addLayer({
+          id: layerId,
+          type: 'line',
+          source: sourceId,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#0b7a55', 'line-width': 4, 'line-opacity': 0.85 }
+        });
+      }
+    }
+
+    if (typeof data.longitude === 'number' && typeof data.latitude === 'number') {
+      if (!markerRef.current) {
+        const el = document.createElement('div');
+        el.className =
+          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-flow-green text-white shadow-md';
+        el.innerHTML =
+          '<span style="font-size:11px;font-weight:700;letter-spacing:-0.02em">FLW</span>';
+        markerRef.current = new maplibregl.Marker({ element: el })
+          .setLngLat([data.longitude, data.latitude])
+          .addTo(map);
+      } else {
+        markerRef.current.setLngLat([data.longitude, data.latitude]);
+      }
+      map.easeTo({
+        center: [data.longitude, data.latitude],
+        zoom: Math.max(map.getZoom(), 11),
+        duration: 500
+      });
+    }
+  }, [data, mapReady, fallbackReason]);
+
+  if (fallbackReason) {
+    return (
+      <div className="flex h-[260px] flex-col items-center justify-center rounded-2xl border border-flow-border bg-flow-surface p-6 text-center">
+        <MapPin className="h-6 w-6 text-flow-green" />
+        <div className="mt-2 text-xs font-bold text-flow-ink">Live GPS Coordinates</div>
+        <div className="mt-1 text-xs text-flow-muted tabular-nums">
+          {typeof data.latitude === 'number' && typeof data.longitude === 'number'
+            ? `${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)}`
+            : 'Awaiting first GPS ping'}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-flow-border bg-white">
+      <div ref={containerRef} className="h-[280px] w-full sm:h-[340px]" />
+      {!mapReady && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/80 text-xs text-flow-muted">
+          Loading live shipment map…
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
+  const query = useQuery({
+    queryKey: ['public-track', token],
+    queryFn: () => fetchPublicTracking(token),
+    refetchInterval: 5_000,
+    retry: (failureCount, error) => {
+      if (error instanceof ApiClientError && (error.status === 404 || error.status === 410)) {
+        return false;
+      }
+      return failureCount < 2;
+    }
+  });
+
+  const errorStatus =
+    query.error instanceof ApiClientError ? query.error.status : null;
+
+  return (
+    <div className="min-h-screen bg-flow-bg text-flow-ink">
+      <header className="border-b border-flow-border bg-white">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-flow-green text-white">
+              <Truck className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-sm font-bold tracking-tight text-flow-ink">FLOW</div>
+              <div className="text-[11px] text-flow-muted">Customer Shipment Tracking</div>
+            </div>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-flow-border bg-flow-surface px-2.5 py-1 text-[11px] font-medium text-flow-ink-soft">
+            <ShieldCheck className="h-3.5 w-3.5 text-flow-green" />
+            Verified Read-Only Link
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+        {query.isLoading && (
+          <div className="rounded-2xl border border-flow-border bg-white p-10 text-center text-sm text-flow-muted">
+            Loading live shipment telemetry…
+          </div>
+        )}
+
+        {query.isError && (
+          <div className="rounded-2xl border border-flow-border bg-white p-8 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-700">
+              <Clock className="h-5 w-5" />
+            </div>
+            <h1 className="mt-3 text-base font-bold text-flow-ink">
+              {errorStatus === 410
+                ? 'Tracking Link Expired'
+                : 'Tracking Link Unavailable'}
+            </h1>
+            <p className="mx-auto mt-1.5 max-w-md text-xs text-flow-muted">
+              {errorStatus === 410
+                ? 'This customer tracking link has passed its expiration window. Please contact your logistics coordinator for an updated link.'
+                : 'We could not verify this shipment tracking token. Check that you opened the complete link.'}
+            </p>
+          </div>
+        )}
+
+        {query.data && (
+          <>
+            {/* Summary Header Card */}
+            <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-lg font-bold tracking-tight text-flow-ink">
+                      {query.data.tripCode}
+                    </h1>
+                    <TripStatusBadge status={query.data.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-flow-ink-soft">
+                    {query.data.origin} → {query.data.destination}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <div className="text-right">
+                    <div className="text-[11px] font-medium text-flow-muted">Estimated ETA</div>
+                    <div className="text-xl font-bold text-flow-green tabular-nums">
+                      {query.data.status === 'COMPLETED'
+                        ? 'Delivered'
+                        : `${query.data.etaMinutes} min`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void query.refetch()}
+                    aria-label="Refresh tracking status"
+                    className="rounded-lg border border-flow-border bg-flow-surface p-2 text-flow-muted hover:text-flow-ink"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${query.isFetching ? 'animate-spin text-flow-green' : ''}`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="mt-4">
+                <div className="flex items-center justify-between text-[11px] font-medium text-flow-muted">
+                  <span>Delivery Progress</span>
+                  <span className="font-semibold text-flow-ink tabular-nums">
+                    {query.data.progressPercent}%
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-flow-surface">
+                  <div
+                    className="h-full rounded-full bg-flow-green transition-all duration-500"
+                    style={{ width: `${query.data.progressPercent}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-flow-muted">
+                  <span>Last GPS update: {formatTimestamp(query.data.lastLocationAt)}</span>
+                  {query.data.expiresAt && (
+                    <span>Link valid until {formatTimestamp(query.data.expiresAt)}</span>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Live Map */}
+            <PublicShipmentMap data={query.data} />
+
+            {/* Timeline & Verified POD */}
+            <div className="grid gap-5 md:grid-cols-2">
+              <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
+                  Shipment Progress Timeline
+                </h2>
+                <ol className="mt-4 space-y-4">
+                  {query.data.timeline.map((step) => {
+                    const isDone = step.status === 'COMPLETED';
+                    const isCurrent = step.status === 'CURRENT';
+                    return (
+                      <li key={step.step} className="flex items-start gap-3">
+                        <div
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                            isDone
+                              ? 'border-flow-green bg-flow-green text-white'
+                              : isCurrent
+                                ? 'border-flow-green bg-flow-green-soft text-flow-green-dark'
+                                : 'border-flow-border bg-flow-surface text-flow-muted'
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-flow-ink">
+                            {step.label}
+                          </div>
+                          <div className="text-[11px] text-flow-muted">
+                            {step.timestamp ? formatTimestamp(step.timestamp) : 'Pending'}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+
+              <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <PackageCheck className="h-4 w-4 text-flow-green" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
+                    Verified Proof of Delivery
+                  </h2>
+                </div>
+
+                {!query.data.pod ? (
+                  <div className="mt-4 rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
+                    Proof of delivery will appear here automatically once the shipment is
+                    received and verified at destination.
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    <div className="rounded-xl border border-flow-border-soft bg-flow-surface p-3 text-xs">
+                      <div className="text-flow-muted">Received By</div>
+                      <div className="mt-0.5 font-semibold text-flow-ink">
+                        {query.data.pod.recipientName}
+                      </div>
+                      <div className="mt-1 text-[11px] text-flow-muted">
+                        Verified at {formatTimestamp(query.data.pod.submittedAt)}
+                      </div>
+                    </div>
+
+                    {query.data.pod.hasPhoto && (
+                      <div className="overflow-hidden rounded-xl border border-flow-border bg-flow-surface">
+                        <img
+                          src={getPublicPodPhotoUrl(token)}
+                          alt={`Proof of delivery for ${query.data.tripCode}`}
+                          className="max-h-56 w-full object-cover"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,99 @@
+import { API_BASE_URL, ApiClientError, apiRequest } from './client';
+import type {
+  BreakdownRequest,
+  DeadzoneRequest,
+  DeadzoneStartedResponse,
+  HazardRequest,
+  HazardRerouteEvent,
+  PublicTrackingResponse,
+  RescueDispatchedEvent,
+  SimulatorStateResponse,
+  TripResponse
+} from './types';
+
+export function getSimulatorState(): Promise<SimulatorStateResponse> {
+  return apiRequest<SimulatorStateResponse>('/ops/simulator/state');
+}
+
+export function startSimulator(vehicleCount = 30): Promise<SimulatorStateResponse> {
+  return apiRequest<SimulatorStateResponse>('/ops/simulator/start', {
+    method: 'POST',
+    body: JSON.stringify({ vehicleCount })
+  });
+}
+
+export function stopSimulator(): Promise<SimulatorStateResponse> {
+  return apiRequest<SimulatorStateResponse>('/ops/simulator/stop', {
+    method: 'POST'
+  });
+}
+
+export function injectHazard(payload: HazardRequest): Promise<HazardRerouteEvent> {
+  return apiRequest<HazardRerouteEvent>('/ops/chaos/hazard', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function clearHazards(): Promise<SimulatorStateResponse> {
+  return apiRequest<SimulatorStateResponse>('/ops/chaos/hazards', {
+    method: 'DELETE'
+  });
+}
+
+export function triggerBreakdown(
+  payload: BreakdownRequest = {}
+): Promise<RescueDispatchedEvent> {
+  return apiRequest<RescueDispatchedEvent>('/ops/chaos/breakdown', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function triggerDeadzone(
+  payload: DeadzoneRequest = {}
+): Promise<DeadzoneStartedResponse> {
+  return apiRequest<DeadzoneStartedResponse>('/ops/chaos/deadzone', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function issueTripTrackingToken(tripId: number): Promise<TripResponse> {
+  return apiRequest<TripResponse>(`/trips/${tripId}/tracking-token`, {
+    method: 'POST'
+  });
+}
+
+/**
+ * Public, unauthenticated customer tracking fetch.
+ * Never attaches Bearer tokens or triggers auth refresh.
+ */
+export async function fetchPublicTracking(
+  token: string
+): Promise<PublicTrackingResponse> {
+  const encoded = encodeURIComponent(token);
+  const response = await fetch(`${API_BASE_URL}/public/track/${encoded}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' }
+  });
+
+  if (!response.ok) {
+    let message = `Unable to load tracking link (${response.status})`;
+    let code = `HTTP_${response.status}`;
+    try {
+      const parsed = (await response.json()) as { message?: string; code?: string };
+      if (parsed.message) message = parsed.message;
+      if (parsed.code) code = parsed.code;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new ApiClientError(response.status, code, message);
+  }
+
+  return (await response.json()) as PublicTrackingResponse;
+}
+
+export function getPublicPodPhotoUrl(token: string): string {
+  return `${API_BASE_URL}/public/track/${encodeURIComponent(token)}/pod/photo`;
+}

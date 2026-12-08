@@ -36,7 +36,8 @@ class TripService(
     private val issues: TripIssueRepository,
     private val podStorage: PodStorageService,
     private val auditService: AuditService,
-    private val meterRegistry: MeterRegistry
+    private val meterRegistry: MeterRegistry,
+    private val trackingTokenService: TrackingTokenService
 ) {
     @Transactional(readOnly = true)
     fun listFor(username: String, role: Role): List<TripResponse> {
@@ -67,6 +68,7 @@ class TripService(
         require(vehicle.status == VehicleStatus.AVAILABLE) { "Vehicle is not available" }
         val suffix = UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
         val code = "TRP-${System.currentTimeMillis()}-$suffix"
+        val now = Instant.now()
         val trip = trips.save(
             Trip(
                 code = code,
@@ -74,7 +76,9 @@ class TripService(
                 destination = request.destination.trim(),
                 vehiclePlate = normalizedPlate,
                 driverUsername = request.driverUsername.trim(),
-                etaMinutes = request.etaMinutes ?: 0
+                etaMinutes = request.etaMinutes ?: 0,
+                trackingToken = trackingTokenService.generateToken(),
+                trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
             )
         )
         vehicle.status = VehicleStatus.ON_TRIP
@@ -88,6 +92,25 @@ class TripService(
             details = "Created trip ${trip.code} (${trip.vehiclePlate} -> ${trip.driverUsername})"
         )
         return TripResponse.from(trip).also { broadcastAfterCommit("trip.created", it) }
+    }
+
+    @Transactional
+    fun issueTrackingToken(id: Long): TripResponse {
+        val trip = get(id)
+        val now = Instant.now()
+        val existingExpiry = trip.trackingTokenExpiresAt
+        if (trip.trackingToken.isNullOrBlank() || (existingExpiry != null && existingExpiry.isBefore(now))) {
+            trip.trackingToken = trackingTokenService.generateToken()
+            trip.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            trips.save(trip)
+            auditService.record(
+                action = "TRIP_TRACKING_TOKEN_ISSUED",
+                entityType = "TRIP",
+                entityId = trip.id?.toString(),
+                details = "Issued public tracking link for ${trip.code}"
+            )
+        }
+        return TripResponse.from(trip)
     }
 
     @Transactional

@@ -1,0 +1,167 @@
+package com.aldxynnn.flowbackend.trip
+
+import com.aldxynnn.flowbackend.common.GoneException
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+
+data class PublicTrackingMilestone(
+    val step: String,
+    val label: String,
+    val status: String, // COMPLETED | CURRENT | UPCOMING
+    val timestamp: Instant?
+)
+
+data class PublicPodSummary(
+    val recipientName: String,
+    val submittedAt: Instant,
+    val hasPhoto: Boolean,
+    val photoUrl: String?
+)
+
+/**
+ * Strictly sanitized customer-facing shipment view.
+ * Intentionally excludes driver PII (username, identity), internal vehicle plates,
+ * internal POD notes, and internal database IDs.
+ */
+data class PublicTrackingResponse(
+    val tripCode: String,
+    val origin: String,
+    val destination: String,
+    val status: TripStatus,
+    val etaMinutes: Int,
+    val progressPercent: Int,
+    val startedAt: Instant?,
+    val completedAt: Instant?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val lastLocationAt: Instant?,
+    val routeCoordinates: List<List<Double>>,
+    val timeline: List<PublicTrackingMilestone>,
+    val pod: PublicPodSummary?,
+    val expiresAt: Instant?
+)
+
+@Service
+class PublicTrackingService(
+    private val trips: TripRepository,
+    private val locationHistory: TripLocationRepository,
+    private val pods: TripPodRepository,
+    private val podStorage: PodStorageService,
+    private val tokenService: TrackingTokenService
+) {
+
+    @Transactional(readOnly = true)
+    fun getPublicTracking(token: String, now: Instant = Instant.now()): PublicTrackingResponse {
+        val trip = resolveValidTrip(token, now)
+        val tripId = requireNotNull(trip.id)
+
+        val history = locationHistory.findAllByTripIdOrderByRecordedAtAsc(tripId)
+        val routeCoordinates = if (history.isNotEmpty()) {
+            history.map { listOf(it.longitude, it.latitude) }
+        } else if (trip.latitude != null && trip.longitude != null) {
+            listOf(listOf(trip.longitude!!, trip.latitude!!))
+        } else {
+            emptyList()
+        }
+
+        val pod = pods.findByTripId(tripId)?.let {
+            PublicPodSummary(
+                recipientName = it.recipientName,
+                submittedAt = it.submittedAt,
+                hasPhoto = it.photoPath != null,
+                photoUrl = if (it.photoPath != null) "/api/public/track/$token/pod/photo" else null
+            )
+        }
+
+        return PublicTrackingResponse(
+            tripCode = trip.code,
+            origin = trip.origin,
+            destination = trip.destination,
+            status = trip.status,
+            etaMinutes = trip.etaMinutes,
+            progressPercent = computeProgress(trip, history.size),
+            startedAt = trip.startedAt,
+            completedAt = trip.completedAt,
+            latitude = trip.latitude,
+            longitude = trip.longitude,
+            lastLocationAt = trip.lastLocationAt,
+            routeCoordinates = routeCoordinates,
+            timeline = buildTimeline(trip, pod),
+            pod = pod,
+            expiresAt = trip.trackingTokenExpiresAt
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun getPublicPodPhoto(token: String, now: Instant = Instant.now()): Pair<String, ByteArray> {
+        val trip = resolveValidTrip(token, now)
+        val tripId = requireNotNull(trip.id)
+        val pod = pods.findByTripId(tripId) ?: throw NoSuchElementException("Proof of delivery not found")
+        val path = pod.photoPath ?: throw NoSuchElementException("POD photo not found")
+        val contentType = pod.photoContentType ?: "application/octet-stream"
+        return contentType to podStorage.load(path)
+    }
+
+    private fun resolveValidTrip(token: String, now: Instant): Trip {
+        if (!tokenService.isSignatureValid(token)) {
+            throw NoSuchElementException("Tracking link not found")
+        }
+        val trip = trips.findByTrackingToken(token)
+            ?: throw NoSuchElementException("Tracking link not found")
+        val expiresAt = trip.trackingTokenExpiresAt
+        if (expiresAt != null && expiresAt.isBefore(now)) {
+            throw GoneException("This tracking link has expired")
+        }
+        return trip
+    }
+
+    private fun computeProgress(trip: Trip, locationCount: Int): Int = when (trip.status) {
+        TripStatus.ASSIGNED -> 15
+        TripStatus.IN_PROGRESS -> {
+            // Smooth heuristic when live ETA/points exist
+            val fromPoints = (25 + locationCount * 8).coerceAtMost(88)
+            val fromEta = if (trip.etaMinutes > 0) (95 - trip.etaMinutes.coerceAtMost(70)) else fromPoints
+            ((fromPoints + fromEta) / 2).coerceIn(25, 95)
+        }
+        TripStatus.COMPLETED -> 100
+        TripStatus.CANCELLED -> 0
+    }
+
+    private fun buildTimeline(trip: Trip, pod: PublicPodSummary?): List<PublicTrackingMilestone> {
+        val dispatchedDone = trip.status != TripStatus.CANCELLED
+        val inTransitDone = trip.status == TripStatus.COMPLETED
+        val inTransitCurrent = trip.status == TripStatus.IN_PROGRESS
+        val deliveredDone = trip.status == TripStatus.COMPLETED
+
+        val steps = mutableListOf(
+            PublicTrackingMilestone(
+                step = "DISPATCHED",
+                label = "Shipment Dispatched",
+                status = if (dispatchedDone) "COMPLETED" else "UPCOMING",
+                timestamp = trip.startedAt
+            ),
+            PublicTrackingMilestone(
+                step = "IN_TRANSIT",
+                label = "In Transit to ${trip.destination}",
+                status = when {
+                    inTransitDone -> "COMPLETED"
+                    inTransitCurrent -> "CURRENT"
+                    else -> "UPCOMING"
+                },
+                timestamp = trip.lastLocationAt ?: trip.startedAt
+            ),
+            PublicTrackingMilestone(
+                step = "DELIVERED",
+                label = if (trip.status == TripStatus.CANCELLED) "Shipment Cancelled" else "Delivered & Verified",
+                status = when {
+                    deliveredDone -> "COMPLETED"
+                    trip.status == TripStatus.CANCELLED -> "CURRENT"
+                    else -> "UPCOMING"
+                },
+                timestamp = pod?.submittedAt ?: trip.completedAt
+            )
+        )
+        return steps
+    }
+}

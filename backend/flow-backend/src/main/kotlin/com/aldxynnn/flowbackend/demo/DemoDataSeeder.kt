@@ -3,6 +3,7 @@ package com.aldxynnn.flowbackend.demo
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
 import com.aldxynnn.flowbackend.trip.TripLocation
 import com.aldxynnn.flowbackend.trip.TripLocationRepository
@@ -38,7 +39,8 @@ class DemoDataSeeder(
     private val trips: TripRepository,
     private val tripLocations: TripLocationRepository,
     private val tripPods: TripPodRepository,
-    private val passwordEncoder: PasswordEncoder
+    private val passwordEncoder: PasswordEncoder,
+    private val trackingTokenService: TrackingTokenService
 ) : ApplicationRunner {
 
     @Transactional
@@ -132,7 +134,13 @@ class DemoDataSeeder(
     }
 
     private fun seedActiveTrip(now: Instant) {
-        val trip = trips.findByCode("TRP-DEMO-001") ?: trips.save(
+        val trip = trips.findByCode("TRP-DEMO-001")?.also {
+            if (it.trackingToken.isNullOrBlank()) {
+                it.trackingToken = trackingTokenService.generateToken()
+                it.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+                trips.save(it)
+            }
+        } ?: trips.save(
             Trip(
                 code = "TRP-DEMO-001",
                 origin = "Tanjung Priok Logistics Hub, Jakarta Utara",
@@ -144,7 +152,9 @@ class DemoDataSeeder(
                 startedAt = now.minus(35, ChronoUnit.MINUTES),
                 latitude = -6.2475,
                 longitude = 106.8768,
-                lastLocationAt = now.minus(30, ChronoUnit.SECONDS)
+                lastLocationAt = now.minus(30, ChronoUnit.SECONDS),
+                trackingToken = trackingTokenService.generateToken(),
+                trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
             )
         )
 
@@ -172,7 +182,13 @@ class DemoDataSeeder(
 
     private fun seedCompletedTrip(now: Instant) {
         val completedAt = now.minus(3, ChronoUnit.HOURS)
-        val trip = trips.findByCode("TRP-DEMO-002") ?: trips.save(
+        val trip = trips.findByCode("TRP-DEMO-002")?.also {
+            if (it.trackingToken.isNullOrBlank()) {
+                it.trackingToken = trackingTokenService.generateToken()
+                it.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+                trips.save(it)
+            }
+        } ?: trips.save(
             Trip(
                 code = "TRP-DEMO-002",
                 origin = "Jakarta Distribution Center, Cakung",
@@ -185,7 +201,9 @@ class DemoDataSeeder(
                 completedAt = completedAt,
                 latitude = -6.9415,
                 longitude = 107.6185,
-                lastLocationAt = completedAt
+                lastLocationAt = completedAt,
+                trackingToken = trackingTokenService.generateToken(),
+                trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
             )
         )
 

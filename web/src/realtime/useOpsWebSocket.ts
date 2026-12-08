@@ -87,6 +87,53 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           }
           break;
         }
+        case 'simulator.tick': {
+          if (!event.data) return;
+          ops.applySimulatorTick(event.data);
+          break;
+        }
+        case 'HAZARD_REROUTE': {
+          if (!event.data || !event.data.hazard) return;
+          ops.pushChaosEvent({
+            type: 'HAZARD_REROUTE',
+            title: `${event.data.hazard.type}: ${event.data.hazard.label}`,
+            detail: `Rerouted ${event.data.affectedCount} active trip${event.data.affectedCount === 1 ? '' : 's'} via detour solver.`,
+            timestamp: event.data.timestamp
+          });
+          ops.addToast(
+            `Hazard "${event.data.hazard.label}" — rerouted ${event.data.affectedCount} vehicle(s)`,
+            'warning'
+          );
+          break;
+        }
+        case 'RESCUE_DISPATCHED': {
+          if (!event.data) return;
+          ops.pushChaosEvent({
+            type: 'RESCUE_DISPATCHED',
+            title: `Rescue Dispatched for ${event.data.brokenVehicleId}`,
+            detail: `${event.data.rescueVehicleId} (${event.data.rescueCapacityKg.toLocaleString()} kg) en route (${event.data.distanceToBreakdownKm} km, ETA ${event.data.rescueEtaMinutes}m).`,
+            timestamp: event.data.timestamp
+          });
+          ops.addToast(
+            `Autonomous rescue: ${event.data.rescueVehicleId} dispatched to ${event.data.brokenVehicleId}`,
+            'error'
+          );
+          break;
+        }
+        case 'DEADZONE_SYNCED': {
+          if (!event.data) return;
+          ops.pushChaosEvent({
+            type: 'DEADZONE_SYNCED',
+            title: `Deadzone Burst-Synced (${event.data.vehicleId})`,
+            detail: `Synced ${event.data.uniqueSyncedCount}/${event.data.bufferedPointsCount} buffered GPS pings (${event.data.duplicatesIgnored} duplicates ignored).`,
+            timestamp: event.data.syncedAt
+          });
+          ops.addToast(
+            `${event.data.vehicleId} recovered from deadzone (${event.data.uniqueSyncedCount} pings synced)`,
+            'success'
+          );
+          break;
+        }
       }
     };
 

@@ -61,6 +61,12 @@ class TripController(private val service: TripService) {
     ): TripResponse = service.create(request)
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @PostMapping("/{id}/tracking-token")
+    fun issueTrackingToken(
+        @PathVariable id: Long
+    ): TripResponse = service.issueTrackingToken(id)
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
     @PostMapping("/{id}/assign")
     fun assign(
         @PathVariable id: Long,

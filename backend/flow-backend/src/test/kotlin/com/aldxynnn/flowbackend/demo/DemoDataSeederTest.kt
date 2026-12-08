@@ -3,6 +3,7 @@ package com.aldxynnn.flowbackend.demo
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
 import com.aldxynnn.flowbackend.trip.TripLocation
 import com.aldxynnn.flowbackend.trip.TripLocationRepository
@@ -68,7 +69,8 @@ class DemoDataSeederTest {
             trips = trips,
             tripLocations = tripLocations,
             tripPods = tripPods,
-            passwordEncoder = passwordEncoder
+            passwordEncoder = passwordEncoder,
+            trackingTokenService = TrackingTokenService("test-jwt-secret-key-at-least-32-bytes-long-for-hmac")
         )
     }
 
@@ -149,10 +151,10 @@ class DemoDataSeederTest {
         )
 
         `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(
-            Trip(30L, "TRP-DEMO-001", "Jakarta", "Cikarang", "B 9101 FLW", "demo_driver", TripStatus.IN_PROGRESS)
+            Trip(30L, "TRP-DEMO-001", "Jakarta", "Cikarang", "B 9101 FLW", "demo_driver", TripStatus.IN_PROGRESS, trackingToken = "existing.token1")
         )
         `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(
-            Trip(31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver", TripStatus.COMPLETED)
+            Trip(31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver", TripStatus.COMPLETED, trackingToken = "existing.token2")
         )
 
         `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(30L)).thenReturn(

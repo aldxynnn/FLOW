@@ -72,7 +72,9 @@ data class TripResponse(
     val completedAt: Instant?,
     val latitude: Double?,
     val longitude: Double?,
-    val lastLocationAt: Instant?
+    val lastLocationAt: Instant?,
+    val trackingToken: String? = null,
+    val trackingTokenExpiresAt: Instant? = null
 ) : DriverScopedEvent {
     companion object {
         fun from(trip: Trip) = TripResponse(
@@ -88,7 +90,9 @@ data class TripResponse(
             completedAt = trip.completedAt,
             latitude = trip.latitude,
             longitude = trip.longitude,
-            lastLocationAt = trip.lastLocationAt
+            lastLocationAt = trip.lastLocationAt,
+            trackingToken = trip.trackingToken,
+            trackingTokenExpiresAt = trip.trackingTokenExpiresAt
         )
     }
 }

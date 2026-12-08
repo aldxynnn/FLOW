@@ -95,6 +95,7 @@ class SecurityConfig(
                         "/api/auth/refresh",
                         "/api/auth/logout",
                         "/api/health",
+                        "/api/public/track/**",
                         "/actuator/health",
                         "/actuator/health/**",
                         "/v3/api-docs/**",

@@ -102,6 +102,8 @@ export interface TripResponse {
   latitude: number | null;
   longitude: number | null;
   lastLocationAt: string | null;
+  trackingToken?: string | null;
+  trackingTokenExpiresAt?: string | null;
 }
 
 export interface CreateTripRequest {
@@ -270,6 +272,187 @@ export interface DriverSummary {
   enabled: boolean;
 }
 
+export type CargoType = 'STANDARD' | 'COLD_CHAIN';
+
+export type SimVehicleStatus =
+  | 'ACTIVE'
+  | 'REROUTED'
+  | 'BROKEN_DOWN'
+  | 'RESCUE_EN_ROUTE'
+  | 'STALE'
+  | 'IDLE';
+
+export type HazardType = 'FLOOD' | 'ROADBLOCK';
+
+export interface HazardZone {
+  id: string;
+  label: string;
+  type: HazardType;
+  centerLat: number;
+  centerLng: number;
+  radiusMeters: number;
+  polygon: [number, number][];
+  createdAt: string;
+  affectedVehicleIds: string[];
+}
+
+export interface SimVehicleSnapshot {
+  id: string;
+  tripCode: string;
+  vehiclePlate: string;
+  corridor: string;
+  origin: string;
+  destination: string;
+  cargoType: CargoType;
+  capacityKg: number;
+  cargoWeightKg: number;
+  status: SimVehicleStatus;
+  latitude: number;
+  longitude: number;
+  bearing: number;
+  speedKmh: number;
+  etaMinutes: number;
+  progressPercent: number;
+  routeCoordinates: [number, number][];
+  rescueForVehicleId?: string | null;
+  deadzoneRemainingSeconds?: number | null;
+  lastUpdatedAt: string;
+}
+
+export interface SimulatorStats {
+  totalVehicles: number;
+  activeVehicles: number;
+  coldChainVehicles: number;
+  reroutedVehicles: number;
+  brokenDownVehicles: number;
+  rescueVehicles: number;
+  staleVehicles: number;
+  idleVehicles: number;
+  bufferedPingsPending: number;
+  batchesFlushed: number;
+}
+
+export interface SimulatorStateResponse {
+  running: boolean;
+  tickNumber: number;
+  vehicleCount: number;
+  vehicles: SimVehicleSnapshot[];
+  hazards: HazardZone[];
+  stats: SimulatorStats;
+}
+
+export interface SimulatorTickEvent {
+  running: boolean;
+  tickNumber: number;
+  timestamp: string;
+  vehicles: SimVehicleSnapshot[];
+  hazards: HazardZone[];
+  stats: SimulatorStats;
+}
+
+export interface HazardRequest {
+  label: string;
+  type: HazardType;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  polygon?: [number, number][];
+}
+
+export interface ReroutedTripSummary {
+  vehicleId: string;
+  tripCode: string;
+  previousEtaMinutes: number;
+  newEtaMinutes: number;
+  detourDistanceKm: number;
+  routingSource: string;
+}
+
+export interface HazardRerouteEvent {
+  hazard: HazardZone;
+  affectedCount: number;
+  reroutedTrips: ReroutedTripSummary[];
+  timestamp: string;
+}
+
+export interface BreakdownRequest {
+  vehicleId?: string;
+  reason?: string;
+}
+
+export interface RescueDispatchedEvent {
+  brokenVehicleId: string;
+  brokenTripCode: string;
+  reason: string;
+  rescueVehicleId: string;
+  rescueVehiclePlate: string;
+  rescueCapacityKg: number;
+  cargoWeightKg: number;
+  cargoType: CargoType;
+  distanceToBreakdownKm: number;
+  rescueEtaMinutes: number;
+  handoffTripCode: string;
+  breakdownLat: number;
+  breakdownLng: number;
+  timestamp: string;
+}
+
+export interface DeadzoneRequest {
+  vehicleId?: string;
+  durationSeconds?: number;
+}
+
+export interface DeadzoneStartedResponse {
+  vehicleId: string;
+  tripCode: string;
+  durationSeconds: number;
+  status: SimVehicleStatus;
+  startedAt: string;
+  expectedSyncAt: string;
+}
+
+export interface DeadzoneSyncedEvent {
+  vehicleId: string;
+  tripCode: string;
+  bufferedPointsCount: number;
+  uniqueSyncedCount: number;
+  duplicatesIgnored: number;
+  trajectory: [number, number][];
+  syncedAt: string;
+}
+
+export interface PublicTrackingMilestone {
+  step: string;
+  label: string;
+  status: 'COMPLETED' | 'CURRENT' | 'UPCOMING';
+  timestamp: string | null;
+}
+
+export interface PublicPodSummary {
+  recipientName: string;
+  submittedAt: string;
+  hasPhoto: boolean;
+  photoUrl: string | null;
+}
+
+export interface PublicTrackingResponse {
+  tripCode: string;
+  origin: string;
+  destination: string;
+  status: TripStatus;
+  etaMinutes: number;
+  progressPercent: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  lastLocationAt: string | null;
+  routeCoordinates: [number, number][];
+  timeline: PublicTrackingMilestone[];
+  pod: PublicPodSummary | null;
+  expiresAt: string | null;
+}
+
 export type OpsWebSocketEvent =
   | { type: 'trip.created'; data: TripResponse }
   | { type: 'trip.assigned'; data: TripResponse }
@@ -281,4 +464,8 @@ export type OpsWebSocketEvent =
   | { type: 'trip.issue.reported'; data: TripIssueResponse }
   | { type: 'trip.issue.updated'; data: TripIssueResponse }
   | { type: 'vehicle.status'; data: VehicleResponse }
-  | { type: 'vehicle.maintenance'; data: VehicleMaintenanceResponse };
+  | { type: 'vehicle.maintenance'; data: VehicleMaintenanceResponse }
+  | { type: 'simulator.tick'; data: SimulatorTickEvent }
+  | { type: 'HAZARD_REROUTE'; data: HazardRerouteEvent }
+  | { type: 'RESCUE_DISPATCHED'; data: RescueDispatchedEvent }
+  | { type: 'DEADZONE_SYNCED'; data: DeadzoneSyncedEvent };

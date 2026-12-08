@@ -75,7 +75,8 @@ class TripServiceTest {
             issues = issues,
             podStorage = podStorage,
             auditService = auditService,
-            meterRegistry = SimpleMeterRegistry()
+            meterRegistry = SimpleMeterRegistry(),
+            trackingTokenService = TrackingTokenService("test-jwt-secret-key-at-least-32-bytes-long-for-hmac")
         )
 
         trip = Trip(

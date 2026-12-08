@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { TripIssueResponse } from '../api/types';
+import type {
+  HazardZone,
+  SimulatorStats,
+  SimulatorTickEvent,
+  SimVehicleSnapshot,
+  TripIssueResponse
+} from '../api/types';
 
 export type WsConnectionStatus = 'online' | 'reconnecting' | 'offline';
 
@@ -20,6 +26,14 @@ export interface ToastItem {
   tone: 'info' | 'success' | 'warning' | 'error';
 }
 
+export interface ChaosFeedItem {
+  id: string;
+  type: 'HAZARD_REROUTE' | 'RESCUE_DISPATCHED' | 'DEADZONE_SYNCED';
+  title: string;
+  detail: string;
+  timestamp: string;
+}
+
 export interface OpsState {
   wsStatus: WsConnectionStatus;
   wsRetryCount: number;
@@ -29,6 +43,14 @@ export interface OpsState {
   selectedTripTab: TripDrawerTab;
   issueAlerts: TripIssueResponse[];
   toasts: ToastItem[];
+  simulatorRunning: boolean;
+  simulatorTickNumber: number;
+  simVehicles: SimVehicleSnapshot[];
+  activeHazards: HazardZone[];
+  simulatorStats: SimulatorStats | null;
+  chaosEvents: ChaosFeedItem[];
+  selectedSimVehicleId: string | null;
+  chaosDrawerOpen: boolean;
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
   setActiveView: (view: NavView) => void;
@@ -38,6 +60,10 @@ export interface OpsState {
   syncIssueAlert: (issue: TripIssueResponse) => void;
   dismissIssueAlert: (issueId: number) => void;
   clearIssueAlerts: () => void;
+  applySimulatorTick: (tick: Pick<SimulatorTickEvent, 'running' | 'tickNumber' | 'vehicles' | 'hazards' | 'stats'>) => void;
+  pushChaosEvent: (event: Omit<ChaosFeedItem, 'id'>) => void;
+  setSelectedSimVehicleId: (id: string | null) => void;
+  setChaosDrawerOpen: (open: boolean) => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
   resetOpsState: () => void;
@@ -52,6 +78,14 @@ export const useOpsStore = create<OpsState>((set) => ({
   selectedTripTab: 'route',
   issueAlerts: [],
   toasts: [],
+  simulatorRunning: false,
+  simulatorTickNumber: 0,
+  simVehicles: [],
+  activeHazards: [],
+  simulatorStats: null,
+  chaosEvents: [],
+  selectedSimVehicleId: null,
+  chaosDrawerOpen: false,
 
   setWsStatus: (wsStatus, retryCount) =>
     set((state) => ({
@@ -98,6 +132,30 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   clearIssueAlerts: () => set({ issueAlerts: [] }),
 
+  applySimulatorTick: (tick) =>
+    set({
+      simulatorRunning: Boolean(tick.running),
+      simulatorTickNumber: tick.tickNumber ?? 0,
+      simVehicles: Array.isArray(tick.vehicles) ? tick.vehicles : [],
+      activeHazards: Array.isArray(tick.hazards) ? tick.hazards : [],
+      simulatorStats: tick.stats ?? null
+    }),
+
+  pushChaosEvent: (event) =>
+    set((state) => ({
+      chaosEvents: [
+        {
+          ...event,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        },
+        ...state.chaosEvents
+      ].slice(0, 15)
+    })),
+
+  setSelectedSimVehicleId: (selectedSimVehicleId) => set({ selectedSimVehicleId }),
+
+  setChaosDrawerOpen: (chaosDrawerOpen) => set({ chaosDrawerOpen }),
+
   addToast: (message, tone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     set((state) => ({
@@ -124,6 +182,14 @@ export const useOpsStore = create<OpsState>((set) => ({
       selectedTripId: null,
       selectedTripTab: 'route',
       issueAlerts: [],
-      toasts: []
+      toasts: [],
+      simulatorRunning: false,
+      simulatorTickNumber: 0,
+      simVehicles: [],
+      activeHazards: [],
+      simulatorStats: null,
+      chaosEvents: [],
+      selectedSimVehicleId: null,
+      chaosDrawerOpen: false
     })
 }));

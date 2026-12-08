@@ -1,23 +1,74 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ExternalLink, Sliders } from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
+import { getSimulatorState, issueTripTrackingToken } from '../../api/ops';
 import { listTrips } from '../../api/trips';
+import type { TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { formatTimestamp } from '../../lib/format';
+import { canDispatch } from '../../lib/rbac';
+import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
+import { SimulationChaosDrawer } from './SimulationChaosDrawer';
 
 export function OverviewPage() {
+  const user = useAuthStore((s) => s.user);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const setActiveView = useOpsStore((s) => s.setActiveView);
   const selectedTripId = useOpsStore((s) => s.selectedTripId);
+  const simulatorRunning = useOpsStore((s) => s.simulatorRunning);
+  const simVehicles = useOpsStore((s) => s.simVehicles);
+  const activeHazards = useOpsStore((s) => s.activeHazards);
+  const selectedSimVehicleId = useOpsStore((s) => s.selectedSimVehicleId);
+  const setSelectedSimVehicleId = useOpsStore((s) => s.setSelectedSimVehicleId);
+  const setChaosDrawerOpen = useOpsStore((s) => s.setChaosDrawerOpen);
+  const applySimulatorTick = useOpsStore((s) => s.applySimulatorTick);
+  const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
+
+  // Hydrate simulator state on Overview mount if user has ops visibility
+  useEffect(() => {
+    if (!canDispatch(user?.role)) return;
+    let cancelled = false;
+    getSimulatorState()
+      .then((state) => {
+        if (!cancelled) {
+          applySimulatorTick(state);
+        }
+      })
+      .catch(() => {
+        // Simulator state is optional on initial load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.role, applySimulatorTick]);
+
+  const handleOpenCustomerView = async (trip: TripResponse) => {
+    try {
+      let token = trip.trackingToken;
+      if (!token) {
+        const updated = await issueTripTrackingToken(trip.id);
+        token = updated.trackingToken;
+      }
+      if (token) {
+        window.open(`/track/${encodeURIComponent(token)}`, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : 'Unable to open customer tracking view',
+        'error'
+      );
+    }
+  };
 
   const summaryQuery = useQuery({
     queryKey: ['dashboard', 'summary'],
@@ -81,19 +132,42 @@ export function OverviewPage() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-flow-ink">Live Fleet Map</h2>
-            <span className="text-xs text-flow-muted">
-              {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-flow-ink">3D Tactical Fleet Map</h2>
+              {simulatorRunning && (
+                <span className="rounded-full bg-flow-green-soft px-2 py-0.5 text-[10px] font-bold text-flow-green-dark tabular-nums">
+                  Twin Live • {simVehicles.filter((v) => v.status !== 'IDLE').length} trucks
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-flow-muted tabular-nums">
+                {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
+              </span>
+              {canDispatch(user?.role) && (
+                <button
+                  type="button"
+                  onClick={() => setChaosDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
+                >
+                  <Sliders className="h-3.5 w-3.5 text-flow-green" />
+                  Simulation &amp; Chaos
+                </button>
+              )}
+            </div>
           </div>
           <LiveTrackingMap
             trips={trips}
+            simVehicles={simVehicles}
+            hazards={activeHazards}
             selectedTripId={selectedTripId}
+            selectedSimVehicleId={selectedSimVehicleId}
             onSelectTrip={(tripId) => {
               setActiveView('trips');
               openTripDrawer(tripId, 'route');
             }}
+            onSelectSimVehicle={(vid) => setSelectedSimVehicleId(vid)}
           />
         </section>
 
@@ -116,37 +190,53 @@ export function OverviewPage() {
               </div>
             ) : (
               activeTrips.map((trip) => (
-                <button
+                <div
                   key={trip.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveView('trips');
-                    openTripDrawer(trip.id, 'route');
-                  }}
-                  className="w-full rounded-xl border border-flow-border-soft bg-flow-surface p-3 text-left transition hover:border-flow-green"
+                  className="rounded-xl border border-flow-border-soft bg-flow-surface p-3 transition hover:border-flow-green"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-flow-ink">{trip.code}</span>
-                    <div className="flex items-center gap-1.5">
-                      <GpsSignalBadge trip={trip} nowMs={nowMs} />
-                      <TripStatusBadge status={trip.status} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveView('trips');
+                      openTripDrawer(trip.id, 'route');
+                    }}
+                    className="w-full text-left"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-flow-ink">{trip.code}</span>
+                      <div className="flex items-center gap-1.5">
+                        <GpsSignalBadge trip={trip} nowMs={nowMs} />
+                        <TripStatusBadge status={trip.status} />
+                      </div>
                     </div>
+                    <div className="mt-1 text-xs text-flow-ink-soft">
+                      {trip.origin} → {trip.destination}
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-flow-muted">
+                      <span>
+                        {trip.driverUsername} • {trip.vehiclePlate}
+                      </span>
+                      <span>Last ping: {formatTimestamp(trip.lastLocationAt)}</span>
+                    </div>
+                  </button>
+                  <div className="mt-2 flex justify-end border-t border-flow-border-soft pt-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenCustomerView(trip)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-green hover:underline"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Open Customer View
+                    </button>
                   </div>
-                  <div className="mt-1 text-xs text-flow-ink-soft">
-                    {trip.origin} → {trip.destination}
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-flow-muted">
-                    <span>
-                      {trip.driverUsername} • {trip.vehiclePlate}
-                    </span>
-                    <span>Last ping: {formatTimestamp(trip.lastLocationAt)}</span>
-                  </div>
-                </button>
+                </div>
               ))
             )}
           </div>
         </section>
       </div>
+
+      <SimulationChaosDrawer />
     </div>
   );
 }

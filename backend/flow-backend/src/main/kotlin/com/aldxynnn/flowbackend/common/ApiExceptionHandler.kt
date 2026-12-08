@@ -97,6 +97,10 @@ class ApiExceptionHandler {
     fun notFound(ex: NoSuchElementException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.message ?: "Not found", request)
 
+    @ExceptionHandler(GoneException::class)
+    fun gone(ex: GoneException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.GONE, "TRACKING_LINK_EXPIRED", ex.message ?: "Resource has expired", request)
+
     @ExceptionHandler(ConflictException::class, IllegalStateException::class)
     fun conflict(ex: RuntimeException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.CONFLICT, "CONFLICT", ex.message ?: "Request conflicts with current state", request)
