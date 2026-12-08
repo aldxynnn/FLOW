@@ -4,6 +4,7 @@ import { getMe } from './api/auth';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastStack } from './components/common/ToastStack';
 import { AppShell } from './components/layout/AppShell';
+import { AiDispatcherPalette } from './features/ai/AiDispatcherPalette';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { DriverLivePage } from './features/bridge/DriverLivePage';
@@ -56,6 +57,7 @@ function AuthenticatedWorkspace() {
           {activeView === 'profile' && <ProfilePage />}
         </ErrorBoundary>
       </AppShell>
+      <AiDispatcherPalette />
     </ErrorBoundary>
   );
 }

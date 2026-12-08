@@ -444,6 +444,274 @@ class FleetSimulatorService(
         return getState(now)
     }
 
+    /**
+     * Registers a hazard zone on the Digital Twin map and identifies intersecting active vehicles
+     * without immediately rerouting them (used by agentic tool `create_hazard_zone` so
+     * `reroute_affected_trips(hazardId)` can execute as an explicit, traceable second step).
+     */
+    fun registerHazardZone(request: HazardRequest, now: Instant = Instant.now()): HazardZone {
+        ensureFleetInitialized()
+
+        val polygon = if (!request.polygon.isNullOrEmpty() && request.polygon.size >= 3) {
+            request.polygon
+        } else {
+            GeoMath.circlePolygon(request.latitude, request.longitude, request.radiusMeters)
+        }
+
+        val hazardId = "HZ-${UUID.randomUUID().toString().take(8).uppercase()}"
+        val baseHazard = HazardZone(
+            id = hazardId,
+            label = request.label.trim(),
+            type = request.type,
+            centerLat = request.latitude,
+            centerLng = request.longitude,
+            radiusMeters = request.radiusMeters,
+            polygon = polygon,
+            createdAt = now
+        )
+
+        val intersectingIds = vehicles.values
+            .sortedBy { it.id }
+            .filter { vehicle ->
+                synchronized(vehicle) {
+                    if (vehicle.status != SimVehicleStatus.ACTIVE && vehicle.status != SimVehicleStatus.REROUTED) {
+                        return@filter false
+                    }
+                    val remainingPoints = vehicle.route.drop(vehicle.routeIndex.coerceAtMost(vehicle.route.lastIndex))
+                    remainingPoints.any { pt -> GeoMath.isPointInHazard(pt.lat, pt.lng, baseHazard) }
+                }
+            }
+            .map { it.id }
+
+        val finalHazard = baseHazard.copy(affectedVehicleIds = intersectingIds)
+        hazards[hazardId] = finalHazard
+
+        meterRegistry.counter("flow.simulator.chaos.events.total", "type", "hazard_zone").increment()
+        auditService.record(
+            action = "HAZARD_ZONE_CREATED",
+            entityType = "SIMULATOR",
+            entityId = hazardId,
+            details = "Created ${finalHazard.type} hazard '${finalHazard.label}' (${finalHazard.radiusMeters.toInt()}m); ${intersectingIds.size} vehicle(s) intersecting"
+        )
+        broadcaster.broadcast("simulator.tick", toTickEvent(now))
+        return finalHazard
+    }
+
+    /**
+     * Reroutes all active/rerouted vehicles whose remaining corridor intersects the specified hazard zone.
+     */
+    fun rerouteTripsForHazard(hazardId: String, now: Instant = Instant.now()): HazardRerouteEvent {
+        ensureFleetInitialized()
+        val normalizedId = hazardId.trim().uppercase()
+        val existing = hazards[normalizedId]
+            ?: throw NoSuchElementException("Hazard zone $hazardId not found")
+
+        val reroutedSummaries = mutableListOf<ReroutedTripSummary>()
+        val affectedIds = mutableListOf<String>()
+
+        vehicles.values
+            .sortedBy { it.id }
+            .forEach { vehicle ->
+                synchronized(vehicle) {
+                    if (vehicle.status != SimVehicleStatus.ACTIVE && vehicle.status != SimVehicleStatus.REROUTED) {
+                        return@forEach
+                    }
+                    val remainingPoints = vehicle.route.drop(vehicle.routeIndex.coerceAtMost(vehicle.route.lastIndex))
+                    val intersects = remainingPoints.any { pt ->
+                        GeoMath.isPointInHazard(pt.lat, pt.lng, existing)
+                    }
+                    if (!intersects) return@forEach
+
+                    val currentPos = LatLng(vehicle.latitude, vehicle.longitude)
+                    val destinationPos = vehicle.route.last()
+                    val previousEta = vehicle.etaMinutes
+
+                    val detourRoute = routingService.getRoute(listOf(currentPos, destinationPos), avoidZone = existing)
+                    val newEta = ceil(detourRoute.durationSeconds / 60.0).toInt().coerceAtLeast(previousEta + 8)
+
+                    vehicle.route = detourRoute.coordinates
+                    vehicle.routeIndex = 0
+                    vehicle.etaMinutes = newEta
+                    vehicle.status = SimVehicleStatus.REROUTED
+                    vehicle.lastUpdatedAt = now
+                    if (detourRoute.coordinates.size >= 2) {
+                        vehicle.bearing = GeoMath.bearingDegrees(
+                            detourRoute.coordinates[0].lat,
+                            detourRoute.coordinates[0].lng,
+                            detourRoute.coordinates[1].lat,
+                            detourRoute.coordinates[1].lng
+                        )
+                    }
+
+                    affectedIds += vehicle.id
+                    reroutedSummaries += ReroutedTripSummary(
+                        vehicleId = vehicle.id,
+                        tripCode = vehicle.tripCode,
+                        previousEtaMinutes = previousEta,
+                        newEtaMinutes = newEta,
+                        detourDistanceKm = ((detourRoute.distanceMeters / 100.0).roundToInt() / 10.0),
+                        routingSource = detourRoute.source
+                    )
+                }
+            }
+
+        val updatedHazard = existing.copy(
+            affectedVehicleIds = (existing.affectedVehicleIds + affectedIds).distinct()
+        )
+        hazards[normalizedId] = updatedHazard
+
+        meterRegistry.counter("flow.simulator.chaos.events.total", "type", "hazard_reroute").increment()
+        auditService.record(
+            action = "HAZARD_REROUTE",
+            entityType = "SIMULATOR",
+            entityId = normalizedId,
+            details = "Rerouted ${reroutedSummaries.size} trip(s) around hazard '${updatedHazard.label}'"
+        )
+
+        val event = HazardRerouteEvent(
+            hazard = updatedHazard,
+            affectedCount = reroutedSummaries.size,
+            reroutedTrips = reroutedSummaries,
+            timestamp = now
+        )
+        broadcaster.broadcast("HAZARD_REROUTE", event)
+        broadcaster.broadcast("simulator.tick", toTickEvent(now))
+        return event
+    }
+
+    /**
+     * Prioritizes all active COLD_CHAIN vehicles by granting express lane speed boost,
+     * tightening ETAs, and flagging any units currently experiencing thermal excursion risk.
+     */
+    fun prioritizeColdChainFleet(now: Instant = Instant.now()): ColdChainPriorityResult {
+        ensureFleetInitialized()
+        val prioritized = mutableListOf<PrioritizedColdChainVehicle>()
+
+        vehicles.values
+            .sortedBy { it.id }
+            .forEach { vehicle ->
+                synchronized(vehicle) {
+                    if (vehicle.cargoType != CargoType.COLD_CHAIN) return@forEach
+                    if (vehicle.status == SimVehicleStatus.IDLE || vehicle.status == SimVehicleStatus.BROKEN_DOWN) {
+                        return@forEach
+                    }
+                    val prevEta = vehicle.etaMinutes
+                    val boostedSpeed = (vehicle.speedKmh * 1.12).coerceIn(72.0, 88.0)
+                    val newEta = (prevEta * 0.85).roundToInt().coerceAtLeast(5)
+                    vehicle.speedKmh = (boostedSpeed * 10.0).roundToInt() / 10.0
+                    vehicle.etaMinutes = newEta
+                    vehicle.lastUpdatedAt = now
+
+                    val temp = vehicle.cargoTempCelsius
+                    val thermalRisk = temp != null && (temp > 8.0 || temp < 2.0)
+                    prioritized += PrioritizedColdChainVehicle(
+                        vehicleId = vehicle.id,
+                        tripCode = vehicle.tripCode,
+                        vehiclePlate = vehicle.vehiclePlate,
+                        corridor = vehicle.corridor,
+                        cargoTempCelsius = temp?.let { (it * 10.0).roundToInt() / 10.0 },
+                        previousEtaMinutes = prevEta,
+                        newEtaMinutes = newEta,
+                        prioritySpeedKmh = vehicle.speedKmh,
+                        thermalRisk = thermalRisk,
+                        latitude = vehicle.latitude,
+                        longitude = vehicle.longitude
+                    )
+                }
+            }
+
+        auditService.record(
+            action = "COLD_CHAIN_PRIORITIZED",
+            entityType = "SIMULATOR",
+            details = "Prioritized ${prioritized.size} active cold-chain vehicles (${prioritized.count { it.thermalRisk }} with thermal risk)"
+        )
+        broadcaster.broadcast("simulator.tick", toTickEvent(now))
+
+        return ColdChainPriorityResult(
+            prioritizedCount = prioritized.size,
+            thermalRiskCount = prioritized.count { it.thermalRisk },
+            vehicles = prioritized,
+            timestamp = now
+        )
+    }
+
+    /**
+     * Finds the nearest available standby IDLE rescue vehicle with sufficient capacity
+     * (and matching COLD_CHAIN capability when required) for a given simulated vehicle ID or trip code.
+     */
+    fun findRescueCandidate(tripOrVehicleRef: String? = null, now: Instant = Instant.now()): RescueCandidateResult {
+        ensureFleetInitialized()
+        val ref = tripOrVehicleRef?.trim()?.takeIf { it.isNotEmpty() && !it.equals("auto", ignoreCase = true) }
+
+        val target = if (ref != null) {
+            vehicles.values.firstOrNull {
+                it.id.equals(ref, ignoreCase = true) ||
+                    it.tripCode.equals(ref, ignoreCase = true) ||
+                    it.vehiclePlate.equals(ref, ignoreCase = true)
+            } ?: throw NoSuchElementException("Trip or vehicle '$ref' not found in active fleet")
+        } else {
+            vehicles.values.sortedBy { it.id }.firstOrNull { it.status == SimVehicleStatus.BROKEN_DOWN }
+                ?: vehicles.values.sortedBy { it.id }.firstOrNull {
+                    it.status == SimVehicleStatus.ACTIVE || it.status == SimVehicleStatus.REROUTED
+                }
+                ?: throw IllegalStateException("No active or broken-down vehicle available for rescue lookup")
+        }
+
+        val targetSnapshot = synchronized(target) { target.toSnapshot(now) }
+        val requiredCapacity = targetSnapshot.cargoWeightKg.coerceAtLeast(1_000)
+
+        val idleCandidates = vehicles.values.filter {
+            it.status == SimVehicleStatus.IDLE && it.capacityKg >= requiredCapacity
+        }
+        val preferred = if (targetSnapshot.cargoType == CargoType.COLD_CHAIN) {
+            idleCandidates.filter { it.cargoType == CargoType.COLD_CHAIN }.ifEmpty { idleCandidates }
+        } else {
+            idleCandidates
+        }
+
+        val ranked = preferred
+            .map { candidate ->
+                val distMeters = GeoMath.haversineMeters(
+                    candidate.latitude,
+                    candidate.longitude,
+                    targetSnapshot.latitude,
+                    targetSnapshot.longitude
+                )
+                candidate to distMeters
+            }
+            .sortedBy { it.second }
+
+        val bestPair = ranked.firstOrNull()
+            ?: throw IllegalStateException("No standby rescue vehicle with capacity >= ${requiredCapacity}kg is available")
+
+        val (best, distMeters) = bestPair
+        val etaMinutes = ceil((distMeters / 18.0) / 60.0).toInt().coerceAtLeast(6)
+
+        return RescueCandidateResult(
+            targetVehicleId = targetSnapshot.id,
+            targetTripCode = targetSnapshot.tripCode,
+            targetVehiclePlate = targetSnapshot.vehiclePlate,
+            targetStatus = targetSnapshot.status,
+            cargoType = targetSnapshot.cargoType,
+            cargoWeightKg = requiredCapacity,
+            targetLat = targetSnapshot.latitude,
+            targetLng = targetSnapshot.longitude,
+            rescueVehicleId = best.id,
+            rescueVehiclePlate = best.vehiclePlate,
+            rescueHub = best.corridor,
+            rescueCapacityKg = best.capacityKg,
+            rescueCargoType = best.cargoType,
+            distanceKm = ((distMeters / 100.0).roundToInt() / 10.0),
+            estimatedArrivalMinutes = etaMinutes,
+            rescueLat = best.latitude,
+            rescueLng = best.longitude,
+            alternativeCount = (ranked.size - 1).coerceAtLeast(0)
+        )
+    }
+
+    fun getLatestHazard(): HazardZone? =
+        hazards.values.maxByOrNull { it.createdAt }
+
     fun triggerBreakdown(request: BreakdownRequest, now: Instant = Instant.now()): RescueDispatchedEvent {
         ensureFleetInitialized()
 

@@ -1,5 +1,7 @@
 import { API_BASE_URL, ApiClientError, apiRequest } from './client';
 import type {
+  AiDispatchCommandRequest,
+  AiDispatchCommandResponse,
   BreakdownRequest,
   ColdChainAlertEvent,
   DeadzoneRequest,
@@ -89,6 +91,15 @@ export function acknowledgeColdChainAlert(alertId: string): Promise<ColdChainAle
     `/ops/cold-chain/alerts/${encodeURIComponent(alertId)}/ack`,
     { method: 'POST' }
   );
+}
+
+export function executeAiDispatchCommand(
+  payload: AiDispatchCommandRequest
+): Promise<AiDispatchCommandResponse> {
+  return apiRequest<AiDispatchCommandResponse>('/ops/ai-dispatch/command', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
 }
 
 export function issueTripTrackingToken(tripId: number): Promise<TripResponse> {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  AiDispatchCommandResponse,
   ColdChainAlertEvent,
   DriverBridgeSessionSnapshot,
   GeofenceEventResponse,
@@ -73,6 +74,10 @@ export interface OpsState {
   drawingGeofenceMode: boolean;
   coldChainAlerts: ColdChainAlertEvent[];
   mapFocusTarget: MapFocusTarget | null;
+  aiPaletteOpen: boolean;
+  aiDispatchHistory: AiDispatchCommandResponse[];
+  highlightedVehicleIds: string[];
+  highlightedHazardId: string | null;
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
   setActiveView: (view: NavView) => void;
@@ -102,6 +107,10 @@ export interface OpsState {
   pushColdChainAlert: (alert: ColdChainAlertEvent) => void;
   markColdChainAlertAck: (alertId: string) => void;
   focusMapOn: (latitude: number, longitude: number, label?: string, zoom?: number) => void;
+  setAiPaletteOpen: (open: boolean) => void;
+  pushAiDispatchResult: (result: AiDispatchCommandResponse) => void;
+  setMapHighlights: (vehicleIds: string[], hazardId: string | null) => void;
+  clearMapHighlights: () => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
   resetOpsState: () => void;
@@ -133,6 +142,10 @@ export const useOpsStore = create<OpsState>((set) => ({
   drawingGeofenceMode: false,
   coldChainAlerts: [],
   mapFocusTarget: null,
+  aiPaletteOpen: false,
+  aiDispatchHistory: [],
+  highlightedVehicleIds: [],
+  highlightedHazardId: null,
 
   setWsStatus: (wsStatus, retryCount) =>
     set((state) => ({
@@ -301,6 +314,30 @@ export const useOpsStore = create<OpsState>((set) => ({
       }
     }),
 
+  setAiPaletteOpen: (aiPaletteOpen) => set({ aiPaletteOpen }),
+
+  pushAiDispatchResult: (result) =>
+    set((state) => {
+      const filtered = state.aiDispatchHistory.filter(
+        (item) => item.commandId !== result.commandId
+      );
+      return {
+        aiDispatchHistory: [result, ...filtered].slice(0, 12)
+      };
+    }),
+
+  setMapHighlights: (vehicleIds, hazardId) =>
+    set({
+      highlightedVehicleIds: Array.isArray(vehicleIds) ? vehicleIds : [],
+      highlightedHazardId: hazardId ?? null
+    }),
+
+  clearMapHighlights: () =>
+    set({
+      highlightedVehicleIds: [],
+      highlightedHazardId: null
+    }),
+
   addToast: (message, tone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     set((state) => ({
@@ -344,6 +381,10 @@ export const useOpsStore = create<OpsState>((set) => ({
       geofenceDrawerOpen: false,
       drawingGeofenceMode: false,
       coldChainAlerts: [],
-      mapFocusTarget: null
+      mapFocusTarget: null,
+      aiPaletteOpen: false,
+      aiDispatchHistory: [],
+      highlightedVehicleIds: [],
+      highlightedHazardId: null
     })
 }));

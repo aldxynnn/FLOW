@@ -634,6 +634,60 @@ export interface DoorBreachRequest {
   vehicleId?: string;
 }
 
+export type AiDispatchProvider = 'GEMINI_FUNCTION_CALLING' | 'LOCAL_FALLBACK';
+export type AiToolStatus = 'SUCCESS' | 'ERROR';
+
+export interface AiDispatchCommandRequest {
+  command: string;
+  locale?: 'id-ID' | 'en-US';
+}
+
+export interface ExecutionTraceStep {
+  stepIndex: number;
+  toolName: string;
+  category: string;
+  arguments: Record<string, unknown>;
+  durationMs: number;
+  status: AiToolStatus;
+  outcomeSummary: string;
+  resultData?: Record<string, unknown>;
+}
+
+export interface AiMapMutation {
+  focusLatitude: number | null;
+  focusLongitude: number | null;
+  focusZoom: number | null;
+  focusLabel: string | null;
+  highlightedVehicleIds: string[];
+  highlightedHazardId: string | null;
+}
+
+export interface DelayNotificationDraft {
+  tripCode: string;
+  vehicleId: string;
+  vehiclePlate: string;
+  destination: string;
+  status: string;
+  estimatedDelayMinutes: number;
+  channel: string;
+  message: string;
+}
+
+export interface AiDispatchCommandResponse {
+  commandId: string;
+  command: string;
+  locale: string;
+  provider: AiDispatchProvider;
+  fallbackReason: string | null;
+  summary: string;
+  totalDurationMs: number;
+  executionTrace: ExecutionTraceStep[];
+  mapMutation: AiMapMutation;
+  delayNotificationDrafts: DelayNotificationDraft[];
+  simulatorState: SimulatorStateResponse | null;
+  executedAt: string;
+}
+
 export type OpsWebSocketEvent =
   | { type: 'trip.created'; data: TripResponse }
   | { type: 'trip.assigned'; data: TripResponse }
@@ -657,4 +711,5 @@ export type OpsWebSocketEvent =
   | { type: 'GEOFENCE_ENTER'; data: GeofenceEventResponse }
   | { type: 'GEOFENCE_EXIT'; data: GeofenceEventResponse }
   | { type: 'THERMAL_EXCURSION'; data: ColdChainAlertEvent }
-  | { type: 'CARGO_THEFT_RISK'; data: ColdChainAlertEvent };
+  | { type: 'CARGO_THEFT_RISK'; data: ColdChainAlertEvent }
+  | { type: 'AI_DISPATCH_EXECUTED'; data: AiDispatchCommandResponse };

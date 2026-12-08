@@ -191,3 +191,45 @@ data class SimulatorStateResponse(
     val hazards: List<HazardZone>,
     val stats: SimulatorStats
 )
+
+data class PrioritizedColdChainVehicle(
+    val vehicleId: String,
+    val tripCode: String,
+    val vehiclePlate: String,
+    val corridor: String,
+    val cargoTempCelsius: Double?,
+    val previousEtaMinutes: Int,
+    val newEtaMinutes: Int,
+    val prioritySpeedKmh: Double,
+    val thermalRisk: Boolean,
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class ColdChainPriorityResult(
+    val prioritizedCount: Int,
+    val thermalRiskCount: Int,
+    val vehicles: List<PrioritizedColdChainVehicle>,
+    val timestamp: Instant
+)
+
+data class RescueCandidateResult(
+    val targetVehicleId: String,
+    val targetTripCode: String,
+    val targetVehiclePlate: String,
+    val targetStatus: SimVehicleStatus,
+    val cargoType: CargoType,
+    val cargoWeightKg: Int,
+    val targetLat: Double,
+    val targetLng: Double,
+    val rescueVehicleId: String,
+    val rescueVehiclePlate: String,
+    val rescueHub: String,
+    val rescueCapacityKg: Int,
+    val rescueCargoType: CargoType,
+    val distanceKm: Double,
+    val estimatedArrivalMinutes: Int,
+    val rescueLat: Double,
+    val rescueLng: Double,
+    val alternativeCount: Int
+)

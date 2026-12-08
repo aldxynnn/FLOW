@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Pentagon, Sliders, Smartphone } from 'lucide-react';
+import { ExternalLink, Mic, Pentagon, Sliders, Smartphone } from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
 import {
   listDriverBridgeSessions,
@@ -22,7 +22,7 @@ import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { formatTimestamp } from '../../lib/format';
-import { canDispatch } from '../../lib/rbac';
+import { canDispatch, canOperateSimulator } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { PairPhoneModal } from '../bridge/PairPhoneModal';
@@ -58,6 +58,9 @@ export function OverviewPage() {
   const setDrawingGeofenceMode = useOpsStore((s) => s.setDrawingGeofenceMode);
   const setColdChainAlerts = useOpsStore((s) => s.setColdChainAlerts);
   const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
+  const highlightedVehicleIds = useOpsStore((s) => s.highlightedVehicleIds);
+  const highlightedHazardId = useOpsStore((s) => s.highlightedHazardId);
+  const setAiPaletteOpen = useOpsStore((s) => s.setAiPaletteOpen);
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -274,6 +277,16 @@ export function OverviewPage() {
                     <Sliders className="h-3.5 w-3.5 text-flow-green" />
                     Simulation &amp; Chaos
                   </button>
+                  {canOperateSimulator(user?.role) && (
+                    <button
+                      type="button"
+                      onClick={() => setAiPaletteOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-flow-green bg-flow-green-soft px-2.5 py-1 text-xs font-semibold text-flow-green-dark shadow-2xs transition hover:bg-flow-green hover:text-white"
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                      Voice AI
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -288,6 +301,8 @@ export function OverviewPage() {
             onSaveDrawnGeofence={handleSaveDrawnGeofence}
             onCancelDrawing={() => setDrawingGeofenceMode(false)}
             mapFocusTarget={mapFocusTarget}
+            highlightedVehicleIds={highlightedVehicleIds}
+            highlightedHazardId={highlightedHazardId}
             selectedTripId={selectedTripId}
             selectedSimVehicleId={selectedSimVehicleId}
             onSelectTrip={(tripId) => {

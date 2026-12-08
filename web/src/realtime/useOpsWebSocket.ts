@@ -206,6 +206,14 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           );
           break;
         }
+        case 'AI_DISPATCH_EXECUTED': {
+          if (!event.data || !event.data.commandId) return;
+          ops.pushAiDispatchResult(event.data);
+          if (event.data.simulatorState) {
+            ops.applySimulatorTick(event.data.simulatorState);
+          }
+          break;
+        }
       }
     };
 

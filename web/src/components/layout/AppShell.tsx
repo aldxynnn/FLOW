@@ -6,6 +6,7 @@ import {
   FileBarChart2,
   LayoutDashboard,
   LogOut,
+  Mic,
   RefreshCw,
   Route,
   Truck,
@@ -15,6 +16,7 @@ import {
 import { logout } from '../../api/auth';
 import {
   canManageUsers,
+  canOperateSimulator,
   canViewAuditLogs,
   canViewReports,
   canViewVehicles
@@ -47,6 +49,7 @@ export function AppShell({
   const dismissIssueAlert = useOpsStore((s) => s.dismissIssueAlert);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
+  const setAiPaletteOpen = useOpsStore((s) => s.setAiPaletteOpen);
 
   const navItems: { id: NavView; label: string; icon: ReactNode; visible: boolean }[] = [
     {
@@ -170,6 +173,21 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2.5">
+            {canOperateSimulator(user?.role) && (
+              <button
+                type="button"
+                onClick={() => setAiPaletteOpen(true)}
+                title="Open Voice & AI Command Dispatcher (Ctrl+K)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs font-semibold text-flow-ink transition hover:border-flow-green hover:bg-flow-green-soft hover:text-flow-green-dark"
+              >
+                <Mic className="h-3.5 w-3.5 text-flow-green" />
+                <span>AI Dispatch</span>
+                <kbd className="hidden rounded border border-flow-border bg-white px-1 py-0.5 text-[10px] font-medium text-flow-muted sm:inline">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
+
             {issueAlerts.length > 0 && (
               <button
                 type="button"

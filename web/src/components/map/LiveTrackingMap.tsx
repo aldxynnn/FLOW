@@ -39,6 +39,8 @@ interface LiveTrackingMapProps {
   }) => Promise<void> | void;
   onCancelDrawing?: () => void;
   mapFocusTarget?: MapFocusTarget | null;
+  highlightedVehicleIds?: string[];
+  highlightedHazardId?: string | null;
   selectedTripId?: number | null;
   selectedSimVehicleId?: string | null;
   onSelectTrip?: (tripId: number) => void;
@@ -120,6 +122,8 @@ function LiveTrackingMapCanvas({
   onSaveDrawnGeofence,
   onCancelDrawing,
   mapFocusTarget,
+  highlightedVehicleIds = [],
+  highlightedHazardId = null,
   selectedTripId,
   selectedSimVehicleId,
   onSelectTrip,
@@ -364,6 +368,8 @@ function LiveTrackingMapCanvas({
       lineWidthMinPixels: 2
     });
 
+    const highlightedSet = new Set(highlightedVehicleIds);
+
     const hazardLayer = new PolygonLayer<HazardZone>({
       id: 'flow-chaos-hazards',
       data: safeHazards,
@@ -371,14 +377,28 @@ function LiveTrackingMapCanvas({
       stroked: true,
       filled: true,
       extruded: is3D,
-      getElevation: () => 280,
+      getElevation: (h) => (h.id === highlightedHazardId ? 420 : 280),
       getPolygon: (h) => h.polygon,
       getFillColor: (h) =>
-        h.type === 'FLOOD' ? [220, 38, 38, 65] : [180, 83, 9, 70],
+        h.id === highlightedHazardId
+          ? [220, 38, 38, 105]
+          : h.type === 'FLOOD'
+            ? [220, 38, 38, 65]
+            : [180, 83, 9, 70],
       getLineColor: (h) =>
-        h.type === 'FLOOD' ? [185, 28, 28, 230] : [180, 83, 9, 230],
-      getLineWidth: 2,
-      lineWidthUnits: 'pixels'
+        h.id === highlightedHazardId
+          ? [153, 27, 27, 255]
+          : h.type === 'FLOOD'
+            ? [185, 28, 28, 230]
+            : [180, 83, 9, 230],
+      getLineWidth: (h) => (h.id === highlightedHazardId ? 3.5 : 2),
+      lineWidthUnits: 'pixels',
+      updateTriggers: {
+        getElevation: [highlightedHazardId],
+        getFillColor: [highlightedHazardId],
+        getLineColor: [highlightedHazardId],
+        getLineWidth: [highlightedHazardId]
+      }
     });
 
     const routeLayer = new PathLayer<SimVehicleSnapshot>({
@@ -388,16 +408,17 @@ function LiveTrackingMapCanvas({
       widthUnits: 'pixels',
       rounded: true,
       getPath: (v) => v.routeCoordinates,
-      getColor: (v) => getSimRouteColor(v, v.id === selectedSimVehicleId),
+      getColor: (v) =>
+        getSimRouteColor(v, v.id === selectedSimVehicleId || highlightedSet.has(v.id)),
       getWidth: (v) =>
-        v.id === selectedSimVehicleId
+        v.id === selectedSimVehicleId || highlightedSet.has(v.id)
           ? 4.5
           : v.status === 'REROUTED' || v.status === 'RESCUE_EN_ROUTE'
             ? 3.2
             : 1.8,
       updateTriggers: {
-        getColor: [selectedSimVehicleId],
-        getWidth: [selectedSimVehicleId]
+        getColor: [selectedSimVehicleId, highlightedVehicleIds],
+        getWidth: [selectedSimVehicleId, highlightedVehicleIds]
       }
     });
 
@@ -406,6 +427,7 @@ function LiveTrackingMapCanvas({
       data: safeSimVehicles.filter(
         (v) =>
           v.id === selectedSimVehicleId ||
+          highlightedSet.has(v.id) ||
           v.status === 'BROKEN_DOWN' ||
           v.status === 'RESCUE_EN_ROUTE'
       ),
@@ -414,15 +436,22 @@ function LiveTrackingMapCanvas({
       filled: true,
       radiusUnits: 'pixels',
       getPosition: (v) => [v.longitude, v.latitude],
-      getRadius: (v) => (v.id === selectedSimVehicleId ? 17 : 14),
+      getRadius: (v) =>
+        v.id === selectedSimVehicleId || highlightedSet.has(v.id) ? 18 : 14,
       getFillColor: (v) =>
         v.status === 'BROKEN_DOWN'
           ? [220, 38, 38, 55]
           : v.status === 'RESCUE_EN_ROUTE'
             ? [37, 99, 235, 55]
-            : [11, 122, 85, 45],
+            : highlightedSet.has(v.id)
+              ? [217, 119, 6, 65]
+              : [11, 122, 85, 45],
       getLineColor: (v) => getSimVehicleColor(v),
-      lineWidthMinPixels: 2
+      lineWidthMinPixels: 2,
+      updateTriggers: {
+        getRadius: [selectedSimVehicleId, highlightedVehicleIds],
+        getFillColor: [highlightedVehicleIds]
+      }
     });
 
     const iconLayer = new IconLayer<SimVehicleSnapshot>({
@@ -440,7 +469,11 @@ function LiveTrackingMapCanvas({
         mask: true
       }),
       getSize: (v) =>
-        v.id === selectedSimVehicleId ? 28 : v.status === 'IDLE' ? 16 : 22,
+        v.id === selectedSimVehicleId || highlightedSet.has(v.id)
+          ? 28
+          : v.status === 'IDLE'
+            ? 16
+            : 22,
       getAngle: (v) => (360 - (v.bearing || 0)) % 360,
       getColor: (v) => getSimVehicleColor(v),
       onHover: (info) => {
@@ -453,7 +486,7 @@ function LiveTrackingMapCanvas({
         }
       },
       updateTriggers: {
-        getSize: [selectedSimVehicleId]
+        getSize: [selectedSimVehicleId, highlightedVehicleIds]
       }
     });
 
@@ -512,6 +545,8 @@ function LiveTrackingMapCanvas({
     draftVertices,
     liveBridgeSessions,
     selectedSimVehicleId,
+    highlightedVehicleIds,
+    highlightedHazardId,
     is3D,
     onSelectSimVehicle
   ]);
