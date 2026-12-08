@@ -2,7 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/((?!assets/|.*\\..*).*)",
+      "source": "/track/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/driver-live/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/((?!assets/|.*\\.(?:js|mjs|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|json|map|txt|xml|webmanifest)$).*)",
       "destination": "/index.html"
     }
   ],
