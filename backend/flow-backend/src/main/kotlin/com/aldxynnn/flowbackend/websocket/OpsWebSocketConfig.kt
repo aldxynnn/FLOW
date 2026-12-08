@@ -70,8 +70,12 @@ private class AuthHandshakeInterceptor(
             return false
         }
 
-        val token = request.headers.getFirst(HttpHeaders.AUTHORIZATION)?.removePrefix("Bearer ")?.trim()
-            ?: parseQueryParam(request.uri, "access_token")
+        // JWTs are never accepted via query string (they leak into proxy/access logs);
+        // browsers use single-use tickets, native clients may send an Authorization header.
+        val token = request.headers.getFirst(HttpHeaders.AUTHORIZATION)
+            ?.takeIf { it.startsWith("Bearer ") }
+            ?.removePrefix("Bearer ")
+            ?.trim()
         if (token.isNullOrBlank()) {
             response.setStatusCode(HttpStatus.UNAUTHORIZED)
             return false

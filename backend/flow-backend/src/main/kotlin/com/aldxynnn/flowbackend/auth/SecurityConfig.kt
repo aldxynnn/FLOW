@@ -1,7 +1,10 @@
 package com.aldxynnn.flowbackend.auth
 
 import com.aldxynnn.flowbackend.common.ApiError
+import com.aldxynnn.flowbackend.common.ratelimit.RateLimitFilter
+import com.aldxynnn.flowbackend.common.ratelimit.RateLimitService
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.micrometer.core.instrument.MeterRegistry
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.beans.factory.annotation.Value
@@ -20,6 +23,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -30,6 +34,8 @@ import java.time.Instant
 class SecurityConfig(
     private val jwtAuthFilter: JwtAuthFilter,
     private val objectMapper: ObjectMapper,
+    private val rateLimitService: RateLimitService,
+    private val meterRegistry: MeterRegistry,
     @Value("\${flow.cors.allowed-origins}") private val corsAllowedOrigins: String
 ) {
 
@@ -55,6 +61,10 @@ class SecurityConfig(
         http
             .csrf { it.disable() }
             .cors { }
+            .headers { headers ->
+                headers.referrerPolicy { it.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER) }
+                headers.frameOptions { it.deny() }
+            }
             .sessionManagement {
                 it.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             }
@@ -90,26 +100,23 @@ class SecurityConfig(
                         "/v3/api-docs/**",
                         "/swagger-ui.html",
                         "/swagger-ui/**",
-                        "/",
-                        "/index.html",
-                        "/app.js",
-                        "/styles.css",
                         "/error",
+                        // WebSocket handshakes authenticate via single-use tickets in OpsWebSocketConfig.
                         "/ws/**"
                     )
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
-                    .requestMatchers(
-                        "/actuator/info",
-                        "/actuator/metrics",
-                        "/actuator/metrics/**",
-                        "/actuator/prometheus"
-                    )
-                    .hasAnyRole("ADMIN", "FLEET_MANAGER")
+                    // Detailed operational telemetry is restricted to administrators only.
+                    .requestMatchers("/actuator/**")
+                    .hasRole("ADMIN")
                     .anyRequest()
                     .authenticated()
             }
+            .addFilterBefore(
+                RateLimitFilter(rateLimitService, objectMapper, meterRegistry),
+                UsernamePasswordAuthenticationFilter::class.java
+            )
             .addFilterBefore(
                 jwtAuthFilter,
                 UsernamePasswordAuthenticationFilter::class.java
@@ -160,7 +167,15 @@ class SecurityConfig(
                 "Content-Type"
             )
 
+            exposedHeaders = listOf(
+                "Retry-After",
+                RateLimitFilter.HEADER_LIMIT,
+                RateLimitFilter.HEADER_REMAINING,
+                "Content-Disposition"
+            )
+
             allowCredentials = true
+            maxAge = 3600L
         }
 
         return UrlBasedCorsConfigurationSource().apply {

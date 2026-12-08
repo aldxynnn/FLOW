@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getMe } from './api/auth';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastStack } from './components/common/ToastStack';
 import { AppShell } from './components/layout/AppShell';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
@@ -25,15 +26,23 @@ function AuthenticatedWorkspace() {
   };
 
   return (
-    <AppShell onRefreshAll={handleRefreshAll} onReconnectWs={reconnectNow}>
-      {activeView === 'overview' && <OverviewPage />}
-      {activeView === 'trips' && <TripsPage />}
-      {activeView === 'vehicles' && <VehiclesPage />}
-      {activeView === 'reports' && <ReportsPage />}
-      {activeView === 'audit' && <AuditLogsPage />}
-      {activeView === 'users' && <UsersPage />}
-      {activeView === 'profile' && <ProfilePage />}
-    </AppShell>
+    <ErrorBoundary
+      fallbackTitle="Operations console encountered an error"
+      fallbackMessage="Reload the workspace to restore live telemetry and dispatch controls."
+      onReset={handleRefreshAll}
+    >
+      <AppShell onRefreshAll={handleRefreshAll} onReconnectWs={reconnectNow}>
+        <ErrorBoundary key={activeView} onReset={handleRefreshAll}>
+          {activeView === 'overview' && <OverviewPage />}
+          {activeView === 'trips' && <TripsPage />}
+          {activeView === 'vehicles' && <VehiclesPage />}
+          {activeView === 'reports' && <ReportsPage />}
+          {activeView === 'audit' && <AuditLogsPage />}
+          {activeView === 'users' && <UsersPage />}
+          {activeView === 'profile' && <ProfilePage />}
+        </ErrorBoundary>
+      </AppShell>
+    </ErrorBoundary>
   );
 }
 

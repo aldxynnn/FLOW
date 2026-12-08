@@ -3,6 +3,7 @@ package com.aldxynnn.flowbackend.integration
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.common.ratelimit.RateLimitService
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.BeforeEach
@@ -44,8 +45,12 @@ abstract class AbstractPostgresIntegrationTest {
     @Autowired
     protected lateinit var objectMapper: ObjectMapper
 
+    @Autowired
+    protected lateinit var rateLimitService: RateLimitService
+
     @BeforeEach
     fun cleanAndSeedDatabase() {
+        rateLimitService.reset()
         jdbcTemplate.execute(
             "TRUNCATE TABLE audit_logs, trip_issues, trip_pods, trip_locations, trips, vehicle_maintenance_logs, vehicles, refresh_tokens, users RESTART IDENTITY CASCADE"
         )

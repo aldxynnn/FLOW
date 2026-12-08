@@ -30,8 +30,9 @@ export function OverviewPage() {
   });
 
   const summary = summaryQuery.data;
-  const trips = tripsQuery.data ?? [];
-  const activeTrips = trips.filter((t) => t.status === 'IN_PROGRESS');
+  const trips = Array.isArray(tripsQuery.data) ? tripsQuery.data : [];
+  const activeTrips = trips.filter((t) => t && t.status === 'IN_PROGRESS');
+  const hasLoadError = summaryQuery.isError || tripsQuery.isError;
 
   const kpis = [
     { label: 'Active Trips', value: summary?.activeTrips ?? '—', accent: 'text-flow-green' },
@@ -43,6 +44,27 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-5">
+      {hasLoadError && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+        >
+          <span>
+            Operational telemetry is temporarily unreachable (the server may be waking from idle).
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void summaryQuery.refetch();
+              void tripsQuery.refetch();
+            }}
+            className="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {kpis.map((kpi) => (
           <div
@@ -50,7 +72,9 @@ export function OverviewPage() {
             className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs"
           >
             <div className="text-xs font-medium text-flow-muted">{kpi.label}</div>
-            <div className={`mt-1.5 text-2xl font-bold ${kpi.accent}`}>{kpi.value}</div>
+            <div className={`mt-1.5 text-2xl font-bold tabular-nums ${kpi.accent}`}>
+              {kpi.value}
+            </div>
           </div>
         ))}
       </div>

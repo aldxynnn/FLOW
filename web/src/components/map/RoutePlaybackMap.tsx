@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import { Pause, Play, RotateCcw } from 'lucide-react';
-import type { TripRouteResponse } from '../../api/types';
+import { Info, Pause, Play, RotateCcw } from 'lucide-react';
+import type { TripLocationResponse, TripRouteResponse } from '../../api/types';
 import { formatDistance, formatDuration } from '../../lib/gps';
 import { formatTimestamp } from '../../lib/format';
+import { detectWebGLCapability } from '../../lib/webgl';
+import { ErrorBoundary } from '../common/ErrorBoundary';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLOW_MAP_STYLE } from './mapStyle';
 
 interface RoutePlaybackMapProps {
@@ -13,58 +15,178 @@ interface RoutePlaybackMapProps {
 const SOURCE_ID = 'trip-route-line';
 const LAYER_ID = 'trip-route-line-layer';
 
-export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
+function RoutePlaybackFallback2D({
+  points,
+  currentIndex,
+  reason
+}: {
+  points: TripLocationResponse[];
+  currentIndex: number;
+  reason?: string;
+}) {
+  const lats = points.map((p) => p.latitude);
+  const lngs = points.map((p) => p.longitude);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs);
+  const maxLng = Math.max(...lngs);
+  const latSpan = Math.max(0.005, maxLat - minLat);
+  const lngSpan = Math.max(0.005, maxLng - minLng);
+
+  const project = (lat: number, lng: number) => ({
+    x: 12 + ((lng - minLng) / lngSpan) * 76,
+    y: 86 - ((lat - minLat) / latSpan) * 72
+  });
+
+  const projected = points.map((p) => project(p.latitude, p.longitude));
+  const polylinePoints = projected.map((p) => `${p.x},${p.y}`).join(' ');
+  const cursor = projected[currentIndex] ?? projected[0];
+  const start = projected[0];
+  const end = projected[projected.length - 1];
+
+  return (
+    <div
+      data-testid="route-fallback-2d"
+      className="flex h-[300px] flex-col overflow-hidden rounded-xl border border-flow-border bg-white"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+          <Info className="h-3.5 w-3.5 text-slate-500" />
+          2D Route Trajectory — WebGL unavailable
+        </span>
+        <span
+          title={reason}
+          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"
+        >
+          Fallback Mode
+        </span>
+      </div>
+      <div className="flex flex-1 items-center justify-center bg-[#F4F7F5] p-3">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
+          <g stroke="#CBD5E1" strokeWidth="0.35" strokeDasharray="1.5 1.5">
+            <line x1="25" y1="0" x2="25" y2="100" />
+            <line x1="50" y1="0" x2="50" y2="100" />
+            <line x1="75" y1="0" x2="75" y2="100" />
+            <line x1="0" y1="25" x2="100" y2="25" />
+            <line x1="0" y1="50" x2="100" y2="50" />
+            <line x1="0" y1="75" x2="100" y2="75" />
+          </g>
+          {projected.length > 1 && (
+            <polyline
+              fill="none"
+              stroke="#0b7a55"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={polylinePoints}
+            />
+          )}
+          {start && <circle cx={start.x} cy={start.y} r="2.2" fill="#0b7a55" stroke="#fff" strokeWidth="0.6" />}
+          {end && projected.length > 1 && (
+            <circle cx={end.x} cy={end.y} r="2.2" fill="#0f172a" stroke="#fff" strokeWidth="0.6" />
+          )}
+          {cursor && (
+            <g>
+              <circle cx={cursor.x} cy={cursor.y} r="4.5" fill="#d97706" fillOpacity="0.22" />
+              <circle cx={cursor.x} cy={cursor.y} r="2.6" fill="#d97706" stroke="#fff" strokeWidth="0.7" />
+            </g>
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const cursorMarkerRef = useRef<maplibregl.Marker | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
+    const capability = detectWebGLCapability();
+    return capability.supported ? null : capability.reason ?? 'WebGL unavailable';
+  });
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState<1 | 2 | 5>(1);
 
-  const points = route.points;
+  const points = useMemo(
+    () => (Array.isArray(route?.points) ? route.points : []),
+    [route?.points]
+  );
+  const coordinates = useMemo(
+    () => (Array.isArray(route?.coordinates) ? route.coordinates : []),
+    [route?.coordinates]
+  );
   const maxIndex = Math.max(0, points.length - 1);
 
   useEffect(() => {
     setCurrentIndex(0);
     setIsPlaying(false);
-  }, [route.tripId, route.pointCount]);
+  }, [route?.tripId, route?.pointCount]);
 
   useEffect(() => {
+    if (fallbackReason || points.length === 0) return;
     const container = containerRef.current;
     if (!container) return;
 
-    const map = new maplibregl.Map({
-      container,
-      style: FLOW_MAP_STYLE,
-      center: DEFAULT_MAP_CENTER,
-      zoom: DEFAULT_MAP_ZOOM,
-      attributionControl: { compact: true }
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: FLOW_MAP_STYLE,
+        center: DEFAULT_MAP_CENTER,
+        zoom: DEFAULT_MAP_ZOOM,
+        attributionControl: { compact: true }
+      });
+    } catch (err) {
+      setFallbackReason(
+        err instanceof Error ? err.message : 'Failed to initialize WebGL route map'
+      );
+      return;
+    }
+
+    const canvas = map.getCanvas();
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      setFallbackReason('WebGL context was lost');
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('style.load', () => {
       setMapReady(true);
     });
+    map.on('error', (event) => {
+      const message = event?.error?.message ?? '';
+      if (/webgl/i.test(message)) {
+        setFallbackReason(message);
+      }
+    });
     mapRef.current = map;
 
     return () => {
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
       cursorMarkerRef.current?.remove();
       cursorMarkerRef.current = null;
-      map.remove();
+      try {
+        map.remove();
+      } catch {
+        // Ignore teardown errors when WebGL context is already gone.
+      }
       mapRef.current = null;
       setMapReady(false);
     };
-  }, []);
+  }, [fallbackReason, points.length]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || !mapReady || fallbackReason) return;
 
     const coords: [number, number][] =
-      route.coordinates.length > 0
-        ? route.coordinates
+      coordinates.length > 0
+        ? coordinates
         : points.map((p) => [p.longitude, p.latitude]);
 
     if (coords.length === 0) return;
@@ -125,7 +247,7 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
       startMarker?.remove();
       endMarker?.remove();
     };
-  }, [mapReady, route, points]);
+  }, [mapReady, coordinates, points, fallbackReason]);
 
   useEffect(() => {
     if (!isPlaying || maxIndex === 0) return;
@@ -146,7 +268,7 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || !mapReady || fallbackReason) return;
     const activePoint = points[currentIndex];
     if (!activePoint) return;
 
@@ -160,7 +282,7 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
     } else {
       cursorMarkerRef.current.setLngLat([activePoint.longitude, activePoint.latitude]);
     }
-  }, [currentIndex, points, mapReady]);
+  }, [currentIndex, points, mapReady, fallbackReason]);
 
   const activePoint = points[currentIndex];
 
@@ -177,25 +299,35 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
       <div className="grid grid-cols-3 gap-2 text-xs">
         <div className="rounded-lg border border-flow-border bg-flow-surface px-3 py-2">
           <div className="text-flow-muted">GPS Points</div>
-          <div className="mt-0.5 font-semibold text-flow-ink">{route.pointCount}</div>
+          <div className="mt-0.5 font-semibold text-flow-ink tabular-nums">
+            {route.pointCount ?? points.length}
+          </div>
         </div>
         <div className="rounded-lg border border-flow-border bg-flow-surface px-3 py-2">
           <div className="text-flow-muted">Distance</div>
-          <div className="mt-0.5 font-semibold text-flow-ink">
-            {formatDistance(route.totalDistanceMeters)}
+          <div className="mt-0.5 font-semibold text-flow-ink tabular-nums">
+            {formatDistance(route.totalDistanceMeters ?? 0)}
           </div>
         </div>
         <div className="rounded-lg border border-flow-border bg-flow-surface px-3 py-2">
           <div className="text-flow-muted">Duration</div>
-          <div className="mt-0.5 font-semibold text-flow-ink">
-            {formatDuration(route.startedAt, route.completedAt)}
+          <div className="mt-0.5 font-semibold text-flow-ink tabular-nums">
+            {formatDuration(route.startedAt ?? null, route.completedAt ?? null)}
           </div>
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-xl border border-flow-border bg-white">
-        <div ref={containerRef} className="h-[300px] w-full" />
-      </div>
+      {fallbackReason ? (
+        <RoutePlaybackFallback2D
+          points={points}
+          currentIndex={currentIndex}
+          reason={fallbackReason}
+        />
+      ) : (
+        <div className="relative overflow-hidden rounded-xl border border-flow-border bg-white">
+          <div ref={containerRef} className="h-[300px] w-full" />
+        </div>
+      )}
 
       <div className="rounded-xl border border-flow-border bg-white p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -259,7 +391,7 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
         />
 
         {activePoint && (
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-flow-muted">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-flow-muted tabular-nums">
             <span>
               Point {currentIndex + 1} / {points.length}
             </span>
@@ -271,5 +403,17 @@ export function RoutePlaybackMap({ route }: RoutePlaybackMapProps) {
         )}
       </div>
     </div>
+  );
+}
+
+export function RoutePlaybackMap(props: RoutePlaybackMapProps) {
+  return (
+    <ErrorBoundary
+      compact
+      fallbackTitle="Route playback unavailable"
+      fallbackMessage="Unable to render the route timeline for this trip."
+    >
+      <RoutePlaybackMapInner {...props} />
+    </ErrorBoundary>
   );
 }

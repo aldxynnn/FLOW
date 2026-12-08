@@ -284,6 +284,10 @@ class TripService(
             require(latitude != null && longitude != null) { "Both latitude and longitude are required together" }
             validateCoordinates(latitude, longitude)
         }
+        val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        require(cleanNotes == null || cleanNotes.length <= MAX_POD_NOTES_LENGTH) {
+            "POD notes must be at most $MAX_POD_NOTES_LENGTH characters"
+        }
 
         val existing = pods.findByTripId(id)
         val storedPhoto = if (photo != null && !photo.isEmpty) {
@@ -299,7 +303,7 @@ class TripService(
         )
         val oldPhotoPath = pod.photoPath
         pod.recipientName = cleanRecipient
-        pod.notes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        pod.notes = cleanNotes
         pod.latitude = latitude
         pod.longitude = longitude
         pod.submittedBy = username
@@ -310,7 +314,13 @@ class TripService(
             pod.photoSizeBytes = storedPhoto.sizeBytes
         }
 
-        val saved = pods.save(pod)
+        val saved = try {
+            pods.save(pod)
+        } catch (ex: RuntimeException) {
+            // Never leave orphaned uploads on disk when persisting the POD fails.
+            storedPhoto?.let { runCatching { podStorage.deleteIfExists(it.relativePath) } }
+            throw ex
+        }
         if (storedPhoto != null && oldPhotoPath != null && oldPhotoPath != storedPhoto.relativePath) {
             runCatching { podStorage.deleteIfExists(oldPhotoPath) }
         }
@@ -571,5 +581,6 @@ class TripService(
             TripStatus.CANCELLED
         )
         private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
+        const val MAX_POD_NOTES_LENGTH = 1000
     }
 }

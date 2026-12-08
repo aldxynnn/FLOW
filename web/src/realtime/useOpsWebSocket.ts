@@ -19,6 +19,7 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
     }
 
     const handleEvent = (event: OpsWebSocketEvent) => {
+      if (!event || typeof event.type !== 'string') return;
       const ops = useOpsStore.getState();
       ops.markEventReceived();
 
@@ -30,8 +31,9 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
         case 'trip.cancelled':
         case 'trip.location': {
           const updated = event.data;
+          if (!updated || typeof updated.id !== 'number') return;
           queryClient.setQueryData<TripResponse[]>(['trips'], (prev) => {
-            if (!prev) return [updated];
+            if (!Array.isArray(prev)) return [updated];
             const exists = prev.some((t) => t.id === updated.id);
             return exists
               ? prev.map((t) => (t.id === updated.id ? updated : t))
@@ -47,15 +49,17 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           break;
         }
         case 'trip.pod': {
+          if (!event.data || typeof event.data.tripId !== 'number') return;
           void queryClient.invalidateQueries({ queryKey: ['trip-pod', event.data.tripId] });
           ops.addToast(`POD submitted for trip #${event.data.tripId}`, 'success');
           break;
         }
         case 'trip.issue.reported': {
+          if (!event.data || typeof event.data.tripId !== 'number') return;
           void queryClient.invalidateQueries({ queryKey: ['trip-issues', event.data.tripId] });
           ops.pushIssueAlert(event.data);
           ops.addToast(
-            `Issue reported on ${event.data.tripCode} (${event.data.severity})`,
+            `Issue reported on ${event.data.tripCode ?? `#${event.data.tripId}`} (${event.data.severity ?? 'INFO'})`,
             event.data.severity === 'CRITICAL' || event.data.severity === 'HIGH'
               ? 'error'
               : 'warning'
@@ -63,6 +67,7 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           break;
         }
         case 'trip.issue.updated': {
+          if (!event.data || typeof event.data.tripId !== 'number') return;
           void queryClient.invalidateQueries({ queryKey: ['trip-issues', event.data.tripId] });
           ops.syncIssueAlert(event.data);
           break;
@@ -71,7 +76,11 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
         case 'vehicle.maintenance': {
           void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
           void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
-          if (event.type === 'vehicle.maintenance') {
+          if (
+            event.type === 'vehicle.maintenance' &&
+            event.data &&
+            typeof event.data.vehicleId === 'number'
+          ) {
             void queryClient.invalidateQueries({
               queryKey: ['vehicle-maintenance', event.data.vehicleId]
             });

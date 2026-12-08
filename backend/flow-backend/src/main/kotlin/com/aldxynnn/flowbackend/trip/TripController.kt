@@ -149,6 +149,8 @@ class TripController(private val service: TripService) {
         val (contentType, bytes) = service.getPodPhoto(id, authentication.name, authentication.requireRole())
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(contentType))
+            .header("Content-Disposition", "inline")
+            .header("Cache-Control", "private, no-store")
             .body(bytes)
     }
 

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { TripResponse } from '../../api/types';
 import { getGpsSignalStatus } from '../../lib/gps';
+import { detectWebGLCapability } from '../../lib/webgl';
+import { ErrorBoundary } from '../common/ErrorBoundary';
+import { MapFallback2D } from './MapFallback2D';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLOW_MAP_STYLE } from './mapStyle';
 
 interface LiveTrackingMapProps {
@@ -11,7 +14,7 @@ interface LiveTrackingMapProps {
   heightClassName?: string;
 }
 
-export function LiveTrackingMap({
+function LiveTrackingMapCanvas({
   trips,
   selectedTripId,
   onSelectTrip,
@@ -23,46 +26,81 @@ export function LiveTrackingMap({
   const hasFittedRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
+    const capability = detectWebGLCapability();
+    return capability.supported ? null : capability.reason ?? 'WebGL unavailable';
+  });
 
   useEffect(() => {
+    if (fallbackReason) return;
     const container = containerRef.current;
     if (!container) return;
 
-    const map = new maplibregl.Map({
-      container,
-      style: FLOW_MAP_STYLE,
-      center: DEFAULT_MAP_CENTER,
-      zoom: DEFAULT_MAP_ZOOM,
-      attributionControl: { compact: true }
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: FLOW_MAP_STYLE,
+        center: DEFAULT_MAP_CENTER,
+        zoom: DEFAULT_MAP_ZOOM,
+        attributionControl: { compact: true }
+      });
+    } catch (err) {
+      setFallbackReason(
+        err instanceof Error ? err.message : 'Failed to initialize WebGL map'
+      );
+      return;
+    }
+
+    const canvas = map.getCanvas();
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      setFallbackReason('WebGL context was lost');
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('style.load', () => {
       setMapReady(true);
+    });
+    map.on('error', (event) => {
+      const message = event?.error?.message ?? '';
+      if (/webgl/i.test(message)) {
+        setFallbackReason(message);
+      }
     });
     mapRef.current = map;
 
     const markers = markersRef.current;
 
     return () => {
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
       markers.forEach((marker) => marker.remove());
       markers.clear();
-      map.remove();
+      try {
+        map.remove();
+      } catch {
+        // Ignore cleanup errors if WebGL context was already torn down.
+      }
       mapRef.current = null;
       hasFittedRef.current = false;
       setMapReady(false);
     };
-  }, []);
+  }, [fallbackReason]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || !mapReady || fallbackReason) return;
 
-    const activeWithCoords = trips.filter(
+    const safeTrips = Array.isArray(trips) ? trips : [];
+    const activeWithCoords = safeTrips.filter(
       (t) =>
+        t &&
         t.status === 'IN_PROGRESS' &&
-        t.latitude !== null &&
-        t.longitude !== null
+        typeof t.latitude === 'number' &&
+        typeof t.longitude === 'number' &&
+        Number.isFinite(t.latitude) &&
+        Number.isFinite(t.longitude)
     );
 
     const activeIds = new Set(activeWithCoords.map((t) => t.id));
@@ -139,16 +177,33 @@ export function LiveTrackingMap({
             map.jumpTo({ center: [only.longitude, only.latitude], zoom: 13 });
           }
         } else {
-          map.fitBounds(bounds, { padding: 48, maxZoom: 14 });
+          map.fitBounds(bounds, { padding: 56, maxZoom: 14 });
         }
         hasFittedRef.current = true;
       }
     }
-  }, [mapReady, trips, selectedTripId, autoFollow, onSelectTrip]);
+  }, [mapReady, trips, selectedTripId, autoFollow, onSelectTrip, fallbackReason]);
+
+  if (fallbackReason) {
+    return (
+      <MapFallback2D
+        trips={trips}
+        selectedTripId={selectedTripId}
+        onSelectTrip={onSelectTrip}
+        heightClassName={heightClassName}
+        reason={fallbackReason}
+      />
+    );
+  }
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-flow-border bg-white">
       <div ref={containerRef} className={`w-full ${heightClassName}`} />
+      {!mapReady && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/85 text-xs font-medium text-slate-500">
+          Initializing live fleet map…
+        </div>
+      )}
       <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg border border-flow-border bg-white/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur">
         <span className="inline-flex items-center gap-1.5 font-medium text-flow-ink">
           <span className="h-2 w-2 rounded-full bg-flow-green" /> Live
@@ -169,5 +224,23 @@ export function LiveTrackingMap({
         </button>
       </div>
     </div>
+  );
+}
+
+export function LiveTrackingMap(props: LiveTrackingMapProps) {
+  return (
+    <ErrorBoundary
+      fallback={
+        <MapFallback2D
+          trips={props.trips}
+          selectedTripId={props.selectedTripId}
+          onSelectTrip={props.onSelectTrip}
+          heightClassName={props.heightClassName}
+          reason="Recovered from map rendering error"
+        />
+      }
+    >
+      <LiveTrackingMapCanvas {...props} />
+    </ErrorBoundary>
   );
 }

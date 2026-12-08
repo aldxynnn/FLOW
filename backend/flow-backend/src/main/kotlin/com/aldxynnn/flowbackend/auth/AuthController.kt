@@ -1,5 +1,6 @@
 package com.aldxynnn.flowbackend.auth
 
+import com.aldxynnn.flowbackend.common.ratelimit.RateLimitService
 import com.aldxynnn.flowbackend.common.requireRole
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
@@ -18,18 +19,22 @@ import org.springframework.web.bind.annotation.RestController
 @Tag(name = "Authentication")
 class AuthController(
     private val authService: AuthService,
-    private val wsTicketService: WebSocketTicketService
+    private val wsTicketService: WebSocketTicketService,
+    private val rateLimits: RateLimitService
 ) {
 
     @PostMapping("/login")
     fun login(
         @Valid @RequestBody request: LoginRequest,
         servletRequest: HttpServletRequest
-    ): LoginResponse = authService.login(
-        username = request.username,
-        password = request.password,
-        ipAddress = servletRequest.remoteAddr
-    )
+    ): LoginResponse {
+        rateLimits.enforce(rateLimits.loginPerUser, request.username.trim().lowercase())
+        return authService.login(
+            username = request.username,
+            password = request.password,
+            ipAddress = servletRequest.remoteAddr
+        )
+    }
 
     @PostMapping("/refresh")
     fun refresh(
@@ -63,6 +68,8 @@ class AuthController(
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @PostMapping("/ws-ticket")
-    fun wsTicket(authentication: Authentication): WsTicketResponse =
-        wsTicketService.issue(authentication.name, authentication.requireRole())
+    fun wsTicket(authentication: Authentication): WsTicketResponse {
+        rateLimits.enforce(rateLimits.wsTicketPerUser, authentication.name)
+        return wsTicketService.issue(authentication.name, authentication.requireRole())
+    }
 }
