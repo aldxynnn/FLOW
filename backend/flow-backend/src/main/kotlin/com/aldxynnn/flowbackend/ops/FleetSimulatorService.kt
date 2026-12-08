@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -143,6 +144,23 @@ class FleetSimulatorService(
         val idempotencyKey: String? = null
     )
 
+    internal data class ReplayRecordedTick(
+        val timestamp: Instant,
+        val vehicles: List<ReplayVehicleSnapshot>,
+        val hazards: List<HazardZone>
+    )
+
+    internal data class ReplayRecordedAnomaly(
+        val id: String,
+        val timestamp: Instant,
+        val type: String,
+        val severity: ReplayAnomalySeverity,
+        val label: String,
+        val vehicleId: String?,
+        val latitude: Double,
+        val longitude: Double
+    )
+
     private val running = AtomicBoolean(false)
     private val tickCounter = AtomicLong(0L)
     private val batchesFlushed = AtomicLong(0L)
@@ -150,6 +168,8 @@ class FleetSimulatorService(
     private val hazards = ConcurrentHashMap<String, HazardZone>()
     private val pendingBatchBuffer = ConcurrentLinkedQueue<TelemetrySnapshotRecord>()
     private val processedIdempotencyKeys = ConcurrentHashMap.newKeySet<String>()
+    private val replayHistory = ConcurrentLinkedDeque<ReplayRecordedTick>()
+    private val replayAnomalies = ConcurrentLinkedDeque<ReplayRecordedAnomaly>()
 
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "flow-fleet-simulator").apply { isDaemon = true }
@@ -187,9 +207,12 @@ class FleetSimulatorService(
         vehicles.clear()
         pendingBatchBuffer.clear()
         processedIdempotencyKeys.clear()
+        replayHistory.clear()
+        replayAnomalies.clear()
         tickCounter.set(0L)
 
         initializeFleet(clampedCount)
+        seedInitialReplayTrail(Instant.now())
         running.set(true)
 
         tickFuture = scheduler.scheduleAtFixedRate(
@@ -248,6 +271,104 @@ class FleetSimulatorService(
 
     fun isRunning(): Boolean = running.get()
 
+    internal fun getReplayHistory(from: Instant, to: Instant): List<ReplayRecordedTick> =
+        replayHistory.filter { !it.timestamp.isBefore(from) && !it.timestamp.isAfter(to) }
+
+    internal fun getReplayAnomalies(from: Instant, to: Instant): List<ReplayRecordedAnomaly> =
+        replayAnomalies.filter { !it.timestamp.isBefore(from) && !it.timestamp.isAfter(to) }
+
+    internal fun recordReplaySnapshot(now: Instant = Instant.now()) {
+        val vehicleSnaps = vehicles.values
+            .sortedBy { it.id }
+            .map { v ->
+                val snap = v.toSnapshot(now)
+                ReplayVehicleSnapshot(
+                    id = snap.id,
+                    tripCode = snap.tripCode,
+                    vehiclePlate = snap.vehiclePlate,
+                    corridor = snap.corridor,
+                    cargoType = snap.cargoType,
+                    status = snap.status,
+                    latitude = snap.latitude,
+                    longitude = snap.longitude,
+                    bearing = snap.bearing,
+                    speedKmh = snap.speedKmh,
+                    etaMinutes = snap.etaMinutes,
+                    progressPercent = snap.progressPercent,
+                    cargoTempCelsius = snap.cargoTempCelsius,
+                    doorOpen = snap.doorOpen,
+                    fuelPercent = snap.fuelPercent,
+                    source = "SIMULATOR"
+                )
+            }
+        replayHistory.addLast(
+            ReplayRecordedTick(
+                timestamp = now,
+                vehicles = vehicleSnaps,
+                hazards = hazards.values.sortedByDescending { it.createdAt }
+            )
+        )
+        while (replayHistory.size > MAX_REPLAY_TICKS) {
+            replayHistory.pollFirst()
+        }
+    }
+
+    private fun recordReplayAnomaly(anomaly: ReplayRecordedAnomaly) {
+        replayAnomalies.addLast(anomaly)
+        while (replayAnomalies.size > MAX_REPLAY_ANOMALIES) {
+            replayAnomalies.pollFirst()
+        }
+    }
+
+    private fun seedInitialReplayTrail(now: Instant) {
+        // Seed 12 compact historical frames (past 60s at 5s intervals) along each active vehicle's corridor
+        // so Time-Machine Replay is immediately scrubbable once the simulator starts.
+        val stepsBack = 12
+        for (step in stepsBack downTo 0) {
+            val ts = now.minusSeconds(step * 5L)
+            val frameVehicles = vehicles.values.sortedBy { it.id }.map { v ->
+                val idx = if (v.status == SimVehicleStatus.IDLE || v.route.size <= 1) {
+                    v.routeIndex
+                } else {
+                    (v.routeIndex - step).coerceAtLeast(0)
+                }
+                val pos = v.route.getOrElse(idx) { LatLng(v.latitude, v.longitude) }
+                val nextPos = v.route.getOrElse((idx + 1).coerceAtMost(v.route.lastIndex)) { pos }
+                val brg = if (pos != nextPos) GeoMath.bearingDegrees(pos.lat, pos.lng, nextPos.lat, nextPos.lng) else v.bearing
+                val progress = if (v.status == SimVehicleStatus.IDLE || v.route.size <= 1) {
+                    0
+                } else {
+                    ((idx.toDouble() / (v.route.size - 1).toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+                }
+                ReplayVehicleSnapshot(
+                    id = v.id,
+                    tripCode = v.tripCode,
+                    vehiclePlate = v.vehiclePlate,
+                    corridor = v.corridor,
+                    cargoType = v.cargoType,
+                    status = v.status,
+                    latitude = pos.lat,
+                    longitude = pos.lng,
+                    bearing = brg,
+                    speedKmh = if (v.status == SimVehicleStatus.IDLE) 0.0 else v.speedKmh,
+                    etaMinutes = (v.etaMinutes + step).coerceAtLeast(1),
+                    progressPercent = progress,
+                    cargoTempCelsius = v.cargoTempCelsius?.let { ((it * 10.0).roundToInt() / 10.0) },
+                    doorOpen = v.doorOpen,
+                    fuelPercent = ((v.fuelPercent + step * 0.05).coerceAtMost(100.0) * 10.0).roundToInt() / 10.0,
+                    source = "SIMULATOR"
+                )
+            }
+            replayHistory.addLast(
+                ReplayRecordedTick(
+                    timestamp = ts,
+                    vehicles = frameVehicles,
+                    hazards = emptyList()
+                )
+            )
+        }
+    }
+
     /** Advances all simulated vehicles by one 1-second tick. Visible for unit testing. */
     internal fun tick(now: Instant = Instant.now()): SimulatorTickEvent {
         val currentTick = tickCounter.incrementAndGet()
@@ -291,6 +412,7 @@ class FleetSimulatorService(
         }
 
         val event = toTickEvent(now, currentTick)
+        recordReplaySnapshot(now)
         broadcaster.broadcast("simulator.tick", event)
         return event
     }
@@ -433,6 +555,19 @@ class FleetSimulatorService(
             reroutedTrips = reroutedSummaries,
             timestamp = now
         )
+        recordReplayAnomaly(
+            ReplayRecordedAnomaly(
+                id = finalHazard.id,
+                timestamp = now,
+                type = "HAZARD_REROUTE",
+                severity = ReplayAnomalySeverity.CRITICAL,
+                label = "${finalHazard.type}: ${finalHazard.label} (${reroutedSummaries.size} rerouted)",
+                vehicleId = affectedIds.firstOrNull(),
+                latitude = finalHazard.centerLat,
+                longitude = finalHazard.centerLng
+            )
+        )
+        recordReplaySnapshot(now)
         broadcaster.broadcast("HAZARD_REROUTE", event)
         broadcaster.broadcast("simulator.tick", toTickEvent(now))
         return event
@@ -830,6 +965,19 @@ class FleetSimulatorService(
             breakdownLng = breakdownLng,
             timestamp = now
         )
+        recordReplayAnomaly(
+            ReplayRecordedAnomaly(
+                id = "RSC-$brokenId-${now.epochSecond}",
+                timestamp = now,
+                type = "RESCUE_DISPATCHED",
+                severity = ReplayAnomalySeverity.WARNING,
+                label = "Breakdown $brokenId -> Rescue ${rescueVehicle.id} (${rescueEtaMinutes}m ETA)",
+                vehicleId = brokenId,
+                latitude = breakdownLat,
+                longitude = breakdownLng
+            )
+        )
+        recordReplaySnapshot(now)
         broadcaster.broadcast("RESCUE_DISPATCHED", event)
         broadcaster.broadcast("simulator.tick", toTickEvent(now))
         return event
@@ -1298,6 +1446,8 @@ class FleetSimulatorService(
         private const val MAX_VEHICLES = 50
         private const val MAX_BUFFER_CAPACITY = 5_000
         private const val MAX_BATCH_FLUSH_SIZE = 500
+        private const val MAX_REPLAY_TICKS = 900
+        private const val MAX_REPLAY_ANOMALIES = 250
         private val PLATE_REGIONS = listOf("B", "D", "H", "L", "AB", "AD")
 
         private val RESERVE_HUBS = listOf(

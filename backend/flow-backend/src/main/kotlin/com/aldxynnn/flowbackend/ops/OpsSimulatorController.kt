@@ -16,13 +16,15 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 
 @RestController
 @RequestMapping("/api/ops")
 @Tag(name = "Digital Twin Simulator & Chaos Engine")
 class OpsSimulatorController(
     private val simulatorService: FleetSimulatorService,
-    private val coldChainAnomalyService: ColdChainAnomalyService
+    private val coldChainAnomalyService: ColdChainAnomalyService,
+    private val fleetReplayService: FleetReplayService
 ) {
 
     @Operation(summary = "Get current Digital Twin simulator state, vehicles, and active hazards")
@@ -95,4 +97,17 @@ class OpsSimulatorController(
     fun acknowledgeColdChainAlert(
         @PathVariable alertId: String
     ): ColdChainAlertEvent = coldChainAnomalyService.acknowledgeAlert(alertId)
+
+    @Operation(summary = "Query time-bucketed global fleet snapshots and anomaly markers for Time-Machine Replay")
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @GetMapping("/replay")
+    fun queryReplay(
+        @RequestParam(required = false) from: Instant?,
+        @RequestParam(required = false) to: Instant?,
+        @RequestParam(defaultValue = "90") maxBuckets: Int
+    ): FleetReplayResponse = fleetReplayService.queryReplay(
+        from = from,
+        to = to,
+        maxBuckets = maxBuckets
+    )
 }

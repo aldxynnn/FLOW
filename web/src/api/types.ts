@@ -241,6 +241,18 @@ export interface AuditLogResponse {
   details: string | null;
   ipAddress: string | null;
   createdAt: string;
+  prevHash?: string | null;
+  entryHash?: string | null;
+  criticalEvent?: boolean;
+}
+
+export interface AuditChainVerificationResponse {
+  valid: boolean;
+  totalRecordsChecked: number;
+  verifiedAt: string;
+  firstBrokenRecordId: number | null;
+  latestEntryHash: string | null;
+  failureReason?: string | null;
 }
 
 export interface AuditLogFilter {
@@ -686,6 +698,67 @@ export interface AiDispatchCommandResponse {
   delayNotificationDrafts: DelayNotificationDraft[];
   simulatorState: SimulatorStateResponse | null;
   executedAt: string;
+}
+
+export type ReplayAnomalySeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export interface ReplayVehicleSnapshot {
+  id: string;
+  tripCode: string;
+  vehiclePlate: string;
+  corridor: string;
+  cargoType: CargoType;
+  status: SimVehicleStatus;
+  latitude: number;
+  longitude: number;
+  bearing: number;
+  speedKmh: number;
+  etaMinutes: number;
+  progressPercent: number;
+  cargoTempCelsius: number | null;
+  doorOpen: boolean;
+  fuelPercent: number | null;
+  source: 'SIMULATOR' | 'DATABASE' | string;
+}
+
+export interface ReplayAnomalyMarker {
+  id: string;
+  bucketIndex: number;
+  timestamp: string;
+  type: string;
+  severity: ReplayAnomalySeverity;
+  label: string;
+  vehicleId: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ReplayBucketMetrics {
+  activeVehicles: number;
+  averageSpeedKmh: number;
+  coldChainCount: number;
+  averageCargoTempCelsius: number | null;
+  anomalyCount: number;
+}
+
+export interface ReplayBucketSnapshot {
+  bucketIndex: number;
+  timestamp: string;
+  vehicles: ReplayVehicleSnapshot[];
+  hazards: HazardZone[];
+  anomalies: ReplayAnomalyMarker[];
+  metrics: ReplayBucketMetrics;
+}
+
+export interface FleetReplayResponse {
+  from: string;
+  to: string;
+  bucketIntervalSeconds: number;
+  totalBuckets: number;
+  totalVehiclesTracked: number;
+  totalAnomalies: number;
+  buckets: ReplayBucketSnapshot[];
+  anomalies: ReplayAnomalyMarker[];
 }
 
 export type OpsWebSocketEvent =

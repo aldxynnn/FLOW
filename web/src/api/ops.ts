@@ -7,6 +7,7 @@ import type {
   DeadzoneRequest,
   DeadzoneStartedResponse,
   DoorBreachRequest,
+  FleetReplayResponse,
   HazardRequest,
   HazardRerouteEvent,
   PublicTrackingResponse,
@@ -100,6 +101,17 @@ export function executeAiDispatchCommand(
     method: 'POST',
     body: JSON.stringify(payload)
   });
+}
+
+export function fetchFleetReplay(
+  params: { from?: string; to?: string; maxBuckets?: number } = {}
+): Promise<FleetReplayResponse> {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.maxBuckets !== undefined) query.set('maxBuckets', String(params.maxBuckets));
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest<FleetReplayResponse>(`/ops/replay${suffix}`);
 }
 
 export function issueTripTrackingToken(tripId: number): Promise<TripResponse> {

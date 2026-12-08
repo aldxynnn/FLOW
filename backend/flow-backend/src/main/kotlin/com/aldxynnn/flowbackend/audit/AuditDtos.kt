@@ -11,7 +11,10 @@ data class AuditLogResponse(
     val entityId: String?,
     val details: String?,
     val ipAddress: String?,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val prevHash: String?,
+    val entryHash: String?,
+    val criticalEvent: Boolean
 ) {
     companion object {
         fun from(log: AuditLog) = AuditLogResponse(
@@ -23,7 +26,19 @@ data class AuditLogResponse(
             entityId = log.entityId,
             details = log.details,
             ipAddress = log.ipAddress,
-            createdAt = log.createdAt
+            createdAt = log.createdAt,
+            prevHash = log.prevHash,
+            entryHash = log.entryHash,
+            criticalEvent = log.action in AuditService.CRITICAL_DOMAIN_EVENTS
         )
     }
 }
+
+data class AuditChainVerificationResponse(
+    val valid: Boolean,
+    val totalRecordsChecked: Int,
+    val verifiedAt: Instant,
+    val firstBrokenRecordId: Long?,
+    val latestEntryHash: String?,
+    val failureReason: String? = null
+)
