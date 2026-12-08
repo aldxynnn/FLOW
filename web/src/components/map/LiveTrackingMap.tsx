@@ -694,7 +694,7 @@ function LiveTrackingMapCanvas({
         </div>
       )}
 
-      <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2 rounded-lg border border-flow-border bg-white/95 px-2.5 py-1.5 text-[11px] shadow-xs backdrop-blur">
+      <div className="absolute left-3 right-14 top-3 flex w-fit max-w-[calc(100%-4.25rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-flow-border bg-white/95 px-2.5 py-1.5 text-[11px] shadow-xs backdrop-blur">
         <span className="inline-flex items-center gap-1.5 font-medium text-flow-ink">
           <span className="h-2 w-2 rounded-full bg-flow-green" /> Standard
         </span>
@@ -705,7 +705,7 @@ function LiveTrackingMapCanvas({
           <span className="h-2 w-2 rounded-full bg-amber-600" /> Reroute / Stale
         </span>
         {safeHazards.length > 0 && (
-          <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
+          <span className="inline-flex items-center gap-1.5 font-medium text-red-700 tabular-nums">
             <span className="h-2 w-2 rounded-full bg-red-600" /> Hazard ({safeHazards.length})
           </span>
         )}
@@ -733,7 +733,7 @@ function LiveTrackingMapCanvas({
         </button>
       </div>
 
-      {hoveredSim && (
+      {hoveredSim && !drawingGeofenceMode && (
         <div className="pointer-events-none absolute bottom-3 left-3 max-w-xs rounded-xl border border-flow-border bg-white/95 p-3 text-xs shadow-md backdrop-blur">
           <div className="flex items-center justify-between gap-2">
             <span className="font-bold text-flow-ink">

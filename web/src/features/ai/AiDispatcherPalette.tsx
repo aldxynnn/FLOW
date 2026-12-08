@@ -321,7 +321,7 @@ export function AiDispatcherPalette() {
     >
       <div className="flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-flow-border bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-flow-border bg-flow-surface px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-flow-border bg-flow-surface px-4 py-3">
           <div className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-flow-green text-white">
               <Sparkles className="h-4 w-4" />
@@ -418,7 +418,7 @@ export function AiDispatcherPalette() {
                   ? 'Contoh: "Banjir Cikampek, alihkan truk" atau "Prioritas cold chain"...'
                   : 'Example: "Flood near Cikampek, reroute trucks" or "Find rescue vehicle for SIM-01"...'
               }
-              className="h-10 flex-1 rounded-xl border border-flow-border bg-white px-3 text-sm text-flow-ink placeholder:text-flow-muted focus:border-flow-green focus:outline-none"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-flow-border bg-white px-3 text-sm text-flow-ink placeholder:text-flow-muted focus:border-flow-green focus:outline-none"
               maxLength={500}
             />
 
@@ -642,7 +642,7 @@ export function AiDispatcherPalette() {
               {displayedResult.delayNotificationDrafts.length > 0 && (
                 <div className="space-y-2 rounded-xl border border-flow-border bg-flow-surface p-3.5">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-flow-ink">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-flow-ink tabular-nums">
                       <MessageSquare className="h-3.5 w-3.5 text-flow-green" />
                       Drafted Customer SLA Notifications (
                       {displayedResult.delayNotificationDrafts.length})

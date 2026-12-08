@@ -75,5 +75,14 @@ class RateLimiterTest {
         val otherRes = MockHttpServletResponse()
         filter.doFilter(otherReq, otherRes, MockFilterChain())
         assertEquals(200, otherRes.status)
+
+        // Ephemeral Phone-as-a-Truck bridge surface is also rate-limited under publicPerIp
+        val bridgeReq = MockHttpServletRequest("GET", "/api/driver-bridge/live/sample-token").apply {
+            remoteAddr = "192.0.2.20"
+        }
+        val bridgeRes = MockHttpServletResponse()
+        filter.doFilter(bridgeReq, bridgeRes, MockFilterChain())
+        assertEquals(200, bridgeRes.status)
+        assertEquals("5", bridgeRes.getHeader(RateLimitFilter.HEADER_LIMIT))
     }
 }

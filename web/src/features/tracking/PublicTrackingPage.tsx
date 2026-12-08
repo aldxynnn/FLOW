@@ -193,7 +193,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
   return (
     <div className="min-h-screen bg-flow-bg text-flow-ink">
       <header className="border-b border-flow-border bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-flow-green text-white">
               <Truck className="h-4 w-4" />
@@ -289,7 +289,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                     style={{ width: `${query.data.progressPercent}%` }}
                   />
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-flow-muted">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-flow-muted tabular-nums">
                   <span>Last GPS update: {formatTimestamp(query.data.lastLocationAt)}</span>
                   {query.data.expiresAt && (
                     <span>Link valid until {formatTimestamp(query.data.expiresAt)}</span>
@@ -328,7 +328,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                           <div className="text-xs font-semibold text-flow-ink">
                             {step.label}
                           </div>
-                          <div className="text-[11px] text-flow-muted">
+                          <div className="text-[11px] text-flow-muted tabular-nums">
                             {step.timestamp ? formatTimestamp(step.timestamp) : 'Pending'}
                           </div>
                         </div>
@@ -358,7 +358,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                       <div className="mt-0.5 font-semibold text-flow-ink">
                         {query.data.pod.recipientName}
                       </div>
-                      <div className="mt-1 text-[11px] text-flow-muted">
+                      <div className="mt-1 text-[11px] text-flow-muted tabular-nums">
                         Verified at {formatTimestamp(query.data.pod.submittedAt)}
                       </div>
                     </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   Activity,
@@ -193,13 +193,26 @@ export function SimulationChaosDrawer() {
       addToast(err.message || 'Failed to simulate door breach', 'error')
   });
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, setOpen]);
+
   if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-40 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
       role="dialog"
+      aria-modal="true"
       aria-label="Simulation and Chaos Controls"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
     >
       <div className="flex h-full w-full max-w-md flex-col border-l border-flow-border bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-flow-border px-5 py-4">

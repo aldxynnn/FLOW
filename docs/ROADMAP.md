@@ -43,4 +43,48 @@ Dokumen ini menjadi jembatan konteks antar-sesi chat Antigravity. Setiap kali sa
 - [x] Tambah `scripts/dev.sh` untuk dukungan Linux/macOS
 - [x] Lengkapi `.github/workflows/ci.yml` untuk 3 stack: Backend (Testcontainers), Web (lint + typecheck + vitest + build), Android (unit test + lint + assemble)
 - [x] Rapikan `README.md` (badge CI, tech stack, diagram arsitektur Mermaid, quickstart 3 langkah, fitur per role, panduan deploy) & `RELEASE-NOTES.md`
-- [ ] Rilis tag & APK release di GitHub Releases
+- [x] Rilis baseline `v1.0.0` di `main`
+
+---
+
+## FLOW v2.0 — Autonomous 3D Fleet & Spatial Intelligence OS
+
+### Phase 0 — Security Hardening, WebGL Fallback & E2E Baseline
+- [x] `ErrorBoundary` + deteksi kapabilitas WebGL & `MapFallback2D` (zero blank-screen crash)
+- [x] Audit Spring Security, pembatasan `/actuator/**` ke `ADMIN`, dan `RateLimitFilter` per-IP / per-user
+- [x] Baseline Playwright E2E smoke test di `web/e2e/smoke.spec.ts` & dokumentasi `.env.example`
+
+### Phase 1 — 3D Tactical Map, Digital Twin Simulator, Chaos Injector & Public Tracking
+- [x] Upgrade peta ke **MapLibre GL 3D extrusions + deck.gl (`MapboxOverlay`)**
+- [x] `OsrmRoutingService` (cache + timeout 4s + fallback interpolasi) & `FleetSimulatorService` (20–50 truk koridor Jawa)
+- [x] Chaos Injector (`hazard` detour reroute, `breakdown` autonomous rescue handoff, `deadzone` 15s offline burst-sync)
+- [x] Migrasi `V4` + halaman publik zero-login `/track/:token` (sanitized, tanpa PII driver)
+
+### Phase 2 — Phone-as-a-Truck QR Bridge (PWA) & 3-Layer Vision AI POD
+- [x] Pairing QR code (`POST /api/driver-bridge/pair`, token HMAC 30 menit) & PWA mobile `/driver-live/:token`
+- [x] Migrasi `V5` + pipeline POD 3-lapis (Geo-Lock `<= 150m`, integritas MIME/EXIF, Gemini Vision + fallback heuristik)
+
+### Phase 3 — PostGIS Geofencing & Cold-Chain / Anti-Theft Telemetry
+- [x] Migrasi `V6` (`postgis` kondisional + SRID 4326 + GIST + fallback ray-casting) & drawing poligon di Web Console
+- [x] `ColdChainAnomalyService`: `THERMAL_EXCURSION` (`2.0°C–8.0°C` + ETA spoilage + rekomendasi `COLD_STORAGE`) & `CARGO_THEFT_RISK`
+
+### Phase 4 — Voice-Controlled AI Dispatcher
+- [x] `AiDispatcherService` (Gemini Function Calling + 6 RBAC-checked tools + fallback deterministik ID/EN)
+- [x] Floating Command Palette (`Ctrl+K`) dengan Web Speech API (`id-ID`/`en-US`), 3 example chips & Live Agent Execution Trace
+
+### Phase 5 — Global Fleet Time Machine & SHA-256 Audit Ledger
+- [x] Migrasi `V7` + rantai hash kriptografis SHA-256 pada `audit_logs` & endpoint `GET /api/audit/verify-chain`
+- [x] `GET /api/ops/replay` + bottom `TimeMachineScrubber` (`LIVE`/`REPLAY`, `1x`/`4x`/`16x`, anomaly ticks)
+
+### Phase 6 — Engineering X-Ray, Buffered Telemetry, `k6` Load Test & Android Edge Telematics
+- [x] `TelemetryBatchWriter` (bounded queue 10k, flush 3s) + Micrometer/Prometheus metrics
+- [x] Admin 1Hz SSE `/api/ops/xray/metrics`, `EngineeringXrayDrawer` (`Ctrl+Shift+X`), & bounded 200-Vehicle Burst Test
+- [x] `scripts/load-test/telemetry-stress.js` (`k6`, 200–500 VUs, `run-load-test.ps1` / `.sh`)
+- [x] Migrasi `V8` + Android `DrivingSafetyMonitor` (`SensorManager` + GPS delta) & idempotent sync
+
+### Phase 7 — Final UI/UX Polish, Full Verification & `v2.0.0` Release Readiness
+- [x] Audit & polish UI/UX Web (1280px–1920px & mobile PWA 390px) + Android `DashboardScreen`
+- [x] Tambah `web/vercel.json` SPA rewrites & unbuffered SSE di `web/nginx.conf`, sinkron versi `2.0.0`
+- [x] Verifikasi penuh Backend (Gradle + Testcontainers), Web (lint, typecheck, Vitest, build, Playwright v2.0 E2E), Android (`testDebugUnitTest`, `lintDebug`, `assembleDebug`, R8 `assembleRelease`), & Docker build
+- [x] Rewrite flagship `README.md`, `docs/ARCHITECTURE.md`, & `RELEASE-NOTES.md` untuk `v2.0.0`
+- [ ] Merge `feat/flow-v2` ke `main` & push tag `v2.0.0` (+ GitHub Release)

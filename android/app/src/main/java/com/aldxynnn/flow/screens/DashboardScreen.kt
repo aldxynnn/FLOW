@@ -448,7 +448,10 @@ private fun Metric(
                 text = value,
                 color = DashboardInk,
                 fontSize = 26.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFeatureSettings = "tnum"
+                )
             )
         }
     }
@@ -918,7 +921,12 @@ private fun DriverOfflineSyncAndSafetyCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = "Offline Sync & Safety Score",
                         color = DashboardInk,
@@ -945,7 +953,8 @@ private fun DriverOfflineSyncAndSafetyCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         color = scoreColor,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                 }
             }
@@ -1020,7 +1029,8 @@ private fun SafetyMetricTile(
             text = value,
             color = DashboardInk,
             fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
         )
     }
 }

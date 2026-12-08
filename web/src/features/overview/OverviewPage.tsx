@@ -341,10 +341,10 @@ export function OverviewPage() {
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="space-y-3">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <section className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-bold text-flow-ink">3D Tactical Fleet Map</h2>
               {replayMode === 'REPLAY' ? (
                 <span className="rounded-full border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
@@ -358,8 +358,8 @@ export function OverviewPage() {
                 )
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-flow-muted tabular-nums">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 text-xs text-flow-muted tabular-nums">
                 {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
               </span>
               {canDispatch(user?.role) && (
@@ -367,7 +367,7 @@ export function OverviewPage() {
                   <button
                     type="button"
                     onClick={() => setGeofenceDrawerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs tabular-nums transition hover:border-flow-green hover:bg-flow-surface"
                   >
                     <Pentagon className="h-3.5 w-3.5 text-flow-green" />
                     Geofences ({geofences.filter((g) => g.active).length})
@@ -453,7 +453,7 @@ export function OverviewPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
+        <section className="min-w-0 rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-flow-ink">Active Execution</h2>
             <button
@@ -494,11 +494,13 @@ export function OverviewPage() {
                     <div className="mt-1 text-xs text-flow-ink-soft">
                       {trip.origin} → {trip.destination}
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-flow-muted">
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-flow-muted">
                       <span>
                         {trip.driverUsername} • {trip.vehiclePlate}
                       </span>
-                      <span>Last ping: {formatTimestamp(trip.lastLocationAt)}</span>
+                      <span className="tabular-nums">
+                        Last ping: {formatTimestamp(trip.lastLocationAt)}
+                      </span>
                     </div>
                   </button>
                   <div className="mt-2 flex justify-end border-t border-flow-border-soft pt-2">

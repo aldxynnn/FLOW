@@ -15,11 +15,15 @@ export function ToastStack() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2">
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed bottom-4 right-4 z-[60] flex max-w-sm flex-col gap-2"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${toneStyle[t.tone]}`}
+          role="status"
+          className={`pointer-events-auto flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${toneStyle[t.tone]}`}
         >
           <span>{t.message}</span>
           <button

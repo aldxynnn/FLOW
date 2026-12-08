@@ -217,7 +217,12 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   setSelectedSimVehicleId: (selectedSimVehicleId) => set({ selectedSimVehicleId }),
 
-  setChaosDrawerOpen: (chaosDrawerOpen) => set({ chaosDrawerOpen }),
+  setChaosDrawerOpen: (chaosDrawerOpen) =>
+    set((state) => ({
+      chaosDrawerOpen,
+      geofenceDrawerOpen: chaosDrawerOpen ? false : state.geofenceDrawerOpen,
+      xrayDrawerOpen: chaosDrawerOpen ? false : state.xrayDrawerOpen
+    })),
 
   setBridgeSessions: (bridgeSessions) =>
     set({ bridgeSessions: Array.isArray(bridgeSessions) ? bridgeSessions : [] }),
@@ -284,7 +289,12 @@ export const useOpsStore = create<OpsState>((set) => ({
       };
     }),
 
-  setGeofenceDrawerOpen: (geofenceDrawerOpen) => set({ geofenceDrawerOpen }),
+  setGeofenceDrawerOpen: (geofenceDrawerOpen) =>
+    set((state) => ({
+      geofenceDrawerOpen,
+      chaosDrawerOpen: geofenceDrawerOpen ? false : state.chaosDrawerOpen,
+      xrayDrawerOpen: geofenceDrawerOpen ? false : state.xrayDrawerOpen
+    })),
 
   setDrawingGeofenceMode: (drawingGeofenceMode) => set({ drawingGeofenceMode }),
 
@@ -317,7 +327,13 @@ export const useOpsStore = create<OpsState>((set) => ({
       }
     }),
 
-  setAiPaletteOpen: (aiPaletteOpen) => set({ aiPaletteOpen }),
+  setAiPaletteOpen: (aiPaletteOpen) =>
+    set((state) => ({
+      aiPaletteOpen,
+      chaosDrawerOpen: aiPaletteOpen ? false : state.chaosDrawerOpen,
+      geofenceDrawerOpen: aiPaletteOpen ? false : state.geofenceDrawerOpen,
+      xrayDrawerOpen: aiPaletteOpen ? false : state.xrayDrawerOpen
+    })),
 
   pushAiDispatchResult: (result) =>
     set((state) => {
@@ -341,9 +357,22 @@ export const useOpsStore = create<OpsState>((set) => ({
       highlightedHazardId: null
     }),
 
-  setXrayDrawerOpen: (xrayDrawerOpen) => set({ xrayDrawerOpen }),
+  setXrayDrawerOpen: (xrayDrawerOpen) =>
+    set((state) => ({
+      xrayDrawerOpen,
+      chaosDrawerOpen: xrayDrawerOpen ? false : state.chaosDrawerOpen,
+      geofenceDrawerOpen: xrayDrawerOpen ? false : state.geofenceDrawerOpen
+    })),
 
-  toggleXrayDrawer: () => set((state) => ({ xrayDrawerOpen: !state.xrayDrawerOpen })),
+  toggleXrayDrawer: () =>
+    set((state) => {
+      const next = !state.xrayDrawerOpen;
+      return {
+        xrayDrawerOpen: next,
+        chaosDrawerOpen: next ? false : state.chaosDrawerOpen,
+        geofenceDrawerOpen: next ? false : state.geofenceDrawerOpen
+      };
+    }),
 
   addToast: (message, tone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

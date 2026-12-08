@@ -180,7 +180,7 @@ export function ColdChainAlertsPanel() {
                 </div>
 
                 {alert.recommendedColdStorage && (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1.5 text-[11px] text-sky-900">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1.5 text-[11px] text-sky-900">
                     <span>
                       Nearest Cold Storage:{' '}
                       <strong className="font-semibold">

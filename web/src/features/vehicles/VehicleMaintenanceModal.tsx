@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Wrench, X } from 'lucide-react';
 import {
@@ -75,6 +75,15 @@ export function VehicleMaintenanceModal({
     onError: (err: Error) => addToast(err.message || 'Update failed', 'error')
   });
 
+  useEffect(() => {
+    if (!vehicle) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [vehicle, onClose]);
+
   if (!vehicle) return null;
 
   const editable = canManageVehicles(user?.role);
@@ -85,7 +94,15 @@ export function VehicleMaintenanceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Maintenance logs for ${vehicle.plateNumber}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[1px]"
+    >
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-flow-border px-5 py-4">
           <div className="flex items-center gap-2">
@@ -102,7 +119,8 @@ export function VehicleMaintenanceModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-flow-muted hover:bg-flow-surface"
+            aria-label="Close maintenance modal"
+            className="rounded-lg p-1 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -197,7 +215,7 @@ export function VehicleMaintenanceModal({
                   {log.description && (
                     <p className="mt-1 text-flow-ink-soft">{log.description}</p>
                   )}
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-flow-muted">
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-flow-muted tabular-nums">
                     <span>Scheduled: {formatTimestamp(log.scheduledAt)}</span>
                     {log.completedAt && (
                       <span>Completed: {formatTimestamp(log.completedAt)}</span>

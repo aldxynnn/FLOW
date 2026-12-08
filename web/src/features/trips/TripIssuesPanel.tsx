@@ -83,7 +83,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
 
           <p className="text-xs text-flow-ink-soft">{issue.description}</p>
 
-          <div className="text-[11px] text-flow-muted">
+          <div className="text-[11px] text-flow-muted tabular-nums">
             Reported by {issue.reportedBy} • {formatTimestamp(issue.reportedAt)}
           </div>
 

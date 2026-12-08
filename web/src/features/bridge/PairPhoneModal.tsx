@@ -83,6 +83,15 @@ export function PairPhoneModal({ open, onClose, activeTrips = [] }: PairPhoneMod
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const shareableUrl = paired
@@ -123,7 +132,10 @@ export function PairPhoneModal({ open, onClose, activeTrips = [] }: PairPhoneMod
       role="dialog"
       aria-modal="true"
       aria-label="Pair Your Phone Live"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
     >
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-flow-border bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-flow-border px-5 py-4">
@@ -222,13 +234,13 @@ export function PairPhoneModal({ open, onClose, activeTrips = [] }: PairPhoneMod
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   readOnly
                   value={shareableUrl}
                   aria-label="Shareable driver bridge URL"
-                  className="flex-1 rounded-lg border border-flow-border bg-flow-surface px-3 py-2 font-mono text-[11px] text-flow-ink"
+                  className="min-w-0 flex-1 rounded-lg border border-flow-border bg-flow-surface px-3 py-2 font-mono text-[11px] text-flow-ink"
                 />
                 <button
                   type="button"

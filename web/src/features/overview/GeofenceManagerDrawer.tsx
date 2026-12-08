@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   Crosshair,
@@ -60,13 +61,26 @@ export function GeofenceManagerDrawer() {
       addToast(err.message || 'Failed to delete geofence', 'error')
   });
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, setOpen]);
+
   if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-40 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
       role="dialog"
+      aria-modal="true"
       aria-label="PostGIS Geofence Manager"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
     >
       <div className="flex h-full w-full max-w-md flex-col border-l border-flow-border bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-flow-border px-5 py-4">

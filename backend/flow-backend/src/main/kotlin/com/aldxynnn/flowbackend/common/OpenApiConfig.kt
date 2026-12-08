@@ -15,9 +15,9 @@ class OpenApiConfig {
     fun flowOpenApi(): OpenAPI = OpenAPI()
         .info(
             Info()
-                .title("FLOW — Fleet & Operations Platform API")
-                .version("1.0.0")
-                .description("REST API for fleet management, trip dispatching, live GPS tracking, POD, issue reporting, and audit logs.")
+                .title("FLOW — Fleet & Spatial Intelligence API")
+                .version("2.0.0")
+                .description("REST & SSE API for 3D fleet operations, digital twin simulation, Phone-as-a-Truck QR bridge, 3-layer Vision AI POD audit, PostGIS geofencing, cold-chain telemetry, AI dispatcher tool calling, global fleet replay, SHA-256 audit ledger, and Engineering X-Ray observability.")
         )
         .components(
             Components().addSecuritySchemes(

@@ -26,9 +26,9 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-flow-green" />
           <div>
-            <h3 className="text-sm font-bold text-flow-ink">
+            <h2 className="text-sm font-bold text-flow-ink">
               Driver Safety Score (Edge Telematics)
-            </h3>
+            </h2>
             <p className="text-[11px] text-flow-muted">
               On-device accelerometer + GPS speed delta events synced idempotently
             </p>

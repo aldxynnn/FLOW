@@ -184,7 +184,7 @@ export function TripsPage() {
                         <GpsSignalBadge trip={trip} nowMs={nowMs} />
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-flow-muted">
+                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                       {formatTimestamp(trip.lastLocationAt ?? trip.completedAt ?? trip.startedAt)}
                     </td>
                     <td className="px-4 py-3">

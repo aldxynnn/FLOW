@@ -12,12 +12,14 @@ function getAiStatusStyle(status: PodVerificationResponse['aiStatus']) {
     case 'VERIFIED':
       return {
         badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        iconClass: 'text-flow-green',
         label: 'VERIFIED',
         Icon: ShieldCheck
       };
     case 'REJECTED':
       return {
         badge: 'bg-red-50 text-red-800 border-red-200',
+        iconClass: 'text-red-600',
         label: 'REJECTED',
         Icon: ShieldX
       };
@@ -25,6 +27,7 @@ function getAiStatusStyle(status: PodVerificationResponse['aiStatus']) {
     default:
       return {
         badge: 'bg-amber-50 text-amber-800 border-amber-200',
+        iconClass: 'text-amber-600',
         label: 'NEEDS REVIEW',
         Icon: ShieldAlert
       };
@@ -67,12 +70,12 @@ export function PodVerificationBreakdownCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-flow-border-soft pb-3">
         <div className="flex items-center gap-2">
-          <AiIcon className="h-4 w-4 text-flow-green" />
+          <AiIcon className={`h-4 w-4 shrink-0 ${aiStyle.iconClass}`} />
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wide text-flow-ink">
               3-Layer Anti-Fraud POD Audit
             </h4>
-            <p className="text-[11px] text-flow-muted">
+            <p className="text-[11px] text-flow-muted tabular-nums">
               {verification.recipientName ? `Recipient: ${verification.recipientName} • ` : ''}
               {formatTimestamp(verification.auditedAt)}
             </p>

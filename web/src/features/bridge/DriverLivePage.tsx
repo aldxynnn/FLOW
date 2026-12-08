@@ -98,6 +98,7 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
   const watchIdRef = useRef<number | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const queueRef = useRef<DriverBridgeTelemetryRequest[]>(offlineQueue);
+  const flushingRef = useRef(false);
 
   useEffect(() => {
     queueRef.current = offlineQueue;
@@ -138,9 +139,10 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
 
   const flushOfflineQueue = useCallback(async () => {
     const pending = queueRef.current;
-    if (pending.length === 0 || flushingQueue) return;
+    if (pending.length === 0 || flushingRef.current) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
+    flushingRef.current = true;
     setFlushingQueue(true);
     try {
       const ack = await sendBridgeTelemetryBatch(token, pending);
@@ -149,9 +151,10 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
     } catch {
       // Keep items in queue for next retry
     } finally {
+      flushingRef.current = false;
       setFlushingQueue(false);
     }
-  }, [token, flushingQueue]);
+  }, [token]);
 
   // Listen to browser online/offline transitions and flush queue on reconnect
   useEffect(() => {
@@ -383,7 +386,7 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-flow-surface px-4 py-5 text-flow-ink">
+    <div className="min-h-screen bg-flow-surface px-4 pb-8 pt-5 text-flow-ink">
       <div className="mx-auto max-w-md space-y-4">
         {/* Header */}
         <header className="rounded-2xl border border-flow-border bg-white p-4 shadow-2xs">
@@ -412,9 +415,9 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
               {!isOnline ? 'Offline' : wsConnected ? 'Live Link' : 'REST Link'}
             </span>
           </div>
-          <div className="mt-2.5 flex items-center justify-between border-t border-flow-border-soft pt-2 text-[11px] text-flow-muted">
-            <span>Target: {session.destinationName}</span>
-            <span className="font-mono tabular-nums">{session.sessionId}</span>
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-flow-border-soft pt-2 text-[11px] text-flow-muted">
+            <span className="min-w-0 truncate">Target: {session.destinationName}</span>
+            <span className="shrink-0 font-mono tabular-nums">{session.sessionId}</span>
           </div>
         </header>
 
@@ -496,10 +499,17 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
                 <MapPin className="h-3 w-3 text-flow-green" />
                 Coords
               </div>
-              <div className="mt-1 font-mono text-[11px] font-bold text-flow-ink tabular-nums">
-                {telemetry
-                  ? `${telemetry.latitude.toFixed(4)}, ${telemetry.longitude.toFixed(4)}`
-                  : '—'}
+              <div className="mt-1 font-mono text-[11px] font-bold leading-tight text-flow-ink tabular-nums">
+                {telemetry ? (
+                  <>
+                    <span className="block">{telemetry.latitude.toFixed(4)}</span>
+                    <span className="block text-flow-ink-soft">
+                      {telemetry.longitude.toFixed(4)}
+                    </span>
+                  </>
+                ) : (
+                  '—'
+                )}
               </div>
             </div>
             <div className="rounded-xl border border-flow-border-soft bg-flow-surface p-2.5">
@@ -591,8 +601,10 @@ export function DriverLivePage({ token }: DriverLivePageProps) {
               onClick={() => cameraInputRef.current?.click()}
               className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-flow-green/60 bg-flow-green-soft/40 px-4 py-3 text-xs font-bold text-flow-green-dark transition hover:bg-flow-green-soft"
             >
-              <Camera className="h-4 w-4" />
-              {podFile ? `Captured: ${podFile.name}` : 'Capture POD Photo (Camera Only)'}
+              <Camera className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                {podFile ? `Captured: ${podFile.name}` : 'Capture POD Photo (Camera Only)'}
+              </span>
             </button>
 
             {podError && (

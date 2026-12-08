@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { createTrip } from '../../api/trips';
@@ -43,6 +43,15 @@ export function CreateTripModal({
     }
   });
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const availableVehicles = vehicles.filter((v) => v.status === 'AVAILABLE');
@@ -60,14 +69,23 @@ export function CreateTripModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create New Trip"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[1px]"
+    >
       <div className="w-full max-w-md rounded-2xl border border-flow-border bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between border-b border-flow-border-soft pb-3">
           <h3 className="text-base font-bold text-flow-ink">Create New Trip</h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-flow-muted hover:bg-flow-surface"
+            aria-label="Close modal"
+            className="rounded-lg p-1 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
           >
             <X className="h-4 w-4" />
           </button>

@@ -191,6 +191,9 @@ export function EngineeringXrayDrawer() {
       role="dialog"
       aria-modal="true"
       aria-label="Engineering X-Ray Telemetry Overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
     >
       <div className="flex h-full w-full max-w-2xl flex-col border-l border-flow-border bg-white shadow-xl">
         {/* Header */}
@@ -257,7 +260,7 @@ export function EngineeringXrayDrawer() {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               {(
                 metrics?.pipelineStages ?? [
                   { id: 'drivers', label: 'Drivers', status: 'IDLE' as XrayStageStatus, metric: '0 pings/s', detail: 'GPS ingestion' },
@@ -269,23 +272,26 @@ export function EngineeringXrayDrawer() {
               ).map((stage, idx, arr) => {
                 const styles = stageBadgeStyles(stage.status);
                 return (
-                  <div key={stage.id} className="flex items-center gap-2">
+                  <div key={stage.id} className="relative flex min-w-0 items-center">
                     <div
-                      className={`min-w-[106px] rounded-lg border px-2.5 py-2 ${styles.border} ${styles.bg}`}
+                      className={`w-full min-w-0 rounded-lg border px-2.5 py-2 ${styles.border} ${styles.bg}`}
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className={`h-2 w-2 rounded-full ${styles.dot}`} />
-                        <span className="text-[11px] font-bold text-flow-ink">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${styles.dot}`} />
+                        <span className="truncate text-[11px] font-bold text-flow-ink">
                           {stage.label}
                         </span>
                       </div>
-                      <div className={`mt-1 text-xs font-bold tabular-nums ${styles.text}`}>
+                      <div className={`mt-1 truncate text-xs font-bold tabular-nums ${styles.text}`}>
                         {stage.metric}
                       </div>
-                      <div className="text-[10px] text-flow-muted">{stage.detail}</div>
+                      <div className="truncate text-[10px] text-flow-muted">{stage.detail}</div>
                     </div>
                     {idx < arr.length - 1 && (
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-flow-muted" />
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="pointer-events-none -mr-1.5 ml-0.5 hidden h-3 w-3 shrink-0 text-flow-muted sm:block"
+                      />
                     )}
                   </div>
                 );
