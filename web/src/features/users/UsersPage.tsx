@@ -118,7 +118,8 @@ export function UsersPage() {
       </form>
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <table className="w-full border-collapse text-left text-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
           <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
             <tr>
               <th className="px-4 py-3">Username</th>
@@ -129,7 +130,7 @@ export function UsersPage() {
           </thead>
           <tbody className="divide-y divide-flow-border-soft">
             {(usersQuery.data ?? []).map((u) => (
-              <tr key={u.id}>
+              <tr key={u.id} className="hover:bg-flow-surface/70">
                 <td className="px-4 py-3 font-bold text-flow-ink">{u.username}</td>
                 <td className="px-4 py-3 font-medium text-flow-ink-soft">{u.role}</td>
                 <td className="px-4 py-3">
@@ -158,7 +159,8 @@ export function UsersPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

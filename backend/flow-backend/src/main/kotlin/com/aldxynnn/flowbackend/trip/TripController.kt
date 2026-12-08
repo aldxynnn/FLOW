@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
@@ -61,6 +62,12 @@ class TripController(private val service: TripService) {
     ): TripResponse = service.create(request)
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
+    @PostMapping("/{id}/tracking-token")
+    fun issueTrackingToken(
+        @PathVariable id: Long
+    ): TripResponse = service.issueTrackingToken(id)
+
+    @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
     @PostMapping("/{id}/assign")
     fun assign(
         @PathVariable id: Long,
@@ -94,8 +101,9 @@ class TripController(private val service: TripService) {
     fun location(
         @PathVariable id: Long,
         authentication: Authentication,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String? = null,
         @Valid @RequestBody request: LocationRequest
-    ): TripResponse = service.location(id, authentication.name, request)
+    ): TripResponse = service.location(id, authentication.name, request, idempotencyKey)
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping("/{id}/locations")
@@ -122,6 +130,8 @@ class TripController(private val service: TripService) {
         @RequestParam(required = false) notes: String?,
         @RequestParam(required = false) latitude: Double?,
         @RequestParam(required = false) longitude: Double?,
+        @RequestParam(required = false, defaultValue = "MOBILE_CAMERA") captureSource: String,
+        @RequestParam(required = false) cameraMetadata: String?,
         @RequestPart(value = "photo", required = false) photo: MultipartFile?
     ): TripPodResponse = service.submitPod(
         id = id,
@@ -130,7 +140,9 @@ class TripController(private val service: TripService) {
         notes = notes,
         latitude = latitude,
         longitude = longitude,
-        photo = photo
+        photo = photo,
+        captureSource = captureSource,
+        cameraMetadata = cameraMetadata
     )
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
@@ -149,6 +161,8 @@ class TripController(private val service: TripService) {
         val (contentType, bytes) = service.getPodPhoto(id, authentication.name, authentication.requireRole())
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(contentType))
+            .header("Content-Disposition", "inline")
+            .header("Cache-Control", "private, no-store")
             .body(bytes)
     }
 

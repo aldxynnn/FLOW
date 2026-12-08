@@ -5,6 +5,7 @@ import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.common.ConflictException
+import com.aldxynnn.flowbackend.pod.PodVerificationService
 import com.aldxynnn.flowbackend.vehicle.Vehicle
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
@@ -57,6 +58,9 @@ class TripServiceTest {
     @Mock
     lateinit var auditService: AuditService
 
+    @Mock
+    lateinit var podVerificationService: PodVerificationService
+
     private lateinit var service: TripService
     private lateinit var trip: Trip
     private lateinit var vehicle: Vehicle
@@ -75,7 +79,9 @@ class TripServiceTest {
             issues = issues,
             podStorage = podStorage,
             auditService = auditService,
-            meterRegistry = SimpleMeterRegistry()
+            meterRegistry = SimpleMeterRegistry(),
+            trackingTokenService = TrackingTokenService("test-jwt-secret-key-at-least-32-bytes-long-for-hmac"),
+            podVerificationService = podVerificationService
         )
 
         trip = Trip(

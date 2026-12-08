@@ -35,12 +35,13 @@ class LocalFilePodStorageService(
         require(!file.isEmpty) { "POD photo file must not be empty" }
         require(file.size <= MAX_BYTES) { "POD photo exceeds maximum allowed size of 5 MB" }
 
-        val contentType = file.contentType?.lowercase()?.trim()
+        val contentType = file.contentType?.substringBefore(';')?.lowercase()?.trim()
             ?: throw IllegalArgumentException("POD photo Content-Type is required")
         val ext = ALLOWED_MIME_TYPES[contentType]
             ?: throw IllegalArgumentException("Unsupported POD photo type: $contentType (allowed: JPEG, PNG, WEBP)")
 
         val bytes = file.bytes
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "POD photo exceeds maximum allowed size of 5 MB" }
         require(hasValidSignature(contentType, bytes)) {
             "POD photo file content does not match declared type $contentType"
         }
@@ -101,7 +102,7 @@ class LocalFilePodStorageService(
     }
 
     companion object {
-        private const val MAX_BYTES = 5L * 1024L * 1024L
+        const val MAX_BYTES = 5L * 1024L * 1024L
         private val ALLOWED_MIME_TYPES = mapOf(
             "image/jpeg" to "jpg",
             "image/png" to "png",

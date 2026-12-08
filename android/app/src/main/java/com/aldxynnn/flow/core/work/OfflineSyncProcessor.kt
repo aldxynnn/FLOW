@@ -57,10 +57,19 @@ class OfflineSyncProcessor @Inject constructor(
                             offlineQueue.deleteById(action.id)
                             continue
                         }
-                        val updated = api.updateLocation(
-                            action.tripId,
-                            LocationRequest(lat, lon)
+                        val payload = LocationRequest(
+                            latitude = lat,
+                            longitude = lon,
+                            speedKmh = action.speedKmh,
+                            harshBrakingCount = action.harshBrakingCount.takeIf { it > 0 },
+                            rapidAccelerationCount = action.rapidAccelerationCount.takeIf { it > 0 },
+                            overspeedCount = action.overspeedCount.takeIf { it > 0 }
                         )
+                        val updated = if (action.idempotencyKey != null) {
+                            api.updateLocation(action.tripId, payload, action.idempotencyKey)
+                        } else {
+                            api.updateLocation(action.tripId, payload)
+                        }
                         sessionStore.updateCachedTrip(updated)
                         offlineQueue.deleteById(action.id)
                     }

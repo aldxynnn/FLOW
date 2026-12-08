@@ -33,7 +33,7 @@ export function ConnectionBadge({
 
   return (
     <div
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${styles[status]}`}
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums ${styles[status]}`}
       data-testid="connection-badge"
     >
       <span className={`h-2 w-2 rounded-full ${dotStyles[status]}`} />

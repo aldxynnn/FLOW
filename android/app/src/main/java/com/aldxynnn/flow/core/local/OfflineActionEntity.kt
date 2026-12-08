@@ -44,5 +44,20 @@ data class OfflineActionEntity(
     val attempts: Int = 0,
 
     @ColumnInfo(name = "last_error")
-    val lastError: String? = null
+    val lastError: String? = null,
+
+    @ColumnInfo(name = "idempotency_key")
+    val idempotencyKey: String? = null,
+
+    @ColumnInfo(name = "speed_kmh")
+    val speedKmh: Double? = null,
+
+    @ColumnInfo(name = "harsh_braking_count")
+    val harshBrakingCount: Int = 0,
+
+    @ColumnInfo(name = "rapid_acceleration_count")
+    val rapidAccelerationCount: Int = 0,
+
+    @ColumnInfo(name = "overspeed_count")
+    val overspeedCount: Int = 0
 )

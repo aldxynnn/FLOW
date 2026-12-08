@@ -36,6 +36,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -285,7 +286,12 @@ class TripRepository @Inject constructor(
     suspend fun updateLocation(
         id: Long,
         latitude: Double,
-        longitude: Double
+        longitude: Double,
+        speedKmh: Double? = null,
+        harshBrakingCount: Int = 0,
+        rapidAccelerationCount: Int = 0,
+        overspeedCount: Int = 0,
+        localSafetyScore: Int? = null
     ): Result<Unit> = withContext(ioDispatcher) {
         runCatching<Unit> {
             require(latitude.isFinite() && latitude in -90.0..90.0) {
@@ -295,19 +301,50 @@ class TripRepository @Inject constructor(
                 "Longitude di luar range valid."
             }
 
+            val idempotencyKey = "loc-$id-${UUID.randomUUID()}"
+            val request = LocationRequest(
+                latitude = latitude,
+                longitude = longitude,
+                speedKmh = speedKmh,
+                harshBrakingCount = harshBrakingCount.takeIf { it > 0 },
+                rapidAccelerationCount = rapidAccelerationCount.takeIf { it > 0 },
+                overspeedCount = overspeedCount.takeIf { it > 0 },
+                localSafetyScore = localSafetyScore
+            )
+
             try {
-                val updated = api.updateLocation(id, LocationRequest(latitude, longitude))
+                val updated = api.updateLocation(id, request, idempotencyKey)
                 session.updateCachedTrip(updated)
                 _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude))
                 Unit
             } catch (_: IOException) {
-                offlineQueue.enqueueLocation(id, latitude, longitude, Instant.now().toString())
+                offlineQueue.enqueueLocation(
+                    tripId = id,
+                    latitude = latitude,
+                    longitude = longitude,
+                    recordedAtIso = Instant.now().toString(),
+                    idempotencyKey = idempotencyKey,
+                    speedKmh = speedKmh,
+                    harshBrakingCount = harshBrakingCount,
+                    rapidAccelerationCount = rapidAccelerationCount,
+                    overspeedCount = overspeedCount
+                )
                 syncScheduler.enqueue()
                 applyLocalLocation(id, latitude, longitude)
             } catch (error: HttpException) {
                 when {
                     error.code() in 500..599 || error.code() == 429 -> {
-                        offlineQueue.enqueueLocation(id, latitude, longitude, Instant.now().toString())
+                        offlineQueue.enqueueLocation(
+                            tripId = id,
+                            latitude = latitude,
+                            longitude = longitude,
+                            recordedAtIso = Instant.now().toString(),
+                            idempotencyKey = idempotencyKey,
+                            speedKmh = speedKmh,
+                            harshBrakingCount = harshBrakingCount,
+                            rapidAccelerationCount = rapidAccelerationCount,
+                            overspeedCount = overspeedCount
+                        )
                         syncScheduler.enqueue()
                         applyLocalLocation(id, latitude, longitude)
                     }

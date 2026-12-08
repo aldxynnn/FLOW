@@ -55,7 +55,7 @@ class JwtService @Autowired constructor(
             .payload
 
         val tokenType = payload["type"] as? String
-        require(tokenType == null || tokenType == ACCESS_TOKEN_TYPE) { "Invalid token type" }
+        require(tokenType == ACCESS_TOKEN_TYPE) { "Invalid token type" }
         return payload.subject
     }
 

@@ -1,5 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, X } from 'lucide-react';
+import { issueTripTrackingToken } from '../../api/ops';
 import { getTrip, getTripRoute } from '../../api/trips';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
@@ -15,6 +17,8 @@ export function TripDetailDrawer() {
   const selectedTripTab = useOpsStore((s) => s.selectedTripTab);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const closeTripDrawer = useOpsStore((s) => s.closeTripDrawer);
+  const addToast = useOpsStore((s) => s.addToast);
+  const queryClient = useQueryClient();
 
   const tripQuery = useQuery({
     queryKey: ['trip', selectedTripId],
@@ -28,6 +32,15 @@ export function TripDetailDrawer() {
     enabled: selectedTripId !== null && selectedTripTab === 'route'
   });
 
+  useEffect(() => {
+    if (selectedTripId === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeTripDrawer();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedTripId, closeTripDrawer]);
+
   if (selectedTripId === null) return null;
 
   const trip = tripQuery.data;
@@ -39,7 +52,15 @@ export function TripDetailDrawer() {
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30 backdrop-blur-[1px]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={trip ? `Trip details for ${trip.code}` : `Trip #${selectedTripId} details`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeTripDrawer();
+      }}
+      className="fixed inset-0 z-40 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
+    >
       <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-flow-border px-5 py-4">
           <div>
@@ -57,14 +78,48 @@ export function TripDetailDrawer() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={closeTripDrawer}
-            aria-label="Close trip details"
-            className="rounded-lg p-1.5 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {trip && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    let token = trip.trackingToken;
+                    if (!token) {
+                      const updated = await issueTripTrackingToken(trip.id);
+                      token = updated.trackingToken;
+                      void queryClient.invalidateQueries({ queryKey: ['trip', trip.id] });
+                      void queryClient.invalidateQueries({ queryKey: ['trips'] });
+                    }
+                    if (token) {
+                      window.open(
+                        `/track/${encodeURIComponent(token)}`,
+                        '_blank',
+                        'noopener,noreferrer'
+                      );
+                    }
+                  } catch (err) {
+                    addToast(
+                      err instanceof Error ? err.message : 'Unable to open customer view',
+                      'error'
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs font-semibold text-flow-green-dark hover:border-flow-green"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open Customer View
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={closeTripDrawer}
+              aria-label="Close trip details"
+              className="rounded-lg p-1.5 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex gap-1 border-b border-flow-border bg-flow-surface px-5 pt-2">
@@ -94,19 +149,19 @@ export function TripDetailDrawer() {
                 <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">Started</div>
-                    <div className="mt-0.5 font-medium text-flow-ink">
+                    <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
                       {formatTimestamp(trip.startedAt)}
                     </div>
                   </div>
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">Completed</div>
-                    <div className="mt-0.5 font-medium text-flow-ink">
+                    <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
                       {formatTimestamp(trip.completedAt)}
                     </div>
                   </div>
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">ETA</div>
-                    <div className="mt-0.5 font-medium text-flow-ink">
+                    <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
                       {trip.etaMinutes} min
                     </div>
                   </div>

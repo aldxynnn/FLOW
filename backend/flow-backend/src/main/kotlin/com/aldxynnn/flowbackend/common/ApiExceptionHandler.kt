@@ -1,9 +1,11 @@
 package com.aldxynnn.flowbackend.common
 
+import com.aldxynnn.flowbackend.common.ratelimit.RateLimitExceededException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -95,6 +97,10 @@ class ApiExceptionHandler {
     fun notFound(ex: NoSuchElementException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.message ?: "Not found", request)
 
+    @ExceptionHandler(GoneException::class)
+    fun gone(ex: GoneException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.GONE, "TRACKING_LINK_EXPIRED", ex.message ?: "Resource has expired", request)
+
     @ExceptionHandler(ConflictException::class, IllegalStateException::class)
     fun conflict(ex: RuntimeException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.CONFLICT, "CONFLICT", ex.message ?: "Request conflicts with current state", request)
@@ -106,6 +112,19 @@ class ApiExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException::class)
     fun payloadTooLarge(ex: MaxUploadSizeExceededException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Uploaded file exceeds maximum allowed size", request)
+
+    @ExceptionHandler(RateLimitExceededException::class)
+    fun tooManyRequests(ex: RateLimitExceededException, request: HttpServletRequest): ResponseEntity<ApiError> {
+        val response = build(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            ex.message ?: "Too many requests",
+            request
+        )
+        return ResponseEntity.status(response.statusCode)
+            .header(HttpHeaders.RETRY_AFTER, ex.retryAfterSeconds.toString())
+            .body(response.body)
+    }
 
     @ExceptionHandler(Exception::class)
     fun internalError(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> {

@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.aldxynnn"
-version = "1.0.0"
+version = "2.0.0"
 
 description = "FLOW Fleet & Operations Platform backend"
 
@@ -19,6 +19,9 @@ java {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions {
+        freeCompilerArgs.add("-Xannotation-default-target=param-property")
+    }
 }
 
 repositories {

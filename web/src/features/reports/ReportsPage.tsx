@@ -144,7 +144,7 @@ export function ReportsPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="border-b border-flow-border-soft bg-flow-surface px-4 py-2.5 text-xs font-semibold text-flow-muted">
+        <div className="border-b border-flow-border-soft bg-flow-surface px-4 py-2.5 text-xs font-semibold text-flow-muted tabular-nums">
           Preview: {filtered.length} matching trip{filtered.length === 1 ? '' : 's'}
         </div>
         <div className="overflow-x-auto">
@@ -169,7 +169,7 @@ export function ReportsPage() {
                 </tr>
               ) : (
                 filtered.map((trip) => (
-                  <tr key={trip.id}>
+                  <tr key={trip.id} className="hover:bg-flow-surface/70">
                     <td className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
                     <td className="px-4 py-3 text-flow-ink-soft">
                       {trip.origin} → {trip.destination}
@@ -179,10 +179,10 @@ export function ReportsPage() {
                     <td className="px-4 py-3">
                       <TripStatusBadge status={trip.status} />
                     </td>
-                    <td className="px-4 py-3 text-flow-muted">
+                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                       {formatTimestamp(trip.startedAt)}
                     </td>
-                    <td className="px-4 py-3 text-flow-muted">
+                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                       {formatTimestamp(trip.completedAt)}
                     </td>
                   </tr>

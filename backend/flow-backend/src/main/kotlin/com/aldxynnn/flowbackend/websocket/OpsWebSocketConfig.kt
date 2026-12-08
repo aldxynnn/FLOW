@@ -3,6 +3,10 @@ package com.aldxynnn.flowbackend.websocket
 import com.aldxynnn.flowbackend.auth.JwtService
 import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.auth.WebSocketTicketService
+import com.aldxynnn.flowbackend.bridge.DriverBridgeService
+import com.aldxynnn.flowbackend.bridge.DriverBridgeTelemetryRequest
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpHeaders
@@ -29,19 +33,99 @@ class OpsWebSocketConfig(
     private val jwtService: JwtService,
     private val users: UserRepository,
     private val ticketService: WebSocketTicketService,
+    private val driverBridgeService: DriverBridgeService,
+    private val objectMapper: ObjectMapper,
     @Value("\${flow.websocket.allowed-origins}") private val allowedOrigins: String
 ) : WebSocketConfigurer {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     override fun registerWebSocketHandlers(registry: WebSocketHandlerRegistry) {
-        val handler = object : TextWebSocketHandler() {
+        val origins = allowedOrigins.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray()
+
+        val opsHandler = object : TextWebSocketHandler() {
             override fun afterConnectionEstablished(session: WebSocketSession) { broadcaster.register(session) }
             override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) { broadcaster.remove(session) }
             override fun handleTextMessage(session: WebSocketSession, message: TextMessage) { /* read-only channel */ }
         }
 
-        registry.addHandler(handler, "/ws/ops")
+        registry.addHandler(opsHandler, "/ws/ops")
             .addInterceptors(AuthHandshakeInterceptor(jwtService, users, ticketService))
-            .setAllowedOriginPatterns(*allowedOrigins.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray())
+            .setAllowedOriginPatterns(*origins)
+
+        val bridgeHandler = object : TextWebSocketHandler() {
+            override fun afterConnectionEstablished(session: WebSocketSession) {
+                val token = session.attributes["bridgeToken"] as? String ?: return
+                runCatching { driverBridgeService.markConnected(token) }
+            }
+
+            override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) {
+                val token = session.attributes["bridgeToken"] as? String ?: return
+                runCatching { driverBridgeService.markDisconnected(token) }
+            }
+
+            override fun handleTextMessage(session: WebSocketSession, message: TextMessage) {
+                val token = session.attributes["bridgeToken"] as? String ?: return
+                runCatching {
+                    val ping = objectMapper.readValue(message.payload, DriverBridgeTelemetryRequest::class.java)
+                    val ack = driverBridgeService.ingestTelemetry(token, listOf(ping))
+                    if (session.isOpen) {
+                        session.sendMessage(TextMessage(objectMapper.writeValueAsString(ack)))
+                    }
+                }.onFailure { ex ->
+                    log.debug("Rejected driver-bridge WS frame: {}", ex.message)
+                }
+            }
+        }
+
+        registry.addHandler(bridgeHandler, "/ws/driver-bridge")
+            .addInterceptors(DriverBridgeHandshakeInterceptor(driverBridgeService))
+            .setAllowedOriginPatterns(*origins)
     }
+}
+
+private class DriverBridgeHandshakeInterceptor(
+    private val driverBridgeService: DriverBridgeService
+) : HandshakeInterceptor {
+    override fun beforeHandshake(
+        request: ServerHttpRequest,
+        response: ServerHttpResponse,
+        wsHandler: WebSocketHandler,
+        attributes: MutableMap<String, Any>
+    ): Boolean {
+        val token = parseQueryParam(request.uri, "token")
+        if (token.isNullOrBlank()) {
+            response.setStatusCode(HttpStatus.UNAUTHORIZED)
+            return false
+        }
+        val valid = runCatching {
+            val state = driverBridgeService.requireValidSession(token)
+            attributes["bridgeToken"] = token
+            attributes["bridgeSessionId"] = state.sessionId
+            true
+        }.getOrDefault(false)
+
+        if (!valid) {
+            response.setStatusCode(HttpStatus.UNAUTHORIZED)
+        }
+        return valid
+    }
+
+    override fun afterHandshake(
+        request: ServerHttpRequest,
+        response: ServerHttpResponse,
+        wsHandler: WebSocketHandler,
+        exception: Exception?
+    ) = Unit
+
+    private fun parseQueryParam(uri: URI, name: String): String? =
+        uri.rawQuery?.split('&')?.mapNotNull { part ->
+            val pair = part.split('=', limit = 2)
+            if (pair.firstOrNull() == name) {
+                pair.getOrNull(1)?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
+            } else {
+                null
+            }
+        }?.firstOrNull()
 }
 
 private class AuthHandshakeInterceptor(
@@ -70,8 +154,12 @@ private class AuthHandshakeInterceptor(
             return false
         }
 
-        val token = request.headers.getFirst(HttpHeaders.AUTHORIZATION)?.removePrefix("Bearer ")?.trim()
-            ?: parseQueryParam(request.uri, "access_token")
+        // JWTs are never accepted via query string (they leak into proxy/access logs);
+        // browsers use single-use tickets, native clients may send an Authorization header.
+        val token = request.headers.getFirst(HttpHeaders.AUTHORIZATION)
+            ?.takeIf { it.startsWith("Bearer ") }
+            ?.removePrefix("Bearer ")
+            ?.trim()
         if (token.isNullOrBlank()) {
             response.setStatusCode(HttpStatus.UNAUTHORIZED)
             return false

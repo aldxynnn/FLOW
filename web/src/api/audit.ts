@@ -1,5 +1,10 @@
 import { apiRequest } from './client';
-import type { AuditLogFilter, AuditLogResponse, PageResponse } from './types';
+import type {
+  AuditChainVerificationResponse,
+  AuditLogFilter,
+  AuditLogResponse,
+  PageResponse
+} from './types';
 
 export function listAuditLogs(
   filter: AuditLogFilter = {}
@@ -16,4 +21,8 @@ export function listAuditLogs(
   return apiRequest<PageResponse<AuditLogResponse>>(
     `/audit-logs?${params.toString()}`
   );
+}
+
+export function verifyAuditChain(): Promise<AuditChainVerificationResponse> {
+  return apiRequest<AuditChainVerificationResponse>('/audit/verify-chain');
 }

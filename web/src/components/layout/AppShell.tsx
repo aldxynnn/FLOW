@@ -3,9 +3,11 @@ import {
   Activity,
   Bell,
   ClipboardList,
+  Cpu,
   FileBarChart2,
   LayoutDashboard,
   LogOut,
+  Mic,
   RefreshCw,
   Route,
   Truck,
@@ -15,9 +17,11 @@ import {
 import { logout } from '../../api/auth';
 import {
   canManageUsers,
+  canOperateSimulator,
   canViewAuditLogs,
   canViewReports,
-  canViewVehicles
+  canViewVehicles,
+  canViewXray
 } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { type NavView, useOpsStore } from '../../stores/opsStore';
@@ -47,6 +51,8 @@ export function AppShell({
   const dismissIssueAlert = useOpsStore((s) => s.dismissIssueAlert);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
+  const setAiPaletteOpen = useOpsStore((s) => s.setAiPaletteOpen);
+  const toggleXrayDrawer = useOpsStore((s) => s.toggleXrayDrawer);
 
   const navItems: { id: NavView; label: string; icon: ReactNode; visible: boolean }[] = [
     {
@@ -93,6 +99,10 @@ export function AppShell({
     }
   ];
 
+  const activeNavLabel =
+    navItems.find((item) => item.id === activeView)?.label ??
+    activeView.replace('-', ' ');
+
   const handleLogout = async () => {
     try {
       await logout({ refreshToken: refreshToken ?? undefined });
@@ -107,16 +117,27 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-flow-bg md:grid md:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="flex flex-col border-b border-flow-border bg-white px-4 py-5 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r">
-        <div className="flex items-center gap-3 px-1">
-          <img
-            src="/assets/flow_logo.png"
-            alt="FLOW"
-            className="h-9 w-9 rounded-xl object-contain"
-          />
-          <div>
-            <div className="text-sm font-bold tracking-wider text-flow-ink">FLOW</div>
-            <div className="text-[11px] text-flow-muted">Fleet &amp; Operations</div>
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-3">
+            <img
+              src="/assets/flow_logo.png"
+              alt="FLOW"
+              className="h-9 w-9 rounded-xl object-contain"
+            />
+            <div>
+              <div className="text-sm font-bold tracking-wider text-flow-ink">FLOW</div>
+              <div className="text-[11px] text-flow-muted">Fleet &amp; Operations</div>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-red-50 hover:text-flow-danger md:hidden"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
+          </button>
         </div>
 
         <nav className="mt-6 flex flex-wrap gap-1 md:flex-col">
@@ -163,13 +184,43 @@ export function AppShell({
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-flow-border bg-white/95 px-5 py-3 backdrop-blur">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-flow-border bg-white/95 px-5 py-3 backdrop-blur">
           <div className="flex items-center gap-2 text-sm font-semibold text-flow-ink">
             <Activity className="h-4 w-4 text-flow-green" />
-            <span className="capitalize">{activeView.replace('-', ' ')}</span>
+            <span>{activeNavLabel}</span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {canOperateSimulator(user?.role) && (
+              <button
+                type="button"
+                onClick={() => setAiPaletteOpen(true)}
+                title="Open Voice & AI Command Dispatcher (Ctrl+K)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs font-semibold text-flow-ink transition hover:border-flow-green hover:bg-flow-green-soft hover:text-flow-green-dark"
+              >
+                <Mic className="h-3.5 w-3.5 text-flow-green" />
+                <span>AI Dispatch</span>
+                <kbd className="hidden rounded border border-flow-border bg-white px-1 py-0.5 text-[10px] font-medium text-flow-muted sm:inline">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
+
+            {canViewXray(user?.role) && (
+              <button
+                type="button"
+                onClick={toggleXrayDrawer}
+                title="Toggle Engineering X-Ray Overlay (Ctrl+Shift+X)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-semibold text-flow-ink transition hover:border-slate-400 hover:bg-flow-surface"
+              >
+                <Cpu className="h-3.5 w-3.5 text-slate-700" />
+                <span>X-Ray</span>
+                <kbd className="hidden rounded border border-flow-border bg-flow-surface px-1 py-0.5 text-[10px] font-medium text-flow-muted lg:inline">
+                  Ctrl+Shift+X
+                </kbd>
+              </button>
+            )}
+
             {issueAlerts.length > 0 && (
               <button
                 type="button"
@@ -180,7 +231,7 @@ export function AppShell({
                     openTripDrawer(first.tripId, 'issues');
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 tabular-nums hover:bg-red-100"
               >
                 <Bell className="h-3.5 w-3.5" />
                 {issueAlerts.length} Alert{issueAlerts.length > 1 ? 's' : ''}

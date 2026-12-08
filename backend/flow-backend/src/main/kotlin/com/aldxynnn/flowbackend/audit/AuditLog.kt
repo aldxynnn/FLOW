@@ -8,6 +8,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.Table
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 @Entity
 @Table(
@@ -16,7 +17,8 @@ import java.time.Instant
         Index(name = "idx_audit_logs_created_at", columnList = "created_at"),
         Index(name = "idx_audit_logs_actor_time", columnList = "actor_username,created_at"),
         Index(name = "idx_audit_logs_entity", columnList = "entity_type,entity_id"),
-        Index(name = "idx_audit_logs_action", columnList = "action")
+        Index(name = "idx_audit_logs_action", columnList = "action"),
+        Index(name = "idx_audit_logs_entry_hash", columnList = "entry_hash")
     ]
 )
 class AuditLog(
@@ -46,5 +48,11 @@ class AuditLog(
     var ipAddress: String? = null,
 
     @Column(name = "created_at", nullable = false)
-    var createdAt: Instant = Instant.now()
+    var createdAt: Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS),
+
+    @Column(name = "prev_hash", length = 64)
+    var prevHash: String? = null,
+
+    @Column(name = "entry_hash", length = 64)
+    var entryHash: String? = null
 )

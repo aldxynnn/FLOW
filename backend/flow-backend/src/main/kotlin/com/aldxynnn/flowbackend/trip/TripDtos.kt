@@ -1,5 +1,6 @@
 package com.aldxynnn.flowbackend.trip
 
+import com.aldxynnn.flowbackend.pod.PodVerificationResponse
 import com.aldxynnn.flowbackend.websocket.DriverScopedEvent
 import jakarta.validation.constraints.DecimalMax
 import jakarta.validation.constraints.DecimalMin
@@ -30,7 +31,25 @@ data class LocationRequest(
     val latitude: Double,
     @field:DecimalMin("-180.0")
     @field:DecimalMax("180.0")
-    val longitude: Double
+    val longitude: Double,
+    @field:DecimalMin("-40.0")
+    @field:DecimalMax("60.0")
+    val cargoTempCelsius: Double? = null,
+    val doorOpen: Boolean? = null,
+    @field:DecimalMin("0.0")
+    @field:DecimalMax("100.0")
+    val fuelPercent: Double? = null,
+    @field:DecimalMin("0.0")
+    @field:DecimalMax("300.0")
+    val speedKmh: Double? = null,
+    @field:PositiveOrZero
+    val harshBrakingCount: Int? = null,
+    @field:PositiveOrZero
+    val rapidAccelerationCount: Int? = null,
+    @field:PositiveOrZero
+    val overspeedCount: Int? = null,
+    @field:PositiveOrZero
+    val localSafetyScore: Int? = null
 )
 
 data class TripLocationResponse(
@@ -72,7 +91,9 @@ data class TripResponse(
     val completedAt: Instant?,
     val latitude: Double?,
     val longitude: Double?,
-    val lastLocationAt: Instant?
+    val lastLocationAt: Instant?,
+    val trackingToken: String? = null,
+    val trackingTokenExpiresAt: Instant? = null
 ) : DriverScopedEvent {
     companion object {
         fun from(trip: Trip) = TripResponse(
@@ -88,7 +109,9 @@ data class TripResponse(
             completedAt = trip.completedAt,
             latitude = trip.latitude,
             longitude = trip.longitude,
-            lastLocationAt = trip.lastLocationAt
+            lastLocationAt = trip.lastLocationAt,
+            trackingToken = trip.trackingToken,
+            trackingTokenExpiresAt = trip.trackingTokenExpiresAt
         )
     }
 }
@@ -106,10 +129,15 @@ data class TripPodResponse(
     val latitude: Double?,
     val longitude: Double?,
     val submittedBy: String,
-    val submittedAt: Instant
+    val submittedAt: Instant,
+    val verification: PodVerificationResponse? = null
 ) : DriverScopedEvent {
     companion object {
-        fun from(pod: TripPod, driverUsername: String) = TripPodResponse(
+        fun from(
+            pod: TripPod,
+            driverUsername: String,
+            verification: PodVerificationResponse? = null
+        ) = TripPodResponse(
             id = requireNotNull(pod.id),
             tripId = pod.tripId,
             driverUsername = driverUsername,
@@ -122,7 +150,8 @@ data class TripPodResponse(
             latitude = pod.latitude,
             longitude = pod.longitude,
             submittedBy = pod.submittedBy,
-            submittedAt = pod.submittedAt
+            submittedAt = pod.submittedAt,
+            verification = verification
         )
     }
 }

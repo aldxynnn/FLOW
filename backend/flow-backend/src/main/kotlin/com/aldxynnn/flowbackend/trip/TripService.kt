@@ -3,7 +3,15 @@ package com.aldxynnn.flowbackend.trip
 import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
 import com.aldxynnn.flowbackend.common.ConflictException
+import com.aldxynnn.flowbackend.geofence.GeofenceService
+import com.aldxynnn.flowbackend.ops.BufferedTelemetryEntry
+import com.aldxynnn.flowbackend.ops.TelemetryBatchWriter
+import com.aldxynnn.flowbackend.pod.PodAuditRequest
+import com.aldxynnn.flowbackend.pod.PodVerificationService
+import com.aldxynnn.flowbackend.safety.DriverSafetyService
+import com.aldxynnn.flowbackend.safety.SafetyTelemetryDelta
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
@@ -36,7 +44,13 @@ class TripService(
     private val issues: TripIssueRepository,
     private val podStorage: PodStorageService,
     private val auditService: AuditService,
-    private val meterRegistry: MeterRegistry
+    private val meterRegistry: MeterRegistry,
+    private val trackingTokenService: TrackingTokenService,
+    private val podVerificationService: PodVerificationService,
+    private val geofenceService: GeofenceService? = null,
+    private val coldChainAnomalyService: ColdChainAnomalyService? = null,
+    private val telemetryBatchWriter: TelemetryBatchWriter? = null,
+    private val driverSafetyService: DriverSafetyService? = null
 ) {
     @Transactional(readOnly = true)
     fun listFor(username: String, role: Role): List<TripResponse> {
@@ -67,6 +81,7 @@ class TripService(
         require(vehicle.status == VehicleStatus.AVAILABLE) { "Vehicle is not available" }
         val suffix = UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
         val code = "TRP-${System.currentTimeMillis()}-$suffix"
+        val now = Instant.now()
         val trip = trips.save(
             Trip(
                 code = code,
@@ -74,7 +89,9 @@ class TripService(
                 destination = request.destination.trim(),
                 vehiclePlate = normalizedPlate,
                 driverUsername = request.driverUsername.trim(),
-                etaMinutes = request.etaMinutes ?: 0
+                etaMinutes = request.etaMinutes ?: 0,
+                trackingToken = trackingTokenService.generateToken(),
+                trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
             )
         )
         vehicle.status = VehicleStatus.ON_TRIP
@@ -88,6 +105,25 @@ class TripService(
             details = "Created trip ${trip.code} (${trip.vehiclePlate} -> ${trip.driverUsername})"
         )
         return TripResponse.from(trip).also { broadcastAfterCommit("trip.created", it) }
+    }
+
+    @Transactional
+    fun issueTrackingToken(id: Long): TripResponse {
+        val trip = get(id)
+        val now = Instant.now()
+        val existingExpiry = trip.trackingTokenExpiresAt
+        if (trip.trackingToken.isNullOrBlank() || (existingExpiry != null && existingExpiry.isBefore(now))) {
+            trip.trackingToken = trackingTokenService.generateToken()
+            trip.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            trips.save(trip)
+            auditService.record(
+                action = "TRIP_TRACKING_TOKEN_ISSUED",
+                entityType = "TRIP",
+                entityId = trip.id?.toString(),
+                details = "Issued public tracking link for ${trip.code}"
+            )
+        }
+        return TripResponse.from(trip)
     }
 
     @Transactional
@@ -191,23 +227,99 @@ class TripService(
     }
 
     @Transactional
-    fun location(id: Long, username: String, request: LocationRequest): TripResponse {
+    fun location(
+        id: Long,
+        username: String,
+        request: LocationRequest,
+        idempotencyKey: String? = null
+    ): TripResponse {
         val trip = get(id)
         ensureAssignedDriver(trip, username)
         require(trip.status == TripStatus.IN_PROGRESS) { "Location can only be updated for an active trip" }
         validateCoordinates(request.latitude, request.longitude)
         val now = Instant.now()
+        val tripId = requireNotNull(trip.id)
+
+        // Idempotent retry protection: never double-count safety events or duplicate buffered points
+        if (driverSafetyService != null && !idempotencyKey.isNullOrBlank()) {
+            val claimed = driverSafetyService.claimIdempotencyKey(idempotencyKey, username, tripId, now)
+            if (!claimed) {
+                return TripResponse.from(trip)
+            }
+        }
+
         trip.latitude = request.latitude
         trip.longitude = request.longitude
         trip.lastLocationAt = now
-        locationHistory.save(
-            TripLocation(
-                tripId = requireNotNull(trip.id),
+        if (telemetryBatchWriter != null) {
+            telemetryBatchWriter.enqueue(
+                BufferedTelemetryEntry(
+                    source = "DRIVER_API",
+                    tripId = tripId,
+                    subjectId = "TRIP-$tripId",
+                    latitude = request.latitude,
+                    longitude = request.longitude,
+                    recordedAt = now,
+                    cargoTempCelsius = request.cargoTempCelsius,
+                    doorOpen = request.doorOpen,
+                    fuelPercent = request.fuelPercent
+                )
+            )
+        } else {
+            locationHistory.save(
+                TripLocation(
+                    tripId = tripId,
+                    latitude = request.latitude,
+                    longitude = request.longitude,
+                    recordedAt = now,
+                    cargoTempCelsius = request.cargoTempCelsius,
+                    doorOpen = request.doorOpen,
+                    fuelPercent = request.fuelPercent
+                )
+            )
+            Unit
+        }
+
+        runCatching {
+            driverSafetyService?.recordTelemetrySafety(
+                driverUsername = username,
+                delta = SafetyTelemetryDelta(
+                    harshBrakingCount = request.harshBrakingCount ?: 0,
+                    rapidAccelerationCount = request.rapidAccelerationCount ?: 0,
+                    overspeedCount = request.overspeedCount ?: 0
+                ),
+                now = now
+            )
+        }
+
+        val containingGeofences = runCatching {
+            geofenceService?.evaluateTelemetry(
+                subjectId = "TRIP-${trip.id}",
+                vehiclePlate = trip.vehiclePlate,
+                tripCode = trip.code,
                 latitude = request.latitude,
                 longitude = request.longitude,
-                recordedAt = now
-            )
-        )
+                now = now
+            ) ?: emptyList()
+        }.getOrDefault(emptyList())
+
+        if (request.cargoTempCelsius != null || request.doorOpen == true) {
+            runCatching {
+                coldChainAnomalyService?.evaluateTelemetry(
+                    subjectId = "TRIP-${trip.id}",
+                    vehiclePlate = trip.vehiclePlate,
+                    tripCode = trip.code,
+                    isColdChain = request.cargoTempCelsius != null,
+                    latitude = request.latitude,
+                    longitude = request.longitude,
+                    cargoTempCelsius = request.cargoTempCelsius,
+                    doorOpen = request.doorOpen,
+                    fuelPercent = request.fuelPercent,
+                    containingGeofences = containingGeofences,
+                    now = now
+                )
+            }
+        }
         meterRegistry.counter("flow.trips.locations.total").increment()
         return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.location", it) }
     }
@@ -218,9 +330,15 @@ class TripService(
         if (role == Role.DRIVER) {
             ensureAssignedDriver(trip, username)
         }
-        val history = locationHistory.findAllByTripIdOrderByRecordedAtAsc(id)
-        if (history.isNotEmpty()) {
-            return history.map(TripLocationResponse::from)
+        val persisted = locationHistory.findAllByTripIdOrderByRecordedAtAsc(id)
+        val pending = telemetryBatchWriter?.pendingLocationsForTrip(id).orEmpty()
+        val combined = if (pending.isEmpty()) {
+            persisted
+        } else {
+            (persisted + pending).sortedBy { it.recordedAt }
+        }
+        if (combined.isNotEmpty()) {
+            return combined.map(TripLocationResponse::from)
         }
 
         val latitude = trip.latitude
@@ -269,7 +387,9 @@ class TripService(
         notes: String?,
         latitude: Double?,
         longitude: Double?,
-        photo: MultipartFile?
+        photo: MultipartFile?,
+        captureSource: String = "MOBILE_CAMERA",
+        cameraMetadata: String? = null
     ): TripPodResponse {
         val trip = get(id)
         ensureAssignedDriver(trip, username)
@@ -284,8 +404,13 @@ class TripService(
             require(latitude != null && longitude != null) { "Both latitude and longitude are required together" }
             validateCoordinates(latitude, longitude)
         }
+        val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        require(cleanNotes == null || cleanNotes.length <= MAX_POD_NOTES_LENGTH) {
+            "POD notes must be at most $MAX_POD_NOTES_LENGTH characters"
+        }
 
         val existing = pods.findByTripId(id)
+        val photoBytes = if (photo != null && !photo.isEmpty) photo.bytes else null
         val storedPhoto = if (photo != null && !photo.isEmpty) {
             podStorage.store(id, photo)
         } else {
@@ -299,7 +424,7 @@ class TripService(
         )
         val oldPhotoPath = pod.photoPath
         pod.recipientName = cleanRecipient
-        pod.notes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        pod.notes = cleanNotes
         pod.latitude = latitude
         pod.longitude = longitude
         pod.submittedBy = username
@@ -310,7 +435,13 @@ class TripService(
             pod.photoSizeBytes = storedPhoto.sizeBytes
         }
 
-        val saved = pods.save(pod)
+        val saved = try {
+            pods.save(pod)
+        } catch (ex: RuntimeException) {
+            // Never leave orphaned uploads on disk when persisting the POD fails.
+            storedPhoto?.let { runCatching { podStorage.deleteIfExists(it.relativePath) } }
+            throw ex
+        }
         if (storedPhoto != null && oldPhotoPath != null && oldPhotoPath != storedPhoto.relativePath) {
             runCatching { podStorage.deleteIfExists(oldPhotoPath) }
         }
@@ -322,7 +453,34 @@ class TripService(
             details = "Submitted POD for ${trip.code} (recipient=${saved.recipientName}, hasPhoto=${saved.photoPath != null})"
         )
 
-        val response = TripPodResponse.from(saved, trip.driverUsername)
+        val destCoords = podVerificationService.resolveDestinationCoordinates(
+            destination = trip.destination,
+            fallbackLat = trip.latitude,
+            fallbackLng = trip.longitude
+        )
+        val effectiveMeta = cameraMetadata?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (storedPhoto != null) "source=$captureSource;mime=${storedPhoto.contentType};size=${storedPhoto.sizeBytes}" else null
+
+        val verification = podVerificationService.runAndPersist(
+            PodAuditRequest(
+                tripId = id,
+                podId = saved.id,
+                recipientName = saved.recipientName,
+                driverUsername = trip.driverUsername,
+                captureLatitude = latitude ?: trip.latitude,
+                captureLongitude = longitude ?: trip.longitude,
+                destinationLatitude = destCoords?.lat,
+                destinationLongitude = destCoords?.lng,
+                captureSource = captureSource,
+                cameraMetadata = effectiveMeta,
+                imageBytes = photoBytes,
+                contentType = storedPhoto?.contentType,
+                photoPath = storedPhoto?.relativePath,
+                waybillHint = trip.code
+            )
+        )
+
+        val response = TripPodResponse.from(saved, trip.driverUsername, verification)
         broadcastAfterCommit("trip.pod", response)
         return response
     }
@@ -334,7 +492,8 @@ class TripService(
             ensureAssignedDriver(trip, username)
         }
         val pod = pods.findByTripId(id) ?: throw NoSuchElementException("Proof of delivery not found")
-        return TripPodResponse.from(pod, trip.driverUsername)
+        val verification = podVerificationService.latestForTrip(id)
+        return TripPodResponse.from(pod, trip.driverUsername, verification)
     }
 
     @Transactional(readOnly = true)
@@ -571,5 +730,6 @@ class TripService(
             TripStatus.CANCELLED
         )
         private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
+        const val MAX_POD_NOTES_LENGTH = 1000
     }
 }

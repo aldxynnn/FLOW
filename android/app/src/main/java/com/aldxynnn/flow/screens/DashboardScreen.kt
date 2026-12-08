@@ -1,5 +1,6 @@
 package com.aldxynnn.flow.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.core.network.DashboardSummary
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.session.Session
@@ -45,6 +47,8 @@ fun DashboardScreen(
     summary: DashboardSummary?,
     loading: Boolean,
     message: String?,
+    pendingOfflineCount: Int = 0,
+    safetyState: DrivingSafetyState = DrivingSafetyState(),
     onRefresh: () -> Unit,
     onOpenTrip: (Trip) -> Unit,
     onDismissMessage: () -> Unit
@@ -119,6 +123,13 @@ fun DashboardScreen(
                     active = active,
                     trips = trips,
                     onOpenTrip = onOpenTrip
+                )
+            }
+
+            item {
+                DriverOfflineSyncAndSafetyCard(
+                    pendingOfflineCount = pendingOfflineCount,
+                    safetyState = safetyState
                 )
             }
 
@@ -437,7 +448,10 @@ private fun Metric(
                 text = value,
                 color = DashboardInk,
                 fontSize = 26.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFeatureSettings = "tnum"
+                )
             )
         }
     }
@@ -867,5 +881,156 @@ private fun MessageCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DriverOfflineSyncAndSafetyCard(
+    pendingOfflineCount: Int,
+    safetyState: DrivingSafetyState
+) {
+    val scoreColor = when {
+        safetyState.safetyScore >= 85 -> DashboardGreen
+        safetyState.safetyScore >= 70 -> Color(0xFFB45309)
+        else -> Color(0xFFB91C1C)
+    }
+    val scoreBg = when {
+        safetyState.safetyScore >= 85 -> DashboardGreenSoft
+        safetyState.safetyScore >= 70 -> Color(0xFFFEF3C7)
+        else -> Color(0xFFFEE2E2)
+    }
+    val syncColor = if (pendingOfflineCount == 0) DashboardGreen else Color(0xFFB45309)
+    val syncLabel = if (pendingOfflineCount == 0) {
+        "Synced · Idempotent"
+    } else {
+        "$pendingOfflineCount queued offline"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = DashboardWhite,
+        border = BorderStroke(1.dp, DashboardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Offline Sync & Safety Score",
+                        color = DashboardInk,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (safetyState.sensorActive) {
+                            "Edge telematics active (accelerometer + GPS)"
+                        } else {
+                            "Edge telematics ready for active trip"
+                        },
+                        color = DashboardMuted,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = scoreBg
+                ) {
+                    Text(
+                        text = "${safetyState.safetyScore} / 100",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = scoreColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SafetyMetricTile(
+                    label = "Harsh Brake",
+                    value = safetyState.harshBrakingTotal.toString(),
+                    modifier = Modifier.weight(1f)
+                )
+                SafetyMetricTile(
+                    label = "Rapid Accel",
+                    value = safetyState.rapidAccelerationTotal.toString(),
+                    modifier = Modifier.weight(1f)
+                )
+                SafetyMetricTile(
+                    label = "Overspeed",
+                    value = safetyState.overspeedTotal.toString(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DashboardBackground)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Offline Room Queue",
+                    color = DashboardInkSoft,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = syncLabel,
+                    color = syncColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafetyMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(DashboardBackground)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            color = DashboardMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = value,
+            color = DashboardInk,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+        )
     }
 }

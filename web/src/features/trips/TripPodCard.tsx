@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Camera, MapPin, PackageCheck, UserCheck } from 'lucide-react';
 import { getTripPod, getTripPodPhotoBlob } from '../../api/trips';
 import { formatBytes, formatTimestamp } from '../../lib/format';
+import { PodVerificationBreakdownCard } from './PodVerificationBreakdownCard';
 
 interface TripPodCardProps {
   tripId: number;
@@ -99,14 +100,14 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
           </div>
           <div>
             <dt className="text-flow-muted">Submitted By / At</dt>
-            <dd className="mt-0.5 font-medium text-flow-ink">
+            <dd className="mt-0.5 font-medium text-flow-ink tabular-nums">
               {pod.submittedBy} • {formatTimestamp(pod.submittedAt)}
             </dd>
           </div>
           {pod.latitude !== null && pod.longitude !== null && (
             <div>
               <dt className="text-flow-muted">POD Coordinates</dt>
-              <dd className="mt-0.5 flex items-center gap-1 font-medium text-flow-ink">
+              <dd className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-medium text-flow-ink tabular-nums">
                 <MapPin className="h-3.5 w-3.5 text-flow-green" />
                 {pod.latitude.toFixed(5)}, {pod.longitude.toFixed(5)}
               </dd>
@@ -123,6 +124,10 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
         </dl>
       </div>
 
+      {pod.verification && (
+        <PodVerificationBreakdownCard verification={pod.verification} />
+      )}
+
       {pod.hasPhoto && (
         <div className="space-y-2 rounded-xl border border-flow-border bg-white p-3">
           <div className="flex items-center justify-between text-xs">
@@ -130,7 +135,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
               <Camera className="h-3.5 w-3.5 text-flow-green" />
               POD Photo
             </span>
-            <span className="text-flow-muted">
+            <span className="text-flow-muted tabular-nums">
               {pod.photoContentType ?? 'image'} • {formatBytes(pod.photoSizeBytes)}
             </span>
           </div>

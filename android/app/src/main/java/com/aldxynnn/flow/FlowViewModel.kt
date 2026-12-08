@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aldxynnn.flow.core.data.ActionResult
 import com.aldxynnn.flow.core.data.TripRepository
+import com.aldxynnn.flow.core.location.DrivingSafetyMonitor
+import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.core.location.LocationTrackingStateHolder
 import com.aldxynnn.flow.core.location.TrackingState
 import com.aldxynnn.flow.core.network.CreateTripRequest
@@ -50,6 +52,7 @@ data class FlowUiState(
     val tripIssues: Map<Long, List<TripIssue>> = emptyMap(),
     val pendingOfflineCount: Int = 0,
     val trackingState: TrackingState = TrackingState(),
+    val safetyState: DrivingSafetyState = DrivingSafetyState(),
     val loading: Boolean = false,
     val loginError: String? = null,
     val podSubmitting: Boolean = false,
@@ -68,7 +71,8 @@ sealed interface FlowUiEvent {
 class FlowViewModel @Inject constructor(
     private val repository: TripRepository,
     private val sessionStore: SessionStore,
-    private val trackingStateHolder: LocationTrackingStateHolder
+    private val trackingStateHolder: LocationTrackingStateHolder,
+    private val drivingSafetyMonitor: DrivingSafetyMonitor
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FlowUiState())
@@ -117,6 +121,12 @@ class FlowViewModel @Inject constructor(
         trackingStateHolder.state
             .onEach { tracking ->
                 _uiState.update { it.copy(trackingState = tracking) }
+            }
+            .launchIn(viewModelScope)
+
+        drivingSafetyMonitor.state
+            .onEach { safety ->
+                _uiState.update { it.copy(safetyState = safety) }
             }
             .launchIn(viewModelScope)
 

@@ -459,6 +459,8 @@ private fun FlowShell(
                             summary = uiState.summary,
                             loading = loading,
                             message = null,
+                            pendingOfflineCount = uiState.pendingOfflineCount,
+                            safetyState = uiState.safetyState,
                             onRefresh = vm::refreshAll,
                             onOpenTrip = { nav.navigate("trip/${it.id}") },
                             onDismissMessage = {}
