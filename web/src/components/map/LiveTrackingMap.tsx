@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconLayer, PathLayer, PolygonLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import maplibregl from 'maplibre-gl';
-import type { HazardZone, SimVehicleSnapshot, TripResponse } from '../../api/types';
+import type {
+  DriverBridgeSessionSnapshot,
+  HazardZone,
+  SimVehicleSnapshot,
+  TripResponse
+} from '../../api/types';
 import { getGpsSignalStatus } from '../../lib/gps';
 import { detectWebGLCapability } from '../../lib/webgl';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -20,6 +25,7 @@ import {
 interface LiveTrackingMapProps {
   trips: TripResponse[];
   simVehicles?: SimVehicleSnapshot[];
+  bridgeSessions?: DriverBridgeSessionSnapshot[];
   hazards?: HazardZone[];
   selectedTripId?: number | null;
   selectedSimVehicleId?: string | null;
@@ -78,6 +84,7 @@ function getSimRouteColor(v: SimVehicleSnapshot, isSelected: boolean): RgbaColor
 function LiveTrackingMapCanvas({
   trips,
   simVehicles = [],
+  bridgeSessions = [],
   hazards = [],
   selectedTripId,
   selectedSimVehicleId,
@@ -212,6 +219,16 @@ function LiveTrackingMapCanvas({
     () => (Array.isArray(hazards) ? hazards : []),
     [hazards]
   );
+  const liveBridgeSessions = useMemo(
+    () =>
+      (Array.isArray(bridgeSessions) ? bridgeSessions : []).filter(
+        (s) =>
+          typeof s.latitude === 'number' &&
+          typeof s.longitude === 'number' &&
+          s.status !== 'DISCONNECTED'
+      ),
+    [bridgeSessions]
+  );
 
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -314,14 +331,48 @@ function LiveTrackingMapCanvas({
       }
     });
 
+    const bridgeRingLayer = new ScatterplotLayer<DriverBridgeSessionSnapshot>({
+      id: 'flow-bridge-phone-rings',
+      data: liveBridgeSessions,
+      pickable: false,
+      stroked: true,
+      filled: true,
+      radiusUnits: 'pixels',
+      getPosition: (s) => [s.longitude as number, s.latitude as number],
+      getRadius: () => 18,
+      getFillColor: () => [2, 132, 199, 65],
+      getLineColor: () => [2, 132, 199, 255],
+      lineWidthMinPixels: 2.5
+    });
+
+    const bridgeIconLayer = new IconLayer<DriverBridgeSessionSnapshot>({
+      id: 'flow-bridge-phone-icons',
+      data: liveBridgeSessions,
+      pickable: true,
+      billboard: false,
+      sizeUnits: 'pixels',
+      getPosition: (s) => [s.longitude as number, s.latitude as number],
+      getIcon: () => ({
+        url: VEHICLE_ARROW_ICON_URL,
+        width: 64,
+        height: 64,
+        anchorY: 32,
+        mask: true
+      }),
+      getSize: () => 26,
+      getAngle: (s) => (360 - (s.heading || 0)) % 360,
+      getColor: () => [2, 132, 199, 255]
+    });
+
     overlay.setProps({
-      layers: [hazardLayer, routeLayer, ringLayer, iconLayer]
+      layers: [hazardLayer, routeLayer, ringLayer, iconLayer, bridgeRingLayer, bridgeIconLayer]
     });
   }, [
     mapReady,
     fallbackReason,
     safeSimVehicles,
     safeHazards,
+    liveBridgeSessions,
     selectedSimVehicleId,
     is3D,
     onSelectSimVehicle

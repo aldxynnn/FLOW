@@ -134,6 +134,44 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           );
           break;
         }
+        case 'DRIVER_BRIDGE_CONNECTED': {
+          if (!event.data || !event.data.sessionId) return;
+          ops.upsertBridgeSession(event.data);
+          ops.addToast(
+            `Phone connected: ${event.data.driverLabel} (${event.data.vehiclePlate})`,
+            'success'
+          );
+          break;
+        }
+        case 'DRIVER_BRIDGE_TELEMETRY': {
+          if (!event.data || !event.data.sessionId) return;
+          ops.upsertBridgeSession(event.data);
+          break;
+        }
+        case 'DRIVER_BRIDGE_DISCONNECTED': {
+          if (!event.data || !event.data.sessionId) return;
+          ops.upsertBridgeSession(event.data);
+          ops.addToast(`Phone disconnected: ${event.data.driverLabel}`, 'warning');
+          break;
+        }
+        case 'POD_AUDITED': {
+          if (!event.data || typeof event.data.id !== 'number') return;
+          ops.pushPodAudit(event.data);
+          if (typeof event.data.tripId === 'number') {
+            void queryClient.invalidateQueries({ queryKey: ['trip-pod', event.data.tripId] });
+          }
+          const tone =
+            event.data.aiStatus === 'VERIFIED' && event.data.geoLockStatus !== 'OUT_OF_GEOFENCE'
+              ? 'success'
+              : event.data.aiStatus === 'REJECTED' || event.data.geoLockStatus === 'OUT_OF_GEOFENCE'
+                ? 'error'
+                : 'warning';
+          ops.addToast(
+            `POD Audited (${event.data.aiStatus} • Geo: ${event.data.geoLockStatus})`,
+            tone
+          );
+          break;
+        }
       }
     };
 

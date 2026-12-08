@@ -4,6 +4,8 @@ import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.common.ConflictException
+import com.aldxynnn.flowbackend.pod.PodAuditRequest
+import com.aldxynnn.flowbackend.pod.PodVerificationService
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
@@ -37,7 +39,8 @@ class TripService(
     private val podStorage: PodStorageService,
     private val auditService: AuditService,
     private val meterRegistry: MeterRegistry,
-    private val trackingTokenService: TrackingTokenService
+    private val trackingTokenService: TrackingTokenService,
+    private val podVerificationService: PodVerificationService
 ) {
     @Transactional(readOnly = true)
     fun listFor(username: String, role: Role): List<TripResponse> {
@@ -292,7 +295,9 @@ class TripService(
         notes: String?,
         latitude: Double?,
         longitude: Double?,
-        photo: MultipartFile?
+        photo: MultipartFile?,
+        captureSource: String = "MOBILE_CAMERA",
+        cameraMetadata: String? = null
     ): TripPodResponse {
         val trip = get(id)
         ensureAssignedDriver(trip, username)
@@ -313,6 +318,7 @@ class TripService(
         }
 
         val existing = pods.findByTripId(id)
+        val photoBytes = if (photo != null && !photo.isEmpty) photo.bytes else null
         val storedPhoto = if (photo != null && !photo.isEmpty) {
             podStorage.store(id, photo)
         } else {
@@ -355,7 +361,34 @@ class TripService(
             details = "Submitted POD for ${trip.code} (recipient=${saved.recipientName}, hasPhoto=${saved.photoPath != null})"
         )
 
-        val response = TripPodResponse.from(saved, trip.driverUsername)
+        val destCoords = podVerificationService.resolveDestinationCoordinates(
+            destination = trip.destination,
+            fallbackLat = trip.latitude,
+            fallbackLng = trip.longitude
+        )
+        val effectiveMeta = cameraMetadata?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (storedPhoto != null) "source=$captureSource;mime=${storedPhoto.contentType};size=${storedPhoto.sizeBytes}" else null
+
+        val verification = podVerificationService.runAndPersist(
+            PodAuditRequest(
+                tripId = id,
+                podId = saved.id,
+                recipientName = saved.recipientName,
+                driverUsername = trip.driverUsername,
+                captureLatitude = latitude ?: trip.latitude,
+                captureLongitude = longitude ?: trip.longitude,
+                destinationLatitude = destCoords?.lat,
+                destinationLongitude = destCoords?.lng,
+                captureSource = captureSource,
+                cameraMetadata = effectiveMeta,
+                imageBytes = photoBytes,
+                contentType = storedPhoto?.contentType,
+                photoPath = storedPhoto?.relativePath,
+                waybillHint = trip.code
+            )
+        )
+
+        val response = TripPodResponse.from(saved, trip.driverUsername, verification)
         broadcastAfterCommit("trip.pod", response)
         return response
     }
@@ -367,7 +400,8 @@ class TripService(
             ensureAssignedDriver(trip, username)
         }
         val pod = pods.findByTripId(id) ?: throw NoSuchElementException("Proof of delivery not found")
-        return TripPodResponse.from(pod, trip.driverUsername)
+        val verification = podVerificationService.latestForTrip(id)
+        return TripPodResponse.from(pod, trip.driverUsername, verification)
     }
 
     @Transactional(readOnly = true)

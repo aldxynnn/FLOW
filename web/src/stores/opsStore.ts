@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type {
+  DriverBridgeSessionSnapshot,
   HazardZone,
+  PodVerificationResponse,
   SimulatorStats,
   SimulatorTickEvent,
   SimVehicleSnapshot,
@@ -51,6 +53,9 @@ export interface OpsState {
   chaosEvents: ChaosFeedItem[];
   selectedSimVehicleId: string | null;
   chaosDrawerOpen: boolean;
+  bridgeSessions: DriverBridgeSessionSnapshot[];
+  pairPhoneModalOpen: boolean;
+  recentPodAudits: PodVerificationResponse[];
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
   setActiveView: (view: NavView) => void;
@@ -64,6 +69,11 @@ export interface OpsState {
   pushChaosEvent: (event: Omit<ChaosFeedItem, 'id'>) => void;
   setSelectedSimVehicleId: (id: string | null) => void;
   setChaosDrawerOpen: (open: boolean) => void;
+  setBridgeSessions: (sessions: DriverBridgeSessionSnapshot[]) => void;
+  upsertBridgeSession: (session: DriverBridgeSessionSnapshot) => void;
+  setPairPhoneModalOpen: (open: boolean) => void;
+  pushPodAudit: (audit: PodVerificationResponse) => void;
+  setRecentPodAudits: (audits: PodVerificationResponse[]) => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
   resetOpsState: () => void;
@@ -86,6 +96,9 @@ export const useOpsStore = create<OpsState>((set) => ({
   chaosEvents: [],
   selectedSimVehicleId: null,
   chaosDrawerOpen: false,
+  bridgeSessions: [],
+  pairPhoneModalOpen: false,
+  recentPodAudits: [],
 
   setWsStatus: (wsStatus, retryCount) =>
     set((state) => ({
@@ -156,6 +169,40 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   setChaosDrawerOpen: (chaosDrawerOpen) => set({ chaosDrawerOpen }),
 
+  setBridgeSessions: (bridgeSessions) =>
+    set({ bridgeSessions: Array.isArray(bridgeSessions) ? bridgeSessions : [] }),
+
+  upsertBridgeSession: (session) =>
+    set((state) => {
+      const exists = state.bridgeSessions.some((s) => s.sessionId === session.sessionId);
+      return {
+        bridgeSessions: exists
+          ? state.bridgeSessions.map((s) => (s.sessionId === session.sessionId ? session : s))
+          : [session, ...state.bridgeSessions].slice(0, 12)
+      };
+    }),
+
+  setPairPhoneModalOpen: (pairPhoneModalOpen) => set({ pairPhoneModalOpen }),
+
+  pushPodAudit: (audit) =>
+    set((state) => {
+      const filtered = state.recentPodAudits.filter((item) => item.id !== audit.id);
+      const updatedSessions = audit.bridgeSessionId
+        ? state.bridgeSessions.map((s) =>
+            s.sessionId === audit.bridgeSessionId
+              ? { ...s, latestPodVerification: audit }
+              : s
+          )
+        : state.bridgeSessions;
+      return {
+        recentPodAudits: [audit, ...filtered].slice(0, 12),
+        bridgeSessions: updatedSessions
+      };
+    }),
+
+  setRecentPodAudits: (recentPodAudits) =>
+    set({ recentPodAudits: Array.isArray(recentPodAudits) ? recentPodAudits : [] }),
+
   addToast: (message, tone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     set((state) => ({
@@ -190,6 +237,9 @@ export const useOpsStore = create<OpsState>((set) => ({
       simulatorStats: null,
       chaosEvents: [],
       selectedSimVehicleId: null,
-      chaosDrawerOpen: false
+      chaosDrawerOpen: false,
+      bridgeSessions: [],
+      pairPhoneModalOpen: false,
+      recentPodAudits: []
     })
 }));

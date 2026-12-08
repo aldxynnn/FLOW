@@ -128,6 +128,8 @@ class TripController(private val service: TripService) {
         @RequestParam(required = false) notes: String?,
         @RequestParam(required = false) latitude: Double?,
         @RequestParam(required = false) longitude: Double?,
+        @RequestParam(required = false, defaultValue = "MOBILE_CAMERA") captureSource: String,
+        @RequestParam(required = false) cameraMetadata: String?,
         @RequestPart(value = "photo", required = false) photo: MultipartFile?
     ): TripPodResponse = service.submitPod(
         id = id,
@@ -136,7 +138,9 @@ class TripController(private val service: TripService) {
         notes = notes,
         latitude = latitude,
         longitude = longitude,
-        photo = photo
+        photo = photo,
+        captureSource = captureSource,
+        cameraMetadata = cameraMetadata
     )
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")

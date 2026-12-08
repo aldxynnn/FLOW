@@ -96,6 +96,8 @@ class SecurityConfig(
                         "/api/auth/logout",
                         "/api/health",
                         "/api/public/track/**",
+                        // Ephemeral Phone-as-a-Truck bridge endpoints validate HMAC-signed 30m pairing tokens.
+                        "/api/driver-bridge/live/**",
                         "/actuator/health",
                         "/actuator/health/**",
                         "/v3/api-docs/**",

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Camera, MapPin, PackageCheck, UserCheck } from 'lucide-react';
 import { getTripPod, getTripPodPhotoBlob } from '../../api/trips';
 import { formatBytes, formatTimestamp } from '../../lib/format';
+import { PodVerificationBreakdownCard } from './PodVerificationBreakdownCard';
 
 interface TripPodCardProps {
   tripId: number;
@@ -122,6 +123,10 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
           )}
         </dl>
       </div>
+
+      {pod.verification && (
+        <PodVerificationBreakdownCard verification={pod.verification} />
+      )}
 
       {pod.hasPhoto && (
         <div className="space-y-2 rounded-xl border border-flow-border bg-white p-3">

@@ -1,5 +1,6 @@
 package com.aldxynnn.flowbackend.trip
 
+import com.aldxynnn.flowbackend.pod.PodVerificationResponse
 import com.aldxynnn.flowbackend.websocket.DriverScopedEvent
 import jakarta.validation.constraints.DecimalMax
 import jakarta.validation.constraints.DecimalMin
@@ -110,10 +111,15 @@ data class TripPodResponse(
     val latitude: Double?,
     val longitude: Double?,
     val submittedBy: String,
-    val submittedAt: Instant
+    val submittedAt: Instant,
+    val verification: PodVerificationResponse? = null
 ) : DriverScopedEvent {
     companion object {
-        fun from(pod: TripPod, driverUsername: String) = TripPodResponse(
+        fun from(
+            pod: TripPod,
+            driverUsername: String,
+            verification: PodVerificationResponse? = null
+        ) = TripPodResponse(
             id = requireNotNull(pod.id),
             tripId = pod.tripId,
             driverUsername = driverUsername,
@@ -126,7 +132,8 @@ data class TripPodResponse(
             latitude = pod.latitude,
             longitude = pod.longitude,
             submittedBy = pod.submittedBy,
-            submittedAt = pod.submittedAt
+            submittedAt = pod.submittedAt,
+            verification = verification
         )
     }
 }

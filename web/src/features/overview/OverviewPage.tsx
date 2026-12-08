@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Sliders } from 'lucide-react';
+import { ExternalLink, Sliders, Smartphone } from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
+import {
+  listDriverBridgeSessions,
+  listRecentPodVerifications
+} from '../../api/driverBridge';
 import { getSimulatorState, issueTripTrackingToken } from '../../api/ops';
 import { listTrips } from '../../api/trips';
 import type { TripResponse } from '../../api/types';
@@ -12,6 +16,8 @@ import { formatTimestamp } from '../../lib/format';
 import { canDispatch } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
+import { PairPhoneModal } from '../bridge/PairPhoneModal';
+import { PodVerificationBreakdownCard } from '../trips/PodVerificationBreakdownCard';
 import { SimulationChaosDrawer } from './SimulationChaosDrawer';
 
 export function OverviewPage() {
@@ -26,6 +32,12 @@ export function OverviewPage() {
   const setSelectedSimVehicleId = useOpsStore((s) => s.setSelectedSimVehicleId);
   const setChaosDrawerOpen = useOpsStore((s) => s.setChaosDrawerOpen);
   const applySimulatorTick = useOpsStore((s) => s.applySimulatorTick);
+  const bridgeSessions = useOpsStore((s) => s.bridgeSessions);
+  const setBridgeSessions = useOpsStore((s) => s.setBridgeSessions);
+  const pairPhoneModalOpen = useOpsStore((s) => s.pairPhoneModalOpen);
+  const setPairPhoneModalOpen = useOpsStore((s) => s.setPairPhoneModalOpen);
+  const recentPodAudits = useOpsStore((s) => s.recentPodAudits);
+  const setRecentPodAudits = useOpsStore((s) => s.setRecentPodAudits);
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -47,10 +59,28 @@ export function OverviewPage() {
       .catch(() => {
         // Simulator state is optional on initial load
       });
+    listDriverBridgeSessions()
+      .then((sessions) => {
+        if (!cancelled) {
+          setBridgeSessions(sessions);
+        }
+      })
+      .catch(() => {
+        // Optional on initial load
+      });
+    listRecentPodVerifications()
+      .then((audits) => {
+        if (!cancelled) {
+          setRecentPodAudits(audits);
+        }
+      })
+      .catch(() => {
+        // Optional on initial load
+      });
     return () => {
       cancelled = true;
     };
-  }, [user?.role, applySimulatorTick]);
+  }, [user?.role, applySimulatorTick, setBridgeSessions, setRecentPodAudits]);
 
   const handleOpenCustomerView = async (trip: TripResponse) => {
     try {
@@ -146,20 +176,31 @@ export function OverviewPage() {
                 {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
               </span>
               {canDispatch(user?.role) && (
-                <button
-                  type="button"
-                  onClick={() => setChaosDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
-                >
-                  <Sliders className="h-3.5 w-3.5 text-flow-green" />
-                  Simulation &amp; Chaos
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPairPhoneModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
+                  >
+                    <Smartphone className="h-3.5 w-3.5 text-flow-green" />
+                    Pair Your Phone Live
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChaosDrawerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs transition hover:border-flow-green hover:bg-flow-surface"
+                  >
+                    <Sliders className="h-3.5 w-3.5 text-flow-green" />
+                    Simulation &amp; Chaos
+                  </button>
+                </>
               )}
             </div>
           </div>
           <LiveTrackingMap
             trips={trips}
             simVehicles={simVehicles}
+            bridgeSessions={bridgeSessions}
             hazards={activeHazards}
             selectedTripId={selectedTripId}
             selectedSimVehicleId={selectedSimVehicleId}
@@ -236,7 +277,30 @@ export function OverviewPage() {
         </section>
       </div>
 
+      {recentPodAudits.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-flow-ink">
+              Recent 3-Layer Anti-Fraud POD Audits
+            </h2>
+            <span className="text-xs text-flow-muted tabular-nums">
+              {recentPodAudits.length} recent audit{recentPodAudits.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {recentPodAudits.slice(0, 4).map((audit) => (
+              <PodVerificationBreakdownCard key={audit.id} verification={audit} />
+            ))}
+          </div>
+        </section>
+      )}
+
       <SimulationChaosDrawer />
+      <PairPhoneModal
+        open={pairPhoneModalOpen}
+        onClose={() => setPairPhoneModalOpen(false)}
+        activeTrips={activeTrips}
+      />
     </div>
   );
 }

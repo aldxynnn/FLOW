@@ -52,7 +52,7 @@ abstract class AbstractPostgresIntegrationTest {
     fun cleanAndSeedDatabase() {
         rateLimitService.reset()
         jdbcTemplate.execute(
-            "TRUNCATE TABLE audit_logs, trip_issues, trip_pods, trip_locations, trips, vehicle_maintenance_logs, vehicles, refresh_tokens, users RESTART IDENTITY CASCADE"
+            "TRUNCATE TABLE pod_verifications, audit_logs, trip_issues, trip_pods, trip_locations, trips, vehicle_maintenance_logs, vehicles, refresh_tokens, users RESTART IDENTITY CASCADE"
         )
         seedUser("admin01", Role.ADMIN)
         seedUser("manager01", Role.FLEET_MANAGER)

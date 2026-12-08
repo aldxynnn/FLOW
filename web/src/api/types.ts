@@ -154,6 +154,7 @@ export interface TripPodResponse {
   longitude: number | null;
   submittedBy: string;
   submittedAt: string;
+  verification?: PodVerificationResponse | null;
 }
 
 export interface TripIssueResponse {
@@ -453,6 +454,102 @@ export interface PublicTrackingResponse {
   expiresAt: string | null;
 }
 
+export type GeoLockStatus = 'PASS' | 'OUT_OF_GEOFENCE' | 'UNAVAILABLE';
+export type PodAiStatus = 'VERIFIED' | 'NEEDS_REVIEW' | 'REJECTED';
+export type PodAuditProvider = 'GEMINI' | 'HEURISTIC';
+
+export interface PodVerificationResponse {
+  id: number;
+  tripId: number | null;
+  podId: number | null;
+  bridgeSessionId: string | null;
+  recipientName: string | null;
+  driverUsername: string;
+  geoDistanceMeters: number | null;
+  geoLockStatus: GeoLockStatus;
+  geoLockThresholdMeters: number;
+  captureSource: string;
+  integrityPassed: boolean;
+  integrityNotes: string | null;
+  aiConfidence: number;
+  aiStatus: PodAiStatus;
+  extractedWaybill: string | null;
+  aiSummary: string;
+  auditProvider: PodAuditProvider;
+  photoContentType: string | null;
+  photoSizeBytes: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  auditedAt: string;
+}
+
+export type DriverBridgeStatus = 'WAITING' | 'CONNECTED' | 'STREAMING' | 'DISCONNECTED';
+
+export interface PairPhoneRequest {
+  tripId?: number | null;
+  driverLabel?: string;
+  vehiclePlate?: string;
+  destinationName?: string;
+  destinationLat?: number;
+  destinationLng?: number;
+}
+
+export interface PairPhoneResponse {
+  sessionId: string;
+  token: string;
+  pairingPath: string;
+  driverLabel: string;
+  vehiclePlate: string;
+  tripId: number | null;
+  tripCode: string | null;
+  destinationName: string;
+  destinationLat: number;
+  destinationLng: number;
+  status: DriverBridgeStatus;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface DriverBridgeSessionSnapshot {
+  sessionId: string;
+  driverLabel: string;
+  vehiclePlate: string;
+  tripId: number | null;
+  tripCode: string | null;
+  destinationName: string;
+  destinationLat: number;
+  destinationLng: number;
+  status: DriverBridgeStatus;
+  connectedAt: string | null;
+  lastPingAt: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  heading: number | null;
+  speedKmh: number | null;
+  accuracyMeters: number | null;
+  pingCount: number;
+  expiresAt: string;
+  latestPodVerification?: PodVerificationResponse | null;
+}
+
+export interface DriverBridgeTelemetryRequest {
+  latitude: number;
+  longitude: number;
+  heading?: number | null;
+  speedKmh?: number | null;
+  accuracyMeters?: number | null;
+  idempotencyKey?: string;
+  capturedAt?: string;
+}
+
+export interface DriverBridgeTelemetryAck {
+  sessionId: string;
+  acceptedCount: number;
+  duplicatesIgnored: number;
+  status: DriverBridgeStatus;
+  serverTimestamp: string;
+}
+
 export type OpsWebSocketEvent =
   | { type: 'trip.created'; data: TripResponse }
   | { type: 'trip.assigned'; data: TripResponse }
@@ -468,4 +565,8 @@ export type OpsWebSocketEvent =
   | { type: 'simulator.tick'; data: SimulatorTickEvent }
   | { type: 'HAZARD_REROUTE'; data: HazardRerouteEvent }
   | { type: 'RESCUE_DISPATCHED'; data: RescueDispatchedEvent }
-  | { type: 'DEADZONE_SYNCED'; data: DeadzoneSyncedEvent };
+  | { type: 'DEADZONE_SYNCED'; data: DeadzoneSyncedEvent }
+  | { type: 'DRIVER_BRIDGE_CONNECTED'; data: DriverBridgeSessionSnapshot }
+  | { type: 'DRIVER_BRIDGE_TELEMETRY'; data: DriverBridgeSessionSnapshot }
+  | { type: 'DRIVER_BRIDGE_DISCONNECTED'; data: DriverBridgeSessionSnapshot }
+  | { type: 'POD_AUDITED'; data: PodVerificationResponse };
