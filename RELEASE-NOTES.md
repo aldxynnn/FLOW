@@ -1,6 +1,6 @@
 # FLOW — Release Notes
 
-## v2.0.0 — Autonomous 3D Fleet & Spatial Intelligence OS
+## v2.0.0 — Real-Time 3D Fleet Dispatch & Edge Telematics Platform
 
 **FLOW v2.0.0** elevates the full-stack fleet platform (**Kotlin / Spring Boot 4**, **React 19 + TypeScript**, **Android Jetpack Compose**) into a real-time **3D Spatial Intelligence & Autonomous Operations OS** built around 6 major engineering pillars, zero-downtime additive Flyway migrations (`V4`–`V8`), deterministic free-tier fallbacks, and hardened production security.
 

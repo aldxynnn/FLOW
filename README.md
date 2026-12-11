@@ -1,4 +1,4 @@
-# FLOW v2.0 — Autonomous 3D Fleet & Spatial Intelligence OS
+# FLOW v2.0 — Real-Time 3D Fleet Dispatch & Edge Telematics Platform
 
 **Enterprise-grade, full-stack logistics command platform** uniting a **60fps 3D Tactical Operations Map** (`MapLibre GL` + `deck.gl`), **Real-Road Digital Twin & Chaos Engine**, **Zero-Install Phone-as-a-Truck QR Bridge**, **3-Layer Anti-Fraud Vision AI POD**, **PostGIS Geofencing & Cold-Chain IoT Alerts**, **Voice-Controlled AI Dispatcher**, **Global Fleet Time-Machine Replay**, **SHA-256 Hash-Chained Audit Ledger**, and an **Offline-First Android Edge Telematics App**.
 

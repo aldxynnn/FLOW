@@ -1,6 +1,6 @@
 # FLOW v2.0 — System Architecture
 
-> **Autonomous 3D Fleet & Spatial Intelligence OS** — connecting a **Kotlin / Spring Boot 4 Backend**, **React 19 + MapLibre + deck.gl Web Operations Console**, **Mobile PWA Field Views**, and an **Offline-First Android Jetpack Compose Driver App**.
+> **Real-Time 3D Fleet Dispatch & Edge Telematics Platform** — connecting a **Kotlin / Spring Boot 4 Backend**, **React 19 + MapLibre + deck.gl Web Operations Console**, **Mobile PWA Field Views**, and an **Offline-First Android Jetpack Compose Driver App**.
 
 ---
 
