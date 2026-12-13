@@ -79,13 +79,12 @@ class RateLimitFilter(
 
         private val AUTH_PATHS = setOf("/api/auth/login", "/api/auth/refresh", "/api/auth/logout")
 
-        /** Unauthenticated public, demo, and ephemeral token-signed surfaces. */
+        /** Unauthenticated public and health endpoints. */
         private val PUBLIC_PREFIXES = listOf(
             "/api/health",
             "/api/public",
             "/api/demo",
-            "/api/track",
-            "/api/driver-bridge/live"
+            "/api/track"
         )
     }
 }

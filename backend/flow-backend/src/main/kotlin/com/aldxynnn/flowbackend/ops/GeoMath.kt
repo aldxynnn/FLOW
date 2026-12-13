@@ -6,6 +6,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+data class LatLng(
+    val lat: Double,
+    val lng: Double
+)
+
 object GeoMath {
     private const val EARTH_RADIUS_METERS = 6_371_000.0
 
@@ -59,45 +64,5 @@ object GeoMath {
             j = i
         }
         return inside
-    }
-
-    fun isPointInHazard(lat: Double, lng: Double, hazard: HazardZone): Boolean {
-        val dist = haversineMeters(lat, lng, hazard.centerLat, hazard.centerLng)
-        if (dist <= hazard.radiusMeters) return true
-        return hazard.polygon.size >= 3 && pointInPolygon(lat, lng, hazard.polygon)
-    }
-
-    /**
-     * Computes a perpendicular detour waypoint outside a hazard zone's radius (with 1.45x safety margin)
-     * so rerouted vehicles visibly curve around the flood or roadblock.
-     */
-    fun computeDetourWaypoint(
-        startLat: Double,
-        startLng: Double,
-        endLat: Double,
-        endLng: Double,
-        hazard: HazardZone
-    ): LatLng {
-        val clearanceMeters = (hazard.radiusMeters * 1.45).coerceAtLeast(2_500.0)
-        val dx = endLng - startLng
-        val dy = endLat - startLat
-        val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-6)
-        // Perpendicular unit vector in degree space (favoring southern/inland detour in Java Sea corridors)
-        val perpLat = -dx / len
-        val perpLng = dy / len
-
-        val latScale = clearanceMeters / 111_320.0
-        val lngScale = clearanceMeters / (111_320.0 * cos(Math.toRadians(hazard.centerLat)).coerceAtLeast(0.01))
-
-        val candidateA = LatLng(
-            lat = (hazard.centerLat + perpLat * latScale).coerceIn(-8.8, -5.8),
-            lng = (hazard.centerLng + perpLng * lngScale).coerceIn(105.0, 114.6)
-        )
-        val candidateB = LatLng(
-            lat = (hazard.centerLat - perpLat * latScale).coerceIn(-8.8, -5.8),
-            lng = (hazard.centerLng - perpLng * lngScale).coerceIn(105.0, 114.6)
-        )
-        // Pick the inland (more southern, lower latitude) candidate so Java north-coast routes don't detour into the sea
-        return if (candidateA.lat <= candidateB.lat) candidateA else candidateB
     }
 }
