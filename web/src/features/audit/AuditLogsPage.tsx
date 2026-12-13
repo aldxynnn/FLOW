@@ -171,7 +171,7 @@ export function AuditLogsPage() {
           />
           <input
             type="text"
-            placeholder="Action (e.g. HAZARD_REROUTE)"
+            placeholder="Action (e.g. TRIP_ASSIGNED)"
             value={action}
             onChange={(e) => {
               setAction(e.target.value);
@@ -181,7 +181,7 @@ export function AuditLogsPage() {
           />
           <input
             type="text"
-            placeholder="Entity (e.g. TRIP, SIMULATOR)"
+            placeholder="Entity (e.g. TRIP, VEHICLE)"
             value={entityType}
             onChange={(e) => {
               setEntityType(e.target.value);

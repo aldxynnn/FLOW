@@ -11,8 +11,6 @@ vi.mock('../api/ops', async () => {
   const actual = await vi.importActual<typeof import('../api/ops')>('../api/ops');
   return {
     ...actual,
-    triggerThermalSpike: vi.fn(),
-    triggerDoorBreach: vi.fn(),
     acknowledgeColdChainAlert: vi.fn()
   };
 });
@@ -36,7 +34,7 @@ function renderWithQuery(ui: React.ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-describe('Phase 3 — PostGIS Geofencing & Cold-Chain Anti-Theft UI', () => {
+describe('PostGIS geofences & cold-chain monitoring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useOpsStore.getState().resetOpsState();
@@ -47,14 +45,14 @@ describe('Phase 3 — PostGIS Geofencing & Cold-Chain Anti-Theft UI', () => {
     });
   });
 
-  it('renders thermal excursion + theft risk alerts, focuses truck on click, and triggers chaos', async () => {
+  it('renders thermal alerts, focuses truck on map, and acknowledges alert', async () => {
     const sampleThermal: ColdChainAlertEvent = {
       id: 'CC-1001',
       type: 'THERMAL_EXCURSION',
       severity: 'CRITICAL',
-      subjectId: 'SIM-01',
+      subjectId: 'TRIP-1',
       vehiclePlate: 'B 9200 FLW',
-      tripCode: 'SIM-TRP-001',
+      tripCode: 'TRP-DEMO-001',
       latitude: -6.34,
       longitude: 107.28,
       cargoTempCelsius: 11.4,
@@ -74,27 +72,11 @@ describe('Phase 3 — PostGIS Geofencing & Cold-Chain Anti-Theft UI', () => {
       occurredAt: '2026-12-08T10:20:00Z'
     };
 
-    const sampleTheft: ColdChainAlertEvent = {
-      id: 'SEC-2002',
-      type: 'CARGO_THEFT_RISK',
-      severity: 'CRITICAL',
-      subjectId: 'SIM-02',
-      vehiclePlate: 'B 9201 FLW',
-      tripCode: 'SIM-TRP-002',
-      latitude: -6.51,
-      longitude: 107.42,
-      cargoTempCelsius: null,
-      doorOpen: true,
-      fuelPercent: 64,
-      timeToSpoilageMinutes: null,
-      recommendedColdStorage: null,
-      message: 'CRITICAL: Cargo door opened on B 9201 FLW outside all authorized warehouse/hub geofences.',
-      acknowledged: false,
-      occurredAt: '2026-12-08T10:21:00Z'
-    };
-
     useOpsStore.getState().setColdChainAlerts([sampleThermal]);
-    vi.mocked(opsApi.triggerDoorBreach).mockResolvedValueOnce(sampleTheft);
+    vi.mocked(opsApi.acknowledgeColdChainAlert).mockResolvedValueOnce({
+      ...sampleThermal,
+      acknowledged: true
+    });
 
     renderWithQuery(<ColdChainAlertsPanel />);
 
@@ -102,16 +84,13 @@ describe('Phase 3 — PostGIS Geofencing & Cold-Chain Anti-Theft UI', () => {
     expect(screen.getByText(/Spoilage ETA: 35 min/i)).toBeInTheDocument();
     expect(screen.getByText('Cikarang Cold Storage')).toBeInTheDocument();
 
-    // One-click Focus Truck pans map and selects SIM-01
     fireEvent.click(screen.getByRole('button', { name: /Focus Truck/i }));
-    expect(useOpsStore.getState().selectedSimVehicleId).toBe('SIM-01');
     expect(useOpsStore.getState().mapFocusTarget?.latitude).toBe(-6.34);
 
-    // Trigger Door Breach chaos button
-    fireEvent.click(screen.getByRole('button', { name: /Simulate Door Breach/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Acknowledge/i }));
     await waitFor(() => {
-      expect(opsApi.triggerDoorBreach).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('CARGO THEFT RISK')).toBeInTheDocument();
+      expect(opsApi.acknowledgeColdChainAlert).toHaveBeenCalledWith('CC-1001');
+      expect(useOpsStore.getState().coldChainAlerts[0]?.acknowledged).toBe(true);
     });
   });
 
@@ -142,9 +121,9 @@ describe('Phase 3 — PostGIS Geofencing & Cold-Chain Anti-Theft UI', () => {
         geofenceId: 1,
         geofenceName: 'Jakarta Logistics Hub',
         zoneType: 'HUB',
-        subjectId: 'SIM-01',
+        subjectId: 'TRIP-1',
         vehiclePlate: 'B 9200 FLW',
-        tripCode: 'SIM-TRP-001',
+        tripCode: 'TRP-DEMO-001',
         eventType: 'EXIT',
         dwellSeconds: 185,
         latitude: -6.21,

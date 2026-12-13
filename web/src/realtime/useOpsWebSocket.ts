@@ -87,76 +87,8 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
           }
           break;
         }
-        case 'simulator.tick': {
-          if (!event.data) return;
-          ops.applySimulatorTick(event.data);
-          break;
-        }
-        case 'HAZARD_REROUTE': {
-          if (!event.data || !event.data.hazard) return;
-          ops.pushChaosEvent({
-            type: 'HAZARD_REROUTE',
-            title: `${event.data.hazard.type}: ${event.data.hazard.label}`,
-            detail: `Rerouted ${event.data.affectedCount} active trip${event.data.affectedCount === 1 ? '' : 's'} via detour solver.`,
-            timestamp: event.data.timestamp
-          });
-          ops.addToast(
-            `Hazard "${event.data.hazard.label}" — rerouted ${event.data.affectedCount} vehicle(s)`,
-            'warning'
-          );
-          break;
-        }
-        case 'RESCUE_DISPATCHED': {
-          if (!event.data) return;
-          ops.pushChaosEvent({
-            type: 'RESCUE_DISPATCHED',
-            title: `Rescue Dispatched for ${event.data.brokenVehicleId}`,
-            detail: `${event.data.rescueVehicleId} (${event.data.rescueCapacityKg.toLocaleString()} kg) en route (${event.data.distanceToBreakdownKm} km, ETA ${event.data.rescueEtaMinutes}m).`,
-            timestamp: event.data.timestamp
-          });
-          ops.addToast(
-            `Autonomous rescue: ${event.data.rescueVehicleId} dispatched to ${event.data.brokenVehicleId}`,
-            'error'
-          );
-          break;
-        }
-        case 'DEADZONE_SYNCED': {
-          if (!event.data) return;
-          ops.pushChaosEvent({
-            type: 'DEADZONE_SYNCED',
-            title: `Deadzone Burst-Synced (${event.data.vehicleId})`,
-            detail: `Synced ${event.data.uniqueSyncedCount}/${event.data.bufferedPointsCount} buffered GPS pings (${event.data.duplicatesIgnored} duplicates ignored).`,
-            timestamp: event.data.syncedAt
-          });
-          ops.addToast(
-            `${event.data.vehicleId} recovered from deadzone (${event.data.uniqueSyncedCount} pings synced)`,
-            'success'
-          );
-          break;
-        }
-        case 'DRIVER_BRIDGE_CONNECTED': {
-          if (!event.data || !event.data.sessionId) return;
-          ops.upsertBridgeSession(event.data);
-          ops.addToast(
-            `Phone connected: ${event.data.driverLabel} (${event.data.vehiclePlate})`,
-            'success'
-          );
-          break;
-        }
-        case 'DRIVER_BRIDGE_TELEMETRY': {
-          if (!event.data || !event.data.sessionId) return;
-          ops.upsertBridgeSession(event.data);
-          break;
-        }
-        case 'DRIVER_BRIDGE_DISCONNECTED': {
-          if (!event.data || !event.data.sessionId) return;
-          ops.upsertBridgeSession(event.data);
-          ops.addToast(`Phone disconnected: ${event.data.driverLabel}`, 'warning');
-          break;
-        }
         case 'POD_AUDITED': {
           if (!event.data || typeof event.data.id !== 'number') return;
-          ops.pushPodAudit(event.data);
           if (typeof event.data.tripId === 'number') {
             void queryClient.invalidateQueries({ queryKey: ['trip-pod', event.data.tripId] });
           }
@@ -204,14 +136,6 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
             `CRITICAL Cargo Theft Risk: Unauthorized door open on ${event.data.vehiclePlate}`,
             'error'
           );
-          break;
-        }
-        case 'AI_DISPATCH_EXECUTED': {
-          if (!event.data || !event.data.commandId) return;
-          ops.pushAiDispatchResult(event.data);
-          if (event.data.simulatorState) {
-            ops.applySimulatorTick(event.data.simulatorState);
-          }
           break;
         }
         case 'driver.safety.updated': {

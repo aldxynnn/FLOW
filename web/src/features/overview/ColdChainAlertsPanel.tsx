@@ -1,56 +1,15 @@
 import { useMutation } from '@tanstack/react-query';
-import {
-  Check,
-  Crosshair,
-  DoorOpen,
-  Flame,
-  ShieldAlert,
-  Snowflake,
-  Thermometer
-} from 'lucide-react';
-import {
-  acknowledgeColdChainAlert,
-  triggerDoorBreach,
-  triggerThermalSpike
-} from '../../api/ops';
+import { Check, Crosshair, ShieldAlert, Snowflake, Thermometer } from 'lucide-react';
+import { acknowledgeColdChainAlert } from '../../api/ops';
 import type { ColdChainAlertEvent } from '../../api/types';
 import { formatTimestamp } from '../../lib/format';
-import { canOperateSimulator } from '../../lib/rbac';
-import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 
 export function ColdChainAlertsPanel() {
-  const user = useAuthStore((s) => s.user);
-  const canChaos = canOperateSimulator(user?.role);
-
   const alerts = useOpsStore((s) => s.coldChainAlerts);
-  const pushColdChainAlert = useOpsStore((s) => s.pushColdChainAlert);
   const markColdChainAlertAck = useOpsStore((s) => s.markColdChainAlertAck);
   const focusMapOn = useOpsStore((s) => s.focusMapOn);
-  const setSelectedSimVehicleId = useOpsStore((s) => s.setSelectedSimVehicleId);
   const addToast = useOpsStore((s) => s.addToast);
-
-  const thermalMutation = useMutation({
-    mutationFn: () => triggerThermalSpike({ targetTempCelsius: 11.4 }),
-    onSuccess: (alert) => {
-      pushColdChainAlert(alert);
-      setSelectedSimVehicleId(alert.subjectId);
-      focusMapOn(alert.latitude, alert.longitude, alert.vehiclePlate, 12.5);
-    },
-    onError: (err: Error) =>
-      addToast(err.message || 'Unable to simulate thermal excursion', 'error')
-  });
-
-  const doorMutation = useMutation({
-    mutationFn: () => triggerDoorBreach({}),
-    onSuccess: (alert) => {
-      pushColdChainAlert(alert);
-      setSelectedSimVehicleId(alert.subjectId);
-      focusMapOn(alert.latitude, alert.longitude, alert.vehiclePlate, 12.5);
-    },
-    onError: (err: Error) =>
-      addToast(err.message || 'Unable to simulate unauthorized door opening', 'error')
-  });
 
   const ackMutation = useMutation({
     mutationFn: (alertId: string) => acknowledgeColdChainAlert(alertId),
@@ -61,9 +20,6 @@ export function ColdChainAlertsPanel() {
   });
 
   const handleFocusTruck = (alert: ColdChainAlertEvent) => {
-    if (alert.subjectId.startsWith('SIM-') || alert.subjectId.startsWith('RSC-')) {
-      setSelectedSimVehicleId(alert.subjectId);
-    }
     focusMapOn(alert.latitude, alert.longitude, alert.vehiclePlate, 13);
   };
 
@@ -78,7 +34,7 @@ export function ColdChainAlertsPanel() {
         <div className="flex items-center gap-2">
           <Snowflake className="h-4 w-4 text-sky-600" />
           <h2 className="text-sm font-bold text-flow-ink">
-            Cold-Chain &amp; Anti-Theft Alerts
+            Cold-Chain &amp; Cargo Security Alerts
           </h2>
           {unacknowledgedCount > 0 && (
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 tabular-nums">
@@ -86,29 +42,6 @@ export function ColdChainAlertsPanel() {
             </span>
           )}
         </div>
-
-        {canChaos && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={thermalMutation.isPending}
-              onClick={() => thermalMutation.mutate()}
-              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 transition hover:bg-sky-100 disabled:opacity-50"
-            >
-              <Flame className="h-3 w-3 text-amber-600" />
-              {thermalMutation.isPending ? 'Spiking…' : 'Simulate Thermal Spike'}
-            </button>
-            <button
-              type="button"
-              disabled={doorMutation.isPending}
-              onClick={() => doorMutation.mutate()}
-              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-            >
-              <DoorOpen className="h-3 w-3" />
-              {doorMutation.isPending ? 'Breaching…' : 'Simulate Door Breach'}
-            </button>
-          </div>
-        )}
       </div>
 
       <div className="mt-3 space-y-2.5">

@@ -1,7 +1,7 @@
 {
   "name": "flow-web",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -20,7 +20,6 @@
     "@tanstack/react-query": "^5.76.1",
     "lucide-react": "^0.511.0",
     "maplibre-gl": "^5.5.0",
-    "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zustand": "^5.0.5"

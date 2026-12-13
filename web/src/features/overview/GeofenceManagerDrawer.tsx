@@ -214,8 +214,8 @@ export function GeofenceManagerDrawer() {
             </h3>
             {geofenceEvents.length === 0 ? (
               <div className="rounded-xl border border-dashed border-flow-border p-4 text-center text-xs text-flow-muted">
-                No geofence crossings recorded yet. Start the Digital Twin or stream GPS to
-                observe live ENTER/EXIT events.
+                No geofence crossings recorded yet. Stream GPS telemetry from the Android
+                driver app to observe live ENTER/EXIT events.
               </div>
             ) : (
               <div className="space-y-2">

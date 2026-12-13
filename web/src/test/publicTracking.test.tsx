@@ -3,7 +3,6 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../api/client';
 import * as opsApi from '../api/ops';
-import { SimulationChaosDrawer } from '../features/overview/SimulationChaosDrawer';
 import { PublicTrackingPage } from '../features/tracking/PublicTrackingPage';
 import { useAuthStore } from '../stores/authStore';
 import { useOpsStore } from '../stores/opsStore';
@@ -21,7 +20,7 @@ afterEach(() => {
   useAuthStore.getState().clearSession();
 });
 
-describe('Phase 1: Public Tracking & Simulation Chaos Controls', () => {
+describe('Public shipment tracking', () => {
   it('renders sanitized public shipment tracking without login', async () => {
     vi.spyOn(opsApi, 'fetchPublicTracking').mockResolvedValue({
       tripCode: 'TRP-DEMO-001',
@@ -77,68 +76,5 @@ describe('Phase 1: Public Tracking & Simulation Chaos Controls', () => {
     await waitFor(() => {
       expect(screen.getByText('Tracking Link Expired')).toBeInTheDocument();
     });
-  });
-
-  it('enables Simulation & Chaos drawer controls for ADMIN and gates for FLEET_MANAGER', () => {
-    useOpsStore.getState().setChaosDrawerOpen(true);
-    useAuthStore.setState({
-      accessToken: 'jwt',
-      refreshToken: 'ref',
-      user: { username: 'demo_admin', role: 'ADMIN' }
-    });
-
-    const { rerender } = renderWithQuery(<SimulationChaosDrawer />);
-    expect(screen.getByText('Simulation & Chaos')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Start Digital Twin/i })).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: /Inject Hazard & Reroute Affected Trips/i })
-    ).toBeEnabled();
-
-    useAuthStore.setState({
-      accessToken: 'jwt',
-      refreshToken: 'ref',
-      user: { username: 'demo_manager', role: 'FLEET_MANAGER' }
-    });
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <SimulationChaosDrawer />
-      </QueryClientProvider>
-    );
-    expect(screen.getByText(/Read-only view/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Start Digital Twin/i })).toBeDisabled();
-  });
-
-  it('updates opsStore cleanly on simulator ticks and chaos events', () => {
-    const store = useOpsStore.getState();
-    store.applySimulatorTick({
-      running: true,
-      tickNumber: 42,
-      vehicles: [],
-      hazards: [],
-      stats: {
-        totalVehicles: 36,
-        activeVehicles: 30,
-        coldChainVehicles: 10,
-        reroutedVehicles: 2,
-        brokenDownVehicles: 1,
-        rescueVehicles: 1,
-        staleVehicles: 0,
-        idleVehicles: 5,
-        bufferedPingsPending: 90,
-        batchesFlushed: 8
-      }
-    });
-    store.pushChaosEvent({
-      type: 'HAZARD_REROUTE',
-      title: 'FLOOD: Cikampek KM 47',
-      detail: 'Rerouted 3 active trips',
-      timestamp: '2026-12-08T10:00:00Z'
-    });
-
-    const updated = useOpsStore.getState();
-    expect(updated.simulatorRunning).toBe(true);
-    expect(updated.simulatorTickNumber).toBe(42);
-    expect(updated.chaosEvents).toHaveLength(1);
-    expect(updated.chaosEvents[0]?.type).toBe('HAZARD_REROUTE');
   });
 });
