@@ -1,21 +1,42 @@
 # FLOW — Release Notes
 
+## v2.2.0 — Production Hardening, Native MapLibre & Full-Stack Audit Remediation
+
+`v2.2.0` resolves every P0 blocker, P1 architecture/concurrency/test gap, and P2 polish item identified in our full 10-pillar engineering audit across Android, Backend, Web, Database, and CI/CD.
+
+### Highlights
+- **Removed Remaining Over-Engineering & Demo Theater:**
+  - Removed the orphaned `coldchain` backend/web module (`ColdChainAnomalyService`, `/api/ops/cold-chain/*`, `ColdChainAlertsPanel`).
+  - Removed `@deck.gl/*` from `web/` and migrated `LiveTrackingMap` to **native MapLibre GeoJSON sources & layers**, slashing the main application JS chunk from `2.33 MB` down to `~149 kB` (`35 kB` gzip) and reaching `0` `npm audit` vulnerabilities.
+  - Replaced fake 10-city POD geo-lock and synthetic camera metadata strings with honest 2-layer verification (MIME/magic-byte & size validation + optional Gemini Vision outside `@Transactional`).
+  - Trimmed `SplashScreen.kt` from 1,309 lines and removed the artificial 3.6-second startup delay for instant cold start.
+- **Backend Concurrency, Real JDBC Batching, Flyway `V9` & Security:**
+  - Switched `TelemetryBatchWriter` from JPA `saveAll()` to real **`JdbcTemplate.batchUpdate()`** with `inFlight` read-your-writes consistency and per-row poison-pill isolation.
+  - Hardened `AuditService` with `PROPAGATION_REQUIRES_NEW` + PostgreSQL `pg_advisory_xact_lock` and keyset-paginated `verifyChain()`.
+  - Added pessimistic locking on `RefreshToken`, `Trip`, `Vehicle`, and `DriverSafetyProfile`; moved WebSocket broadcasts, cache invalidations, and telemetry enqueues to `afterCommit`; aligned safety score formula 1:1 with Android; added scheduled idempotency key pruning and `GeofenceService.clearSubject()`.
+  - Added additive Flyway **`V9__indexes_and_safety_foreign_keys.sql`** (`idx_trips_vehicle_plate` + orphan-safe foreign keys on driver safety tables).
+  - Disabled Swagger/OpenAPI by default (`OPENAPI_ENABLED=false`), replaced bulk rate-limiter clears with TTL/LRU eviction, keyed login rate limits by `IP + username`, added rate limits on POD upload, telemetry, and audit verification, hid raw Jackson parser errors, and added startup POD file restoration & automatic tracking token renewal in `DemoDataSeeder`.
+- **Android Hardening, Modularization & Test Expansion (`versionCode = 5`, `versionName = 2.2.0`):**
+  - Encrypted `SessionStore` tokens with Android Keystore AES-256-GCM (`TokenCrypto`), isolated cached trips into a separate DataStore, and cleared cached trips + Room offline queue on logout or account switch.
+  - Enforced strict per-trip FIFO checks in `TripRepository` before direct API calls, preserved earliest `START`/`COMPLETE` rows, sent `recordedAtIso`, queued `5xx`/`429`, guarded `OfflineSyncProcessor` with a `Mutex` and `MAX_RETRY_ATTEMPTS = 10`, and fixed a real Room `MIGRATION_1_2` `defaultValue` mismatch caught by our new Robolectric migration test.
+  - Hardened `FlowApp` cold-start lifecycle, `LocationService` (`@Volatile` fields + stale/low-accuracy fix filter + safe delta re-crediting), `DrivingSafetyMonitor` (reachable 5–20s GPS delta window + per-trip reset), `TripMapCard` (`JSONObject` encoding + async map handshake), and `PodImageCompressor` (Hilt-injected + temp file cleanup).
+  - Modularized all large Compose screens, consolidated all colors into `ui/Theme.kt`, unified UI copy in English, gated demo credentials behind `BuildConfig.DEMO_MODE`, added adaptive + monochrome launcher icons (`0` non-dependency Android Lint findings, `0` Kotlin compiler warnings), and expanded Android tests to **41 tests**.
+- **Web Runtime, CSP Security & UX Polish:**
+  - Eliminated double WebSocket connections (`wsCount === 1`), fixed `RoutePlaybackMap` WebGL context thrashing on live pings, added `Content-Security-Policy` headers in `vercel.json` & `nginx.conf`, preserved Nginx security headers on `/assets/`, added auto-renewal checks for expiring customer tracking tokens, distinguished POD `404` vs `5xx` errors, preserved sessions on transient network refresh failures, aligned `ReportsPage` filters with CSV export, gated demo login with `VITE_DEMO_MODE`, and tightened Playwright E2E mocks (no catch-all).
+- **Infrastructure, PostGIS CI & Test Coverage (138 Automated Tests Total):**
+  - Aligned Gradle daemon toolchains to Java 21, switched `docker-compose*.yml` and Testcontainers to **`postgis/postgis:17-3.5`** so real PostGIS `ST_Contains` executes in CI, upgraded GitHub Actions to Node-24-native versions, fixed `scripts/dev.ps1`, `scripts/validate.ps1`, and k6 load test scripts (fail-fast auth, no `/api/health` fallback).
+
+---
+
 ## v2.1.0 — Android Offline-First Refocus & Core Fleet Dispatch Streamlining
 
-`v2.1.0` refocuses FLOW around its production-oriented core: the **native Android Driver App** (`Kotlin`, `Jetpack Compose`, `Hilt`, `Room`, `WorkManager`, `OkHttp`, `SensorManager`), the **Spring Boot 4 / PostgreSQL + PostGIS** dispatch backend, and the **MapLibre GL Web Operations Console**.
-
-### Summary of Changes
-- **Removed Experimental Demo Modules:** Removed the in-memory digital twin simulator, chaos injector, voice AI command palette, 16x replay scrubber, X-Ray burst simulator overlay, and duplicate QR phone-bridge PWA (`web/` and `backend/`) so the codebase focuses cleanly on real fleet dispatch and the native Android driver client.
-- **Preserved Core Fleet Capabilities & Schema Compatibility:** Kept all Flyway migrations (`V1`–`V8`), JWT refresh rotation + RBAC, single-use WebSocket tickets (`/ws/ops`), batched GPS ingestion (`TelemetryBatchWriter`), PostGIS geofences with JVM fallback, cold-chain telemetry alerting (`/api/ops/cold-chain/alerts`), POD geo-lock & integrity verification, driver safety telemetry scoring, SHA-256 hash-chained audit logs, and zero-PII public customer tracking (`/track/:token`).
-- **Test & Dependency Cleanup:** Renamed web test files from phase numbers to domain modules (`publicTracking`, `podVerification`, `geofenceAndColdChain`, `auditChain`, `driverSafety`), updated Playwright E2E coverage to test the core operations journey, and removed unused `qrcode.react`.
-- **Android App (`v2.1.0`):** Bumped `versionCode` to `4` and `versionName` to `2.1.0`; verified unit tests, Android Lint, and APK build.
-- **Documentation Rewrite:** Restructured `README.md` and `docs/ARCHITECTURE.md` to lead with the Android Driver App offline-first architecture and include explicit **Architecture Decisions & Trade-offs** and **Known Limitations**.
+`v2.1.0` refocused FLOW around its production-oriented core: the **native Android Driver App**, the **Spring Boot 4 / PostgreSQL + PostGIS** dispatch backend, and the **MapLibre GL Web Operations Console**, removing experimental demo modules (digital twin simulator, chaos injector, voice AI palette, 16x replay scrubber, X-Ray burst overlay, and QR phone-bridge PWA).
 
 ---
 
 ## v2.0.0 — Expanded Telemetry, Spatial & Audit Capabilities
 
-Added PostGIS geofencing (`V6`), cold-chain anomaly detection, POD verification (`V5`), public customer tracking links (`V4`), SHA-256 hash-chained audit logging (`V7`), batched telemetry persistence (`TelemetryBatchWriter`), `k6` load testing suite, and Android on-device `DrivingSafetyMonitor` edge telematics (`V8`).
+Added PostGIS geofencing (`V6`), POD verification (`V5`), public customer tracking links (`V4`), SHA-256 hash-chained audit logging (`V7`), batched telemetry persistence (`TelemetryBatchWriter`), `k6` load testing suite, and Android on-device `DrivingSafetyMonitor` edge telematics (`V8`).
 
 ---
 
