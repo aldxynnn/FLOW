@@ -31,17 +31,5 @@ class TripLocation(
     var longitude: Double,
 
     @Column(nullable = false)
-    var recordedAt: Instant,
-
-    @Column(name = "idempotency_key", unique = true, length = 96)
-    var idempotencyKey: String? = null,
-
-    @Column(name = "cargo_temp_celsius")
-    var cargoTempCelsius: Double? = null,
-
-    @Column(name = "door_open")
-    var doorOpen: Boolean? = null,
-
-    @Column(name = "fuel_percent")
-    var fuelPercent: Double? = null
+    var recordedAt: Instant
 )

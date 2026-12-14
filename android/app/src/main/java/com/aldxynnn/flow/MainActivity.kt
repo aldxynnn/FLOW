@@ -6,12 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.aldxynnn.flow.core.location.LocationService
-import com.aldxynnn.flow.screens.FlowSplashScreen
 import com.aldxynnn.flow.ui.FlowTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -31,25 +29,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             FlowTheme {
-                var showSplash by rememberSaveable {
-                    mutableStateOf(true)
-                }
-
                 val vm: FlowViewModel = hiltViewModel()
-
-                if (showSplash) {
-                    FlowSplashScreen(
-                        onFinished = {
-                            showSplash = false
-                        }
-                    )
-                } else {
-                    FlowApp(
-                        vm = vm,
-                        initialTripId = openTripIdState,
-                        onConsumedInitialTripId = { openTripIdState = null }
-                    )
-                }
+                FlowApp(
+                    vm = vm,
+                    initialTripId = openTripIdState,
+                    onConsumedInitialTripId = { openTripIdState = null }
+                )
             }
         }
     }

@@ -7,15 +7,11 @@ const sampleVerification: PodVerificationResponse = {
   id: 101,
   tripId: 7,
   podId: 12,
-  bridgeSessionId: null,
   recipientName: 'Budi Santoso',
   driverUsername: 'demo_driver',
-  geoDistanceMeters: 42.3,
-  geoLockStatus: 'PASS',
-  geoLockThresholdMeters: 150,
   captureSource: 'ANDROID_CAMERA',
   integrityPassed: true,
-  integrityNotes: 'MIME (image/jpeg), size (240 KB), and camera metadata verified.',
+  integrityNotes: 'MIME (image/jpeg), magic-byte signature, and size (240 KB) verified.',
   aiConfidence: 0.94,
   aiStatus: 'VERIFIED',
   extractedWaybill: 'FLW-WB-88291',
@@ -29,25 +25,25 @@ const sampleVerification: PodVerificationResponse = {
 };
 
 describe('POD verification breakdown', () => {
-  it('renders verified geo-lock, integrity, and quality audit details', () => {
+  it('renders verified integrity and vision audit details', () => {
     render(<PodVerificationBreakdownCard verification={sampleVerification} />);
 
-    expect(screen.getByText(/3-Layer Anti-Fraud POD Audit/i)).toBeInTheDocument();
+    expect(screen.getByText(/POD Verification Audit/i)).toBeInTheDocument();
     expect(screen.getByText('VERIFIED')).toBeInTheDocument();
-    expect(screen.getByText('42.3 m')).toBeInTheDocument();
+    expect(screen.getByText('PASS')).toBeInTheDocument();
     expect(screen.getByText('ANDROID_CAMERA')).toBeInTheDocument();
     expect(screen.getByText('FLW-WB-88291')).toBeInTheDocument();
     expect(screen.getByText('94%')).toBeInTheDocument();
     expect(screen.getByText(/Clear photo showing sealed parcel/i)).toBeInTheDocument();
   });
 
-  it('flags OUT_OF_GEOFENCE and REJECTED verdicts clearly', () => {
+  it('flags integrity failures and REJECTED verdicts clearly', () => {
     render(
       <PodVerificationBreakdownCard
         verification={{
           ...sampleVerification,
-          geoDistanceMeters: 312.5,
-          geoLockStatus: 'OUT_OF_GEOFENCE',
+          integrityPassed: false,
+          integrityNotes: 'Image signature mismatch for image/jpeg',
           aiStatus: 'REJECTED',
           auditProvider: 'HEURISTIC',
           aiSummary: 'Rejected by quality check: photo is severely underexposed/dark.'
@@ -55,9 +51,9 @@ describe('POD verification breakdown', () => {
       />
     );
 
-    expect(screen.getByText('OUT OF GEOFENCE')).toBeInTheDocument();
+    expect(screen.getByText('FLAGGED')).toBeInTheDocument();
     expect(screen.getByText('REJECTED')).toBeInTheDocument();
-    expect(screen.getByText('312.5 m')).toBeInTheDocument();
-    expect(screen.getByText('Heuristic Vision')).toBeInTheDocument();
+    expect(screen.getByText('Heuristic Quality')).toBeInTheDocument();
+    expect(screen.getByText(/signature mismatch/i)).toBeInTheDocument();
   });
 });

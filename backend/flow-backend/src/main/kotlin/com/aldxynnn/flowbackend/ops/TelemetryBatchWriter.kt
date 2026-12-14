@@ -27,10 +27,7 @@ data class BufferedTelemetryEntry(
     val subjectId: String? = null,
     val latitude: Double,
     val longitude: Double,
-    val recordedAt: Instant = Instant.now(),
-    val cargoTempCelsius: Double? = null,
-    val doorOpen: Boolean? = null,
-    val fuelPercent: Double? = null
+    val recordedAt: Instant = Instant.now()
 )
 
 data class TelemetryFlushResult(
@@ -258,10 +255,7 @@ class TelemetryBatchWriter(
         tripId = requireNotNull(tripId),
         latitude = latitude,
         longitude = longitude,
-        recordedAt = recordedAt,
-        cargoTempCelsius = cargoTempCelsius,
-        doorOpen = doorOpen,
-        fuelPercent = fuelPercent
+        recordedAt = recordedAt
     )
 
     companion object {

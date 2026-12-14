@@ -1,8 +1,6 @@
 package com.aldxynnn.flowbackend.pod
 
 import com.aldxynnn.flowbackend.audit.AuditService
-import com.aldxynnn.flowbackend.ops.GeoMath
-import com.aldxynnn.flowbackend.ops.LatLng
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -11,32 +9,29 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Instant
 import kotlin.math.roundToInt
 
-data class GeoLockEvaluation(
-    val distanceMeters: Double?,
-    val status: GeoLockStatus
-)
-
 data class IntegrityEvaluation(
     val passed: Boolean,
     val notes: String
 )
 
 data class PodAuditRequest(
-    val tripId: Long? = null,
-    val podId: Long? = null,
-    val bridgeSessionId: String? = null,
+    val tripId: Long,
+    val podId: Long?,
     val recipientName: String,
     val driverUsername: String,
     val captureLatitude: Double?,
     val captureLongitude: Double?,
-    val destinationLatitude: Double?,
-    val destinationLongitude: Double?,
     val captureSource: String,
-    val cameraMetadata: String?,
     val imageBytes: ByteArray?,
     val contentType: String?,
     val photoPath: String?,
     val waybillHint: String? = null
+)
+
+data class PrecomputedPodAudit(
+    val integrity: IntegrityEvaluation,
+    val vision: VisionAuditResult,
+    val finalAiStatus: PodAiStatus
 )
 
 @Service
@@ -48,36 +43,13 @@ class PodVerificationService(
 ) {
 
     /**
-     * Layer 1 (Geo-Lock): Computes Haversine distance between driver GPS at capture time
-     * and trip destination; flags OUT_OF_GEOFENCE if > 150 meters.
-     */
-    fun evaluateGeoLock(
-        captureLat: Double?,
-        captureLng: Double?,
-        destinationLat: Double?,
-        destinationLng: Double?
-    ): GeoLockEvaluation {
-        if (captureLat == null || captureLng == null || destinationLat == null || destinationLng == null) {
-            return GeoLockEvaluation(distanceMeters = null, status = GeoLockStatus.UNAVAILABLE)
-        }
-        val rawMeters = GeoMath.haversineMeters(captureLat, captureLng, destinationLat, destinationLng)
-        val roundedMeters = (rawMeters * 10.0).roundToInt() / 10.0
-        val status = if (rawMeters > GEO_LOCK_MAX_METERS) {
-            GeoLockStatus.OUT_OF_GEOFENCE
-        } else {
-            GeoLockStatus.PASS
-        }
-        return GeoLockEvaluation(distanceMeters = roundedMeters, status = status)
-    }
-
-    /**
-     * Layer 2 (Integrity): Validates image MIME type, file size limit, and non-empty camera metadata.
+     * Layer 1 (File Integrity): Validates payload presence, file size limit, allowed MIME type,
+     * and binary magic-byte header signatures.
      */
     fun evaluateIntegrity(
         imageBytes: ByteArray?,
         contentType: String?,
-        captureSource: String?,
-        cameraMetadata: String?
+        captureSource: String?
     ): IntegrityEvaluation {
         val issues = mutableListOf<String>()
 
@@ -98,14 +70,11 @@ class PodVerificationService(
         if (captureSource.isNullOrBlank()) {
             issues += "Missing capture source"
         }
-        if (cameraMetadata.isNullOrBlank()) {
-            issues += "Missing camera capture metadata"
-        }
 
         return if (issues.isEmpty()) {
             IntegrityEvaluation(
                 passed = true,
-                notes = "MIME ($cleanMime), size (${(imageBytes?.size ?: 0) / 1024} KB), and camera metadata verified."
+                notes = "MIME ($cleanMime), magic-byte signature, and size (${(imageBytes?.size ?: 0) / 1024} KB) verified."
             )
         } else {
             IntegrityEvaluation(
@@ -115,62 +84,72 @@ class PodVerificationService(
         }
     }
 
-    @Transactional
-    fun runAndPersist(request: PodAuditRequest): PodVerificationResponse {
-        val geo = evaluateGeoLock(
-            captureLat = request.captureLatitude,
-            captureLng = request.captureLongitude,
-            destinationLat = request.destinationLatitude,
-            destinationLng = request.destinationLongitude
-        )
-
+    /**
+     * Runs file integrity checks and optional Gemini Vision / heuristic photo audit
+     * OUTSIDE any database transaction so slow external HTTP calls never hold HikariCP connections.
+     */
+    fun evaluateAudit(
+        imageBytes: ByteArray?,
+        contentType: String?,
+        captureSource: String?,
+        waybillHint: String? = null
+    ): PrecomputedPodAudit {
         val integrity = evaluateIntegrity(
-            imageBytes = request.imageBytes,
-            contentType = request.contentType,
-            captureSource = request.captureSource,
-            cameraMetadata = request.cameraMetadata
+            imageBytes = imageBytes,
+            contentType = contentType,
+            captureSource = captureSource
         )
 
-        val vision = if (request.imageBytes != null && request.imageBytes.isNotEmpty() && !request.contentType.isNullOrBlank()) {
+        val vision = if (imageBytes != null && imageBytes.isNotEmpty() && !contentType.isNullOrBlank()) {
             visionAuditService.audit(
-                imageBytes = request.imageBytes,
-                contentType = request.contentType,
-                waybillHint = request.waybillHint
+                imageBytes = imageBytes,
+                contentType = contentType,
+                waybillHint = waybillHint
             )
         } else {
             VisionAuditResult(
                 aiStatus = PodAiStatus.NEEDS_REVIEW,
                 aiConfidence = 0.0,
-                extractedWaybill = request.waybillHint,
-                aiSummary = "No POD photo attached for Vision AI inspection.",
+                extractedWaybill = waybillHint,
+                aiSummary = "No POD photo attached for image quality inspection.",
                 provider = PodAuditProvider.HEURISTIC
             )
         }
 
-        // If Layer 2 integrity failed critically on a photo, downgrade VERIFIED to NEEDS_REVIEW
         val finalAiStatus = if (!integrity.passed && vision.aiStatus == PodAiStatus.VERIFIED) {
             PodAiStatus.NEEDS_REVIEW
         } else {
             vision.aiStatus
         }
 
+        return PrecomputedPodAudit(
+            integrity = integrity,
+            vision = vision,
+            finalAiStatus = finalAiStatus
+        )
+    }
+
+    @Transactional
+    fun persistVerification(
+        request: PodAuditRequest,
+        audit: PrecomputedPodAudit
+    ): PodVerificationResponse {
         val saved = repository.save(
             PodVerification(
                 tripId = request.tripId,
                 podId = request.podId,
-                bridgeSessionId = request.bridgeSessionId,
                 recipientName = request.recipientName.take(120),
                 driverUsername = request.driverUsername.take(80),
-                geoDistanceMeters = geo.distanceMeters,
-                geoLockStatus = geo.status,
-                captureSource = request.captureSource.trim().ifEmpty { "CAMERA" }.take(64),
-                integrityPassed = integrity.passed,
-                integrityNotes = integrity.notes,
-                aiConfidence = vision.aiConfidence,
-                aiStatus = finalAiStatus,
-                extractedWaybill = vision.extractedWaybill,
-                aiSummary = vision.aiSummary,
-                auditProvider = vision.provider,
+                geoDistanceMeters = null,
+                geoLockStatus = GeoLockStatus.UNAVAILABLE,
+                captureSource = request.captureSource.trim().ifEmpty { "MOBILE_CAMERA" }.take(64),
+                integrityPassed = audit.integrity.passed,
+                integrityNotes = audit.integrity.notes,
+                aiConfidence = audit.vision.aiConfidence,
+                aiStatus = audit.finalAiStatus,
+                extractedWaybill = audit.vision.extractedWaybill,
+                aiSummary = audit.vision.aiSummary,
+                auditProvider = audit.vision.provider,
                 photoPath = request.photoPath,
                 photoContentType = request.contentType?.take(64),
                 photoSizeBytes = request.imageBytes?.size?.toLong(),
@@ -182,9 +161,9 @@ class PodVerificationService(
 
         auditService.record(
             action = "POD_AUDITED",
-            entityType = if (request.tripId != null) "TRIP" else "DRIVER_BRIDGE",
-            entityId = request.tripId?.toString() ?: request.bridgeSessionId,
-            details = "POD audited: geo=${geo.status} (${geo.distanceMeters?.let { "${it}m" } ?: "n/a"}), integrity=${integrity.passed}, ai=${finalAiStatus} (${(vision.aiConfidence * 100).roundToInt()}%, ${vision.provider})"
+            entityType = "TRIP",
+            entityId = request.tripId.toString(),
+            details = "POD audited: integrity=${audit.integrity.passed}, ai=${audit.finalAiStatus} (${(audit.vision.aiConfidence * 100).roundToInt()}%, ${audit.vision.provider})"
         )
 
         val response = PodVerificationResponse.from(saved)
@@ -197,28 +176,8 @@ class PodVerificationService(
         repository.findTopByTripIdOrderByAuditedAtDesc(tripId)?.let(PodVerificationResponse::from)
 
     @Transactional(readOnly = true)
-    fun latestForBridgeSession(sessionId: String): PodVerificationResponse? =
-        repository.findTopByBridgeSessionIdOrderByAuditedAtDesc(sessionId)?.let(PodVerificationResponse::from)
-
-    @Transactional(readOnly = true)
     fun listRecent(): List<PodVerificationResponse> =
         repository.findTop20ByOrderByAuditedAtDesc().map(PodVerificationResponse::from)
-
-    /**
-     * Resolves an Indonesian logistics destination name to approximate coordinates for Layer 1 Geo-Lock
-     * when explicit destination coordinates are not stored on a Trip row.
-     */
-    fun resolveDestinationCoordinates(destination: String?, fallbackLat: Double?, fallbackLng: Double?): LatLng? {
-        val text = destination?.lowercase()?.trim() ?: ""
-        for ((keyword, coords) in KNOWN_DESTINATIONS) {
-            if (text.contains(keyword)) return coords
-        }
-        return if (fallbackLat != null && fallbackLng != null) {
-            LatLng(fallbackLat, fallbackLng)
-        } else {
-            null
-        }
-    }
 
     private fun broadcastAfterCommit(eventType: String, payload: Any) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -257,21 +216,7 @@ class PodVerificationService(
     }
 
     companion object {
-        const val GEO_LOCK_MAX_METERS = 150.0
         const val MAX_PHOTO_BYTES = 5 * 1024 * 1024
         private val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
-
-        private val KNOWN_DESTINATIONS = listOf(
-            "tanjung priok" to LatLng(-6.1045, 106.8805),
-            "cikarang" to LatLng(-6.2865, 107.1705),
-            "bekasi" to LatLng(-6.2383, 106.9756),
-            "karawang" to LatLng(-6.3227, 107.3376),
-            "bandung" to LatLng(-6.9175, 107.6191),
-            "semarang" to LatLng(-6.9667, 110.4167),
-            "surabaya" to LatLng(-7.2575, 112.7521),
-            "tangerang" to LatLng(-6.1783, 106.6319),
-            "bogor" to LatLng(-6.5971, 106.8060),
-            "jakarta" to LatLng(-6.2088, 106.8456)
-        )
     }
 }

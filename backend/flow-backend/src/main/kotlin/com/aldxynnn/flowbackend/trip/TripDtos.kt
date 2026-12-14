@@ -32,13 +32,7 @@ data class LocationRequest(
     @field:DecimalMin("-180.0")
     @field:DecimalMax("180.0")
     val longitude: Double,
-    @field:DecimalMin("-40.0")
-    @field:DecimalMax("60.0")
-    val cargoTempCelsius: Double? = null,
-    val doorOpen: Boolean? = null,
-    @field:DecimalMin("0.0")
-    @field:DecimalMax("100.0")
-    val fuelPercent: Double? = null,
+    val recordedAt: Instant? = null,
     @field:DecimalMin("0.0")
     @field:DecimalMax("300.0")
     val speedKmh: Double? = null,
@@ -47,9 +41,7 @@ data class LocationRequest(
     @field:PositiveOrZero
     val rapidAccelerationCount: Int? = null,
     @field:PositiveOrZero
-    val overspeedCount: Int? = null,
-    @field:PositiveOrZero
-    val localSafetyScore: Int? = null
+    val overspeedCount: Int? = null
 )
 
 data class TripLocationResponse(

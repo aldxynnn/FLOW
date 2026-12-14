@@ -40,9 +40,6 @@ class PodVerification(
     @Column(name = "pod_id")
     var podId: Long? = null,
 
-    @Column(name = "bridge_session_id", length = 64)
-    var bridgeSessionId: String? = null,
-
     @Column(name = "recipient_name", length = 120)
     var recipientName: String? = null,
 
@@ -57,7 +54,7 @@ class PodVerification(
     var geoLockStatus: GeoLockStatus = GeoLockStatus.UNAVAILABLE,
 
     @Column(name = "capture_source", nullable = false, length = 64)
-    var captureSource: String = "CAMERA",
+    var captureSource: String = "MOBILE_CAMERA",
 
     @Column(name = "integrity_passed", nullable = false)
     var integrityPassed: Boolean = true,

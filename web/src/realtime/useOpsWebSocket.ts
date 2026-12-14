@@ -93,15 +93,12 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
             void queryClient.invalidateQueries({ queryKey: ['trip-pod', event.data.tripId] });
           }
           const tone =
-            event.data.aiStatus === 'VERIFIED' && event.data.geoLockStatus !== 'OUT_OF_GEOFENCE'
+            event.data.aiStatus === 'VERIFIED'
               ? 'success'
-              : event.data.aiStatus === 'REJECTED' || event.data.geoLockStatus === 'OUT_OF_GEOFENCE'
+              : event.data.aiStatus === 'REJECTED'
                 ? 'error'
                 : 'warning';
-          ops.addToast(
-            `POD Audited (${event.data.aiStatus} • Geo: ${event.data.geoLockStatus})`,
-            tone
-          );
+          ops.addToast(`POD Audited (${event.data.aiStatus})`, tone);
           break;
         }
         case 'GEOFENCE_ENTER':
@@ -117,24 +114,6 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
               event.type === 'GEOFENCE_ENTER' ? 'entered' : 'exited'
             } ${event.data.geofenceName}${dwellLabel}`,
             event.data.zoneType === 'RESTRICTED' ? 'warning' : 'info'
-          );
-          break;
-        }
-        case 'THERMAL_EXCURSION': {
-          if (!event.data || !event.data.id) return;
-          ops.pushColdChainAlert(event.data);
-          ops.addToast(
-            `Thermal Excursion on ${event.data.vehiclePlate} (${event.data.cargoTempCelsius ?? '—'}°C • Spoilage ~${event.data.timeToSpoilageMinutes ?? '—'}m)`,
-            event.data.severity === 'CRITICAL' ? 'error' : 'warning'
-          );
-          break;
-        }
-        case 'CARGO_THEFT_RISK': {
-          if (!event.data || !event.data.id) return;
-          ops.pushColdChainAlert(event.data);
-          ops.addToast(
-            `CRITICAL Cargo Theft Risk: Unauthorized door open on ${event.data.vehiclePlate}`,
-            'error'
           );
           break;
         }

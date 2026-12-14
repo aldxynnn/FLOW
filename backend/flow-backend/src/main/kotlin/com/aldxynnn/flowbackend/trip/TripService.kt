@@ -3,7 +3,6 @@ package com.aldxynnn.flowbackend.trip
 import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.auth.Role
 import com.aldxynnn.flowbackend.auth.UserRepository
-import com.aldxynnn.flowbackend.coldchain.ColdChainAnomalyService
 import com.aldxynnn.flowbackend.common.ConflictException
 import com.aldxynnn.flowbackend.geofence.GeofenceService
 import com.aldxynnn.flowbackend.ops.BufferedTelemetryEntry
@@ -48,7 +47,6 @@ class TripService(
     private val trackingTokenService: TrackingTokenService,
     private val podVerificationService: PodVerificationService,
     private val geofenceService: GeofenceService? = null,
-    private val coldChainAnomalyService: ColdChainAnomalyService? = null,
     private val telemetryBatchWriter: TelemetryBatchWriter? = null,
     private val driverSafetyService: DriverSafetyService? = null
 ) {
@@ -259,10 +257,7 @@ class TripService(
                     subjectId = "TRIP-$tripId",
                     latitude = request.latitude,
                     longitude = request.longitude,
-                    recordedAt = now,
-                    cargoTempCelsius = request.cargoTempCelsius,
-                    doorOpen = request.doorOpen,
-                    fuelPercent = request.fuelPercent
+                    recordedAt = now
                 )
             )
         } else {
@@ -271,10 +266,7 @@ class TripService(
                     tripId = tripId,
                     latitude = request.latitude,
                     longitude = request.longitude,
-                    recordedAt = now,
-                    cargoTempCelsius = request.cargoTempCelsius,
-                    doorOpen = request.doorOpen,
-                    fuelPercent = request.fuelPercent
+                    recordedAt = now
                 )
             )
             Unit
@@ -292,7 +284,7 @@ class TripService(
             )
         }
 
-        val containingGeofences = runCatching {
+        runCatching {
             geofenceService?.evaluateTelemetry(
                 subjectId = "TRIP-${trip.id}",
                 vehiclePlate = trip.vehiclePlate,
@@ -300,25 +292,7 @@ class TripService(
                 latitude = request.latitude,
                 longitude = request.longitude,
                 now = now
-            ) ?: emptyList()
-        }.getOrDefault(emptyList())
-
-        if (request.cargoTempCelsius != null || request.doorOpen == true) {
-            runCatching {
-                coldChainAnomalyService?.evaluateTelemetry(
-                    subjectId = "TRIP-${trip.id}",
-                    vehiclePlate = trip.vehiclePlate,
-                    tripCode = trip.code,
-                    isColdChain = request.cargoTempCelsius != null,
-                    latitude = request.latitude,
-                    longitude = request.longitude,
-                    cargoTempCelsius = request.cargoTempCelsius,
-                    doorOpen = request.doorOpen,
-                    fuelPercent = request.fuelPercent,
-                    containingGeofences = containingGeofences,
-                    now = now
-                )
-            }
+            )
         }
         meterRegistry.counter("flow.trips.locations.total").increment()
         return TripResponse.from(trips.save(trip)).also { broadcastAfterCommit("trip.location", it) }
@@ -388,8 +362,7 @@ class TripService(
         latitude: Double?,
         longitude: Double?,
         photo: MultipartFile?,
-        captureSource: String = "MOBILE_CAMERA",
-        cameraMetadata: String? = null
+        captureSource: String = "MOBILE_CAMERA"
     ): TripPodResponse {
         val trip = get(id)
         ensureAssignedDriver(trip, username)
@@ -453,15 +426,13 @@ class TripService(
             details = "Submitted POD for ${trip.code} (recipient=${saved.recipientName}, hasPhoto=${saved.photoPath != null})"
         )
 
-        val destCoords = podVerificationService.resolveDestinationCoordinates(
-            destination = trip.destination,
-            fallbackLat = trip.latitude,
-            fallbackLng = trip.longitude
+        val audit = podVerificationService.evaluateAudit(
+            imageBytes = photoBytes,
+            contentType = storedPhoto?.contentType,
+            captureSource = captureSource,
+            waybillHint = trip.code
         )
-        val effectiveMeta = cameraMetadata?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (storedPhoto != null) "source=$captureSource;mime=${storedPhoto.contentType};size=${storedPhoto.sizeBytes}" else null
-
-        val verification = podVerificationService.runAndPersist(
+        val verification = podVerificationService.persistVerification(
             PodAuditRequest(
                 tripId = id,
                 podId = saved.id,
@@ -469,15 +440,13 @@ class TripService(
                 driverUsername = trip.driverUsername,
                 captureLatitude = latitude ?: trip.latitude,
                 captureLongitude = longitude ?: trip.longitude,
-                destinationLatitude = destCoords?.lat,
-                destinationLongitude = destCoords?.lng,
                 captureSource = captureSource,
-                cameraMetadata = effectiveMeta,
                 imageBytes = photoBytes,
                 contentType = storedPhoto?.contentType,
                 photoPath = storedPhoto?.relativePath,
                 waybillHint = trip.code
-            )
+            ),
+            audit
         )
 
         val response = TripPodResponse.from(saved, trip.driverUsername, verification)

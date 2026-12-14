@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PolygonLayer, ScatterplotLayer } from '@deck.gl/layers';
-import { MapboxOverlay } from '@deck.gl/mapbox';
 import maplibregl from 'maplibre-gl';
 import type {
   GeofenceResponse,
@@ -38,22 +36,178 @@ interface LiveTrackingMapProps {
   heightClassName?: string;
 }
 
-type RgbaColor = [number, number, number, number];
+const GEOFENCE_SOURCE_ID = 'flow-postgis-geofences-src';
+const GEOFENCE_FILL_LAYER_ID = 'flow-postgis-geofences-fill';
+const GEOFENCE_LINE_LAYER_ID = 'flow-postgis-geofences-line';
 
-function getGeofenceColors(zoneType: GeofenceZoneType): {
-  fill: RgbaColor;
-  line: RgbaColor;
+const DRAFT_POLY_SOURCE_ID = 'flow-geofence-draft-poly-src';
+const DRAFT_POLY_FILL_LAYER_ID = 'flow-geofence-draft-poly-fill';
+const DRAFT_POLY_LINE_LAYER_ID = 'flow-geofence-draft-poly-line';
+
+const DRAFT_PTS_SOURCE_ID = 'flow-geofence-draft-pts-src';
+const DRAFT_PTS_LAYER_ID = 'flow-geofence-draft-pts-circle';
+
+function getGeofenceHex(zoneType: GeofenceZoneType): {
+  fill: string;
+  line: string;
 } {
   switch (zoneType) {
     case 'COLD_STORAGE':
-      return { fill: [2, 132, 199, 45], line: [2, 132, 199, 225] };
+      return { fill: '#0284c7', line: '#0369a1' };
     case 'HUB':
-      return { fill: [11, 122, 85, 45], line: [11, 122, 85, 225] };
+      return { fill: '#0b7a55', line: '#065f46' };
     case 'RESTRICTED':
-      return { fill: [185, 28, 28, 50], line: [185, 28, 28, 230] };
+      return { fill: '#b91c1c', line: '#991b1b' };
     case 'WAREHOUSE':
     default:
-      return { fill: [71, 85, 105, 45], line: [51, 65, 85, 220] };
+      return { fill: '#475569', line: '#334155' };
+  }
+}
+
+type GeoJsonData = Parameters<maplibregl.GeoJSONSource['setData']>[0];
+
+function buildGeofenceCollection(geofences: GeofenceResponse[]): GeoJsonData {
+  return {
+    type: 'FeatureCollection',
+    features: geofences.map((g) => {
+      const ring = g.polygon;
+      const first = ring[0];
+      const last = ring[ring.length - 1];
+      const closedRing =
+        first && last && (first[0] !== last[0] || first[1] !== last[1])
+          ? [...ring, first]
+          : ring;
+      const colors = getGeofenceHex(g.zoneType);
+      return {
+        type: 'Feature',
+        properties: {
+          id: g.id,
+          name: g.name,
+          zoneType: g.zoneType,
+          fillColor: colors.fill,
+          lineColor: colors.line
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [closedRing]
+        }
+      };
+    })
+  };
+}
+
+function buildDraftPolygonCollection(vertices: [number, number][]): GeoJsonData {
+  if (vertices.length < 3) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[...vertices, vertices[0]!]]
+        }
+      }
+    ]
+  };
+}
+
+function buildDraftPointsCollection(vertices: [number, number][]): GeoJsonData {
+  return {
+    type: 'FeatureCollection',
+    features: vertices.map((pt, index) => ({
+      type: 'Feature',
+      properties: { index },
+      geometry: {
+        type: 'Point',
+        coordinates: pt
+      }
+    }))
+  };
+}
+
+function ensureNativeOverlayLayers(map: maplibregl.Map) {
+  if (!map.getSource(GEOFENCE_SOURCE_ID)) {
+    map.addSource(GEOFENCE_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+  }
+  if (!map.getLayer(GEOFENCE_FILL_LAYER_ID)) {
+    map.addLayer({
+      id: GEOFENCE_FILL_LAYER_ID,
+      type: 'fill',
+      source: GEOFENCE_SOURCE_ID,
+      paint: {
+        'fill-color': ['coalesce', ['get', 'fillColor'], '#475569'],
+        'fill-opacity': 0.18
+      }
+    });
+  }
+  if (!map.getLayer(GEOFENCE_LINE_LAYER_ID)) {
+    map.addLayer({
+      id: GEOFENCE_LINE_LAYER_ID,
+      type: 'line',
+      source: GEOFENCE_SOURCE_ID,
+      paint: {
+        'line-color': ['coalesce', ['get', 'lineColor'], '#334155'],
+        'line-width': 2,
+        'line-opacity': 0.9
+      }
+    });
+  }
+
+  if (!map.getSource(DRAFT_POLY_SOURCE_ID)) {
+    map.addSource(DRAFT_POLY_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+  }
+  if (!map.getLayer(DRAFT_POLY_FILL_LAYER_ID)) {
+    map.addLayer({
+      id: DRAFT_POLY_FILL_LAYER_ID,
+      type: 'fill',
+      source: DRAFT_POLY_SOURCE_ID,
+      paint: {
+        'fill-color': '#0b7a55',
+        'fill-opacity': 0.22
+      }
+    });
+  }
+  if (!map.getLayer(DRAFT_POLY_LINE_LAYER_ID)) {
+    map.addLayer({
+      id: DRAFT_POLY_LINE_LAYER_ID,
+      type: 'line',
+      source: DRAFT_POLY_SOURCE_ID,
+      paint: {
+        'line-color': '#0b7a55',
+        'line-width': 2.5,
+        'line-dasharray': [2, 2]
+      }
+    });
+  }
+
+  if (!map.getSource(DRAFT_PTS_SOURCE_ID)) {
+    map.addSource(DRAFT_PTS_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+  }
+  if (!map.getLayer(DRAFT_PTS_LAYER_ID)) {
+    map.addLayer({
+      id: DRAFT_PTS_LAYER_ID,
+      type: 'circle',
+      source: DRAFT_PTS_SOURCE_ID,
+      paint: {
+        'circle-radius': 6,
+        'circle-color': '#ffffff',
+        'circle-stroke-color': '#0b7a55',
+        'circle-stroke-width': 2
+      }
+    });
   }
 }
 
@@ -70,11 +224,16 @@ function LiveTrackingMapCanvas({
 }: LiveTrackingMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const overlayRef = useRef<MapboxOverlay | null>(null);
-  const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
+  const markersRef = useRef<Map<number, { marker: maplibregl.Marker; badge: HTMLSpanElement }>>(
+    new Map()
+  );
+  const onSelectTripRef = useRef(onSelectTrip);
   const hasFittedRef = useRef(false);
   const usedRasterFallbackRef = useRef(false);
 
+  onSelectTripRef.current = onSelectTrip;
+
+  const [styleVersion, setStyleVersion] = useState(0);
   const [mapReady, setMapReady] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [is3D, setIs3D] = useState(false);
@@ -122,16 +281,11 @@ function LiveTrackingMapCanvas({
       'top-right'
     );
 
-    const deckOverlay = new MapboxOverlay({
-      interleaved: false,
-      layers: []
-    });
-    map.addControl(deckOverlay as unknown as maplibregl.IControl);
-    overlayRef.current = deckOverlay;
-
     map.on('style.load', () => {
       ensure3DBuildingsLayer(map);
+      ensureNativeOverlayLayers(map);
       setMapReady(true);
+      setStyleVersion((v) => v + 1);
     });
 
     map.on('error', (event) => {
@@ -155,17 +309,8 @@ function LiveTrackingMapCanvas({
 
     return () => {
       canvas.removeEventListener('webglcontextlost', handleContextLost);
-      markers.forEach((marker) => marker.remove());
+      markers.forEach((entry) => entry.marker.remove());
       markers.clear();
-      try {
-        if (overlayRef.current) {
-          map.removeControl(overlayRef.current as unknown as maplibregl.IControl);
-          overlayRef.current.finalize();
-          overlayRef.current = null;
-        }
-      } catch {
-        // Ignore overlay teardown errors
-      }
       try {
         map.remove();
       } catch {
@@ -231,57 +376,26 @@ function LiveTrackingMapCanvas({
   );
 
   useEffect(() => {
-    const overlay = overlayRef.current;
-    if (!overlay || !mapReady || fallbackReason) return;
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
 
-    const geofenceLayer = new PolygonLayer<GeofenceResponse>({
-      id: 'flow-postgis-geofences',
-      data: activeGeofences,
-      pickable: false,
-      stroked: true,
-      filled: true,
-      extruded: false,
-      getPolygon: (g) => g.polygon,
-      getFillColor: (g) => getGeofenceColors(g.zoneType).fill,
-      getLineColor: (g) => getGeofenceColors(g.zoneType).line,
-      getLineWidth: 2,
-      lineWidthUnits: 'pixels'
-    });
+    ensureNativeOverlayLayers(map);
 
-    const draftRing: [number, number][] =
-      draftVertices.length >= 3 ? [...draftVertices, draftVertices[0]!] : [];
+    const geofenceSource = map.getSource(GEOFENCE_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    geofenceSource?.setData(buildGeofenceCollection(activeGeofences));
 
-    const draftPolygonLayer = new PolygonLayer<[number, number][]>({
-      id: 'flow-geofence-draft-polygon',
-      data: draftRing.length >= 4 ? [draftRing] : [],
-      pickable: false,
-      stroked: true,
-      filled: true,
-      getPolygon: (ring) => ring,
-      getFillColor: () => [11, 122, 85, 55],
-      getLineColor: () => [11, 122, 85, 240],
-      getLineWidth: 2.5,
-      lineWidthUnits: 'pixels'
-    });
+    const draftPolySource = map.getSource(DRAFT_POLY_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    draftPolySource?.setData(buildDraftPolygonCollection(draftVertices));
 
-    const draftVerticesLayer = new ScatterplotLayer<[number, number]>({
-      id: 'flow-geofence-draft-vertices',
-      data: draftVertices,
-      pickable: false,
-      stroked: true,
-      filled: true,
-      radiusUnits: 'pixels',
-      getPosition: (pt) => pt,
-      getRadius: () => 6,
-      getFillColor: () => [255, 255, 255, 255],
-      getLineColor: () => [11, 122, 85, 255],
-      lineWidthMinPixels: 2
-    });
-
-    overlay.setProps({
-      layers: [geofenceLayer, draftPolygonLayer, draftVerticesLayer]
-    });
-  }, [mapReady, fallbackReason, activeGeofences, draftVertices]);
+    const draftPtsSource = map.getSource(DRAFT_PTS_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    draftPtsSource?.setData(buildDraftPointsCollection(draftVertices));
+  }, [mapReady, styleVersion, fallbackReason, activeGeofences, draftVertices]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -299,9 +413,9 @@ function LiveTrackingMapCanvas({
     );
 
     const activeIds = new Set(activeWithCoords.map((t) => t.id));
-    markersRef.current.forEach((marker, id) => {
+    markersRef.current.forEach((entry, id) => {
       if (!activeIds.has(id)) {
-        marker.remove();
+        entry.marker.remove();
         markersRef.current.delete(id);
       }
     });
@@ -323,18 +437,23 @@ function LiveTrackingMapCanvas({
             ? '#b42318'
             : '#0b7a55';
 
-      let marker = markersRef.current.get(trip.id);
-      if (!marker) {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.title = `${trip.code} • ${trip.driverUsername}`;
-        el.className =
-          'flex h-7 w-7 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform hover:scale-110 cursor-pointer';
-        el.addEventListener('click', () => {
-          onSelectTrip?.(trip.id);
+      let entry = markersRef.current.get(trip.id);
+      if (!entry) {
+        // Keep MapLibre's root element transform untouched; apply visual scale on inner badge only.
+        const root = document.createElement('button');
+        root.type = 'button';
+        root.title = `${trip.code} • ${trip.driverUsername}`;
+        root.className = 'flex h-8 w-8 items-center justify-center bg-transparent p-0 cursor-pointer';
+        root.addEventListener('click', () => {
+          onSelectTripRef.current?.(trip.id);
         });
 
-        marker = new maplibregl.Marker({ element: el })
+        const badge = document.createElement('span');
+        badge.className =
+          'flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-md transition-transform hover:scale-110';
+        root.appendChild(badge);
+
+        const marker = new maplibregl.Marker({ element: root })
           .setLngLat([lng, lat])
           .setPopup(
             new maplibregl.Popup({ offset: 14 }).setText(
@@ -342,14 +461,14 @@ function LiveTrackingMapCanvas({
             )
           )
           .addTo(map);
-        markersRef.current.set(trip.id, marker);
+        entry = { marker, badge };
+        markersRef.current.set(trip.id, entry);
       }
 
-      const el = marker.getElement();
-      el.style.backgroundColor = color;
-      el.style.transform = isSelected ? 'scale(1.2)' : 'scale(1)';
-      el.innerHTML = `<span class="text-[10px] font-bold text-white">${trip.code.slice(-2)}</span>`;
-      marker.setLngLat([lng, lat]);
+      entry.badge.style.backgroundColor = color;
+      entry.badge.style.transform = isSelected ? 'scale(1.2)' : 'scale(1)';
+      entry.badge.textContent = trip.code.slice(-2);
+      entry.marker.setLngLat([lng, lat]);
     });
 
     if (activeWithCoords.length > 0 && (!hasFittedRef.current || autoFollow)) {
@@ -377,7 +496,7 @@ function LiveTrackingMapCanvas({
         hasFittedRef.current = true;
       }
     }
-  }, [mapReady, trips, selectedTripId, autoFollow, onSelectTrip, fallbackReason]);
+  }, [mapReady, trips, selectedTripId, autoFollow, fallbackReason]);
 
   if (fallbackReason) {
     return (

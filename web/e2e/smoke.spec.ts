@@ -181,9 +181,6 @@ async function installMockBackend(page: Page) {
     if (method === 'GET' && path.endsWith('/api/geofences/events')) {
       return json([]);
     }
-    if (method === 'GET' && path.endsWith('/api/ops/cold-chain/alerts')) {
-      return json([]);
-    }
     if (method === 'GET' && path.endsWith('/api/audit-logs')) {
       return json({
         items: [

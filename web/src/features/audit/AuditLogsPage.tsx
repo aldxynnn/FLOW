@@ -88,7 +88,7 @@ export function AuditLogsPage() {
               </span>
             </div>
             <p className="mt-0.5 text-xs text-flow-muted">
-              Tamper-evident ledger chaining every critical dispatch, geofence, cold-chain, and POD audit event.
+              Tamper-evident ledger chaining every critical dispatch, geofence, and POD audit event.
             </p>
           </div>
 

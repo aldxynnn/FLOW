@@ -7,7 +7,7 @@ import {
   listGeofenceEvents,
   listGeofences
 } from '../../api/geofences';
-import { issueTripTrackingToken, listColdChainAlerts } from '../../api/ops';
+import { issueTripTrackingToken } from '../../api/ops';
 import { listTrips } from '../../api/trips';
 import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
@@ -17,7 +17,6 @@ import { formatTimestamp } from '../../lib/format';
 import { canDispatch } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
-import { ColdChainAlertsPanel } from './ColdChainAlertsPanel';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 
@@ -33,7 +32,6 @@ export function OverviewPage() {
   const setGeofenceDrawerOpen = useOpsStore((s) => s.setGeofenceDrawerOpen);
   const drawingGeofenceMode = useOpsStore((s) => s.drawingGeofenceMode);
   const setDrawingGeofenceMode = useOpsStore((s) => s.setDrawingGeofenceMode);
-  const setColdChainAlerts = useOpsStore((s) => s.setColdChainAlerts);
   const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -64,19 +62,10 @@ export function OverviewPage() {
       .catch(() => {
         // Optional on initial load
       });
-    listColdChainAlerts(30)
-      .then((alerts) => {
-        if (!cancelled) {
-          setColdChainAlerts(alerts);
-        }
-      })
-      .catch(() => {
-        // Optional on initial load
-      });
     return () => {
       cancelled = true;
     };
-  }, [user?.role, setGeofences, setGeofenceEvents, setColdChainAlerts]);
+  }, [user?.role, setGeofences, setGeofenceEvents]);
 
   const handleSaveDrawnGeofence = async (payload: {
     name: string;
@@ -278,8 +267,6 @@ export function OverviewPage() {
       </div>
 
       {canDispatch(user?.role) && <DriverSafetyPanel />}
-
-      {canDispatch(user?.role) && <ColdChainAlertsPanel />}
 
       <GeofenceManagerDrawer />
     </div>

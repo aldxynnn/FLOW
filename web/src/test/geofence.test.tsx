@@ -1,19 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ColdChainAlertEvent, GeofenceResponse } from '../api/types';
-import { ColdChainAlertsPanel } from '../features/overview/ColdChainAlertsPanel';
+import type { GeofenceResponse } from '../api/types';
 import { GeofenceManagerDrawer } from '../features/overview/GeofenceManagerDrawer';
 import { useAuthStore } from '../stores/authStore';
 import { useOpsStore } from '../stores/opsStore';
-
-vi.mock('../api/ops', async () => {
-  const actual = await vi.importActual<typeof import('../api/ops')>('../api/ops');
-  return {
-    ...actual,
-    acknowledgeColdChainAlert: vi.fn()
-  };
-});
 
 vi.mock('../api/geofences', async () => {
   const actual = await vi.importActual<typeof import('../api/geofences')>('../api/geofences');
@@ -25,7 +16,6 @@ vi.mock('../api/geofences', async () => {
 });
 
 import * as geofenceApi from '../api/geofences';
-import * as opsApi from '../api/ops';
 
 function renderWithQuery(ui: React.ReactElement) {
   const client = new QueryClient({
@@ -34,7 +24,7 @@ function renderWithQuery(ui: React.ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-describe('PostGIS geofences & cold-chain monitoring', () => {
+describe('PostGIS geofences management', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useOpsStore.getState().resetOpsState();
@@ -42,55 +32,6 @@ describe('PostGIS geofences & cold-chain monitoring', () => {
       accessToken: 'token',
       refreshToken: 'refresh',
       user: { username: 'demo_admin', role: 'ADMIN' }
-    });
-  });
-
-  it('renders thermal alerts, focuses truck on map, and acknowledges alert', async () => {
-    const sampleThermal: ColdChainAlertEvent = {
-      id: 'CC-1001',
-      type: 'THERMAL_EXCURSION',
-      severity: 'CRITICAL',
-      subjectId: 'TRIP-1',
-      vehiclePlate: 'B 9200 FLW',
-      tripCode: 'TRP-DEMO-001',
-      latitude: -6.34,
-      longitude: 107.28,
-      cargoTempCelsius: 11.4,
-      doorOpen: false,
-      fuelPercent: 78,
-      timeToSpoilageMinutes: 35,
-      recommendedColdStorage: {
-        geofenceId: 2,
-        name: 'Cikarang Cold Storage',
-        zoneType: 'COLD_STORAGE',
-        distanceKm: 14.2,
-        centerLat: -6.315,
-        centerLng: 107.16
-      },
-      message: 'B 9200 FLW cargo temperature exceeded 8.0°C threshold (11.4°C).',
-      acknowledged: false,
-      occurredAt: '2026-12-08T10:20:00Z'
-    };
-
-    useOpsStore.getState().setColdChainAlerts([sampleThermal]);
-    vi.mocked(opsApi.acknowledgeColdChainAlert).mockResolvedValueOnce({
-      ...sampleThermal,
-      acknowledged: true
-    });
-
-    renderWithQuery(<ColdChainAlertsPanel />);
-
-    expect(screen.getByText('THERMAL EXCURSION')).toBeInTheDocument();
-    expect(screen.getByText(/Spoilage ETA: 35 min/i)).toBeInTheDocument();
-    expect(screen.getByText('Cikarang Cold Storage')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Focus Truck/i }));
-    expect(useOpsStore.getState().mapFocusTarget?.latitude).toBe(-6.34);
-
-    fireEvent.click(screen.getByRole('button', { name: /Acknowledge/i }));
-    await waitFor(() => {
-      expect(opsApi.acknowledgeColdChainAlert).toHaveBeenCalledWith('CC-1001');
-      expect(useOpsStore.getState().coldChainAlerts[0]?.acknowledged).toBe(true);
     });
   });
 

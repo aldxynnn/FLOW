@@ -9,6 +9,12 @@ if (typeof URL.revokeObjectURL !== 'function') {
   URL.revokeObjectURL = () => {};
 }
 
+// jsdom does not implement canvas/WebGL contexts; stub gracefully to avoid noisy stderr warnings.
+Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+  configurable: true,
+  value: () => null
+});
+
 afterEach(() => {
   cleanup();
 });

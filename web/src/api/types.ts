@@ -317,7 +317,6 @@ export interface PublicTrackingResponse {
   expiresAt: string | null;
 }
 
-export type GeoLockStatus = 'PASS' | 'OUT_OF_GEOFENCE' | 'UNAVAILABLE';
 export type PodAiStatus = 'VERIFIED' | 'NEEDS_REVIEW' | 'REJECTED';
 export type PodAuditProvider = 'GEMINI' | 'HEURISTIC';
 
@@ -325,12 +324,8 @@ export interface PodVerificationResponse {
   id: number;
   tripId: number | null;
   podId: number | null;
-  bridgeSessionId: string | null;
   recipientName: string | null;
   driverUsername: string;
-  geoDistanceMeters: number | null;
-  geoLockStatus: GeoLockStatus;
-  geoLockThresholdMeters: number;
   captureSource: string;
   integrityPassed: boolean;
   integrityNotes: string | null;
@@ -384,37 +379,6 @@ export interface GeofenceEventResponse {
   occurredAt: string;
 }
 
-export interface NearestGeofenceRecommendation {
-  geofenceId: number;
-  name: string;
-  zoneType: GeofenceZoneType;
-  distanceKm: number;
-  centerLat: number;
-  centerLng: number;
-}
-
-export type ColdChainAlertType = 'THERMAL_EXCURSION' | 'CARGO_THEFT_RISK';
-export type ColdChainAlertSeverity = 'WARNING' | 'CRITICAL';
-
-export interface ColdChainAlertEvent {
-  id: string;
-  type: ColdChainAlertType;
-  severity: ColdChainAlertSeverity;
-  subjectId: string;
-  vehiclePlate: string;
-  tripCode: string | null;
-  latitude: number;
-  longitude: number;
-  cargoTempCelsius: number | null;
-  doorOpen: boolean;
-  fuelPercent: number | null;
-  timeToSpoilageMinutes: number | null;
-  recommendedColdStorage: NearestGeofenceRecommendation | null;
-  message: string;
-  acknowledged: boolean;
-  occurredAt: string;
-}
-
 export interface DriverSafetyScoreResponse {
   driverUsername: string;
   safetyScore: number;
@@ -442,6 +406,4 @@ export type OpsWebSocketEvent =
   | { type: 'POD_AUDITED'; data: PodVerificationResponse }
   | { type: 'GEOFENCE_ENTER'; data: GeofenceEventResponse }
   | { type: 'GEOFENCE_EXIT'; data: GeofenceEventResponse }
-  | { type: 'THERMAL_EXCURSION'; data: ColdChainAlertEvent }
-  | { type: 'CARGO_THEFT_RISK'; data: ColdChainAlertEvent }
   | { type: 'driver.safety.updated'; data: DriverSafetyScoreResponse };

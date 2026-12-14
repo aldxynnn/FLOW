@@ -1,20 +1,5 @@
 import { API_BASE_URL, ApiClientError, apiRequest } from './client';
-import type {
-  ColdChainAlertEvent,
-  PublicTrackingResponse,
-  TripResponse
-} from './types';
-
-export function listColdChainAlerts(limit = 30): Promise<ColdChainAlertEvent[]> {
-  return apiRequest<ColdChainAlertEvent[]>(`/ops/cold-chain/alerts?limit=${limit}`);
-}
-
-export function acknowledgeColdChainAlert(alertId: string): Promise<ColdChainAlertEvent> {
-  return apiRequest<ColdChainAlertEvent>(
-    `/ops/cold-chain/alerts/${encodeURIComponent(alertId)}/ack`,
-    { method: 'POST' }
-  );
-}
+import type { PublicTrackingResponse, TripResponse } from './types';
 
 export function issueTripTrackingToken(tripId: number): Promise<TripResponse> {
   return apiRequest<TripResponse>(`/trips/${tripId}/tracking-token`, {

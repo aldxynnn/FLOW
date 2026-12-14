@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type {
-  ColdChainAlertEvent,
   GeofenceEventResponse,
   GeofenceResponse,
   TripIssueResponse
@@ -46,7 +45,6 @@ export interface OpsState {
   geofenceEvents: GeofenceEventResponse[];
   geofenceDrawerOpen: boolean;
   drawingGeofenceMode: boolean;
-  coldChainAlerts: ColdChainAlertEvent[];
   mapFocusTarget: MapFocusTarget | null;
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
@@ -64,9 +62,6 @@ export interface OpsState {
   pushGeofenceEvent: (event: GeofenceEventResponse) => void;
   setGeofenceDrawerOpen: (open: boolean) => void;
   setDrawingGeofenceMode: (drawing: boolean) => void;
-  setColdChainAlerts: (alerts: ColdChainAlertEvent[]) => void;
-  pushColdChainAlert: (alert: ColdChainAlertEvent) => void;
-  markColdChainAlertAck: (alertId: string) => void;
   focusMapOn: (latitude: number, longitude: number, label?: string, zoom?: number) => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
@@ -86,7 +81,6 @@ export const useOpsStore = create<OpsState>((set) => ({
   geofenceEvents: [],
   geofenceDrawerOpen: false,
   drawingGeofenceMode: false,
-  coldChainAlerts: [],
   mapFocusTarget: null,
 
   setWsStatus: (wsStatus, retryCount) =>
@@ -169,24 +163,6 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   setDrawingGeofenceMode: (drawingGeofenceMode) => set({ drawingGeofenceMode }),
 
-  setColdChainAlerts: (coldChainAlerts) =>
-    set({ coldChainAlerts: Array.isArray(coldChainAlerts) ? coldChainAlerts : [] }),
-
-  pushColdChainAlert: (alert) =>
-    set((state) => {
-      const filtered = state.coldChainAlerts.filter((item) => item.id !== alert.id);
-      return {
-        coldChainAlerts: [alert, ...filtered].slice(0, 30)
-      };
-    }),
-
-  markColdChainAlertAck: (alertId) =>
-    set((state) => ({
-      coldChainAlerts: state.coldChainAlerts.map((item) =>
-        item.id === alertId ? { ...item, acknowledged: true } : item
-      )
-    })),
-
   focusMapOn: (latitude, longitude, label, zoom = 12.5) =>
     set({
       mapFocusTarget: {
@@ -229,7 +205,6 @@ export const useOpsStore = create<OpsState>((set) => ({
       geofenceEvents: [],
       geofenceDrawerOpen: false,
       drawingGeofenceMode: false,
-      coldChainAlerts: [],
       mapFocusTarget: null
     })
 }));
