@@ -10,6 +10,7 @@ import javax.inject.Singleton
 interface OfflineQueueStore {
     val pendingCount: Flow<Int>
     fun observePendingCountForTrip(tripId: Long): Flow<Int>
+    suspend fun hasPendingForTrip(tripId: Long): Boolean
     suspend fun enqueueStart(tripId: Long)
     suspend fun enqueueComplete(tripId: Long)
     suspend fun enqueueLocation(
@@ -40,27 +41,33 @@ class RoomOfflineQueueStore @Inject constructor(
     override fun observePendingCountForTrip(tripId: Long): Flow<Int> =
         dao.observeCountForTrip(tripId)
 
+    override suspend fun hasPendingForTrip(tripId: Long): Boolean =
+        dao.countForTrip(tripId) > 0
+
     override suspend fun enqueueStart(tripId: Long) {
         db.withTransaction {
-            dao.deleteByTypeAndTrip(OfflineActionType.START, tripId)
-            dao.insert(
-                OfflineActionEntity(
-                    type = OfflineActionType.START,
-                    tripId = tripId
+            // Preserve the earliest START row so repeated taps never push START behind queued LOCATION pings.
+            if (!dao.existsByTypeAndTrip(OfflineActionType.START, tripId)) {
+                dao.insert(
+                    OfflineActionEntity(
+                        type = OfflineActionType.START,
+                        tripId = tripId
+                    )
                 )
-            )
+            }
         }
     }
 
     override suspend fun enqueueComplete(tripId: Long) {
         db.withTransaction {
-            dao.deleteByTypeAndTrip(OfflineActionType.COMPLETE, tripId)
-            dao.insert(
-                OfflineActionEntity(
-                    type = OfflineActionType.COMPLETE,
-                    tripId = tripId
+            if (!dao.existsByTypeAndTrip(OfflineActionType.COMPLETE, tripId)) {
+                dao.insert(
+                    OfflineActionEntity(
+                        type = OfflineActionType.COMPLETE,
+                        tripId = tripId
+                    )
                 )
-            )
+            }
         }
     }
 

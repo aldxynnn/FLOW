@@ -1,6 +1,5 @@
 package com.aldxynnn.flow.screens
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,29 +11,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.GpsFixed
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.ReportProblem
-import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,28 +33,26 @@ import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.TripIssue
 import com.aldxynnn.flow.core.network.TripIssueCategory
 import com.aldxynnn.flow.core.network.TripIssueSeverity
-import com.aldxynnn.flow.core.network.TripIssueStatus
 import com.aldxynnn.flow.core.network.TripLocation
 import com.aldxynnn.flow.core.network.TripPod
 import com.aldxynnn.flow.core.network.TripRoute
+import com.aldxynnn.flow.ui.Border
+import com.aldxynnn.flow.ui.FlowAmber
+import com.aldxynnn.flow.ui.FlowBackground
+import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowInk
+import com.aldxynnn.flow.ui.FlowInkSoft
+import com.aldxynnn.flow.ui.FlowRed
+import com.aldxynnn.flow.ui.FlowSurface
+import com.aldxynnn.flow.ui.FlowSurfaceSubtle
+import com.aldxynnn.flow.ui.Muted
+import com.aldxynnn.flow.ui.SoftAmber
+import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftRed
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val TripGreen = Color(0xFF0B7A55)
-private val TripGreenDark = Color(0xFF07583E)
-private val TripGreenSoft = Color(0xFFE3F2EC)
-private val TripInk = Color(0xFF112F25)
-private val TripInkSoft = Color(0xFF385149)
-private val TripMuted = Color(0xFF66756E)
-private val TripBackground = Color(0xFFF4F7F5)
-private val TripWhite = Color(0xFFFFFFFF)
-private val TripBorder = Color(0xFFD9E3DE)
-private val TripWarning = Color(0xFF9A6700)
-private val TripWarningSoft = Color(0xFFFFF4DB)
-private val TripDanger = Color(0xFFB42318)
-private val TripDangerSoft = Color(0xFFFEEFEB)
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TripDetailScreen(
     trip: Trip,
@@ -81,6 +68,7 @@ fun TripDetailScreen(
     issueSubmitting: Boolean = false,
     podSuccessTick: Int = 0,
     issueSuccessTick: Int = 0,
+    podImageCompressor: PodImageCompressor,
     onBack: () -> Unit,
     onStart: () -> Unit,
     onComplete: () -> Unit,
@@ -100,9 +88,7 @@ fun TripDetailScreen(
         longitude: Double?
     ) -> Unit = { _, _, _, _, _ -> }
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val compressor = remember(context) { PodImageCompressor(context.applicationContext) }
 
     var showPodSheet by rememberSaveable { mutableStateOf(false) }
     var showIssueSheet by remember { mutableStateOf(false) }
@@ -142,12 +128,12 @@ fun TripDetailScreen(
         scope.launch {
             photoError = null
             runCatching {
-                compressor.compress(uri, trip.id)
+                podImageCompressor.compress(uri, trip.id)
             }.onSuccess { result ->
                 compressedPhoto = result
             }.onFailure { err ->
-                Log.e("TripDetailScreen", "Gagal memproses foto POD: $uri", err)
-                photoError = err.message ?: "Gagal memproses foto POD (${err::class.java.simpleName})."
+                Log.e("TripDetailScreen", "Failed to process POD photo: $uri", err)
+                photoError = err.message ?: "Failed to process POD photo (${err::class.java.simpleName})."
             }
         }
     }
@@ -155,9 +141,7 @@ fun TripDetailScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) {
-            handlePickedUri(uri)
-        }
+        if (uri != null) handlePickedUri(uri)
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -169,8 +153,8 @@ fun TripDetailScreen(
             if (uri != null) {
                 handlePickedUri(uri)
             } else {
-                Log.e("TripDetailScreen", "TakePicture berhasil tetapi pendingCameraUri null (tripId=${trip.id})")
-                photoError = "URI foto kamera tidak ditemukan. Silakan ambil ulang foto."
+                Log.e("TripDetailScreen", "TakePicture succeeded but pendingCameraUri was null (tripId=${trip.id})")
+                photoError = "Camera photo URI was lost. Please retake the photo."
             }
         }
     }
@@ -183,93 +167,18 @@ fun TripDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(TripBackground)
+            .background(FlowBackground)
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(
-                onClick = onBack,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = "← Back",
-                    color = TripInkSoft,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+        TripDetailTopBar(
+            tripStatus = trip.status,
+            isTrackingThisTrip = isTrackingThisTrip,
+            onBack = onBack
+        )
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            if (isTrackingThisTrip) {
-                Surface(
-                    color = TripGreenSoft,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.padding(end = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.GpsFixed,
-                            contentDescription = null,
-                            tint = TripGreenDark,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "GPS LIVE",
-                            color = TripGreenDark,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            TripStatusPill(status = trip.status)
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = TripWhite,
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, TripBorder)
-        ) {
-            Column(
-                modifier = Modifier.padding(19.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Text(
-                    text = trip.code,
-                    color = TripGreenDark,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-
-                Text(
-                    text = "${trip.origin} → ${trip.destination}",
-                    color = TripInk,
-                    fontSize = 24.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = "${trip.vehiclePlate}  •  ${trip.driverUsername}",
-                    color = TripMuted,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
+        TripDetailHeaderCard(trip = trip)
 
         TripMapCard(
             trip = trip,
@@ -277,122 +186,21 @@ fun TripDetailScreen(
             totalDistanceMeters = route?.totalDistanceMeters
         )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = TripWhite,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, TripBorder)
-        ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Text(
-                    text = "TRIP STATUS",
-                    color = TripMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AnimatedContent(
-                    targetState = trip.status,
-                    transitionSpec = { (fadeIn() + scaleIn()).togetherWith(fadeOut()) },
-                    label = "trip_status"
-                ) { state ->
-                    Text(
-                        text = state.replace('_', ' '),
-                        color = statusColor(state),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = TripBorder)
-                Spacer(modifier = Modifier.height(4.dp))
-
-                InfoLine(label = "Origin", value = trip.origin)
-                InfoDivider()
-                InfoLine(label = "Destination", value = trip.destination)
-                InfoDivider()
-                InfoLine(label = "Vehicle", value = trip.vehiclePlate)
-                InfoDivider()
-                InfoLine(label = "Driver", value = trip.driverUsername)
-                InfoDivider()
-                InfoLine(label = "ETA", value = "${trip.etaMinutes} minutes")
-                InfoDivider()
-                InfoLine(
-                    label = "Distance",
-                    value = route?.totalDistanceMeters?.let(::formatDistance) ?: "—"
-                )
-                InfoDivider()
-                InfoLine(
-                    label = "Last GPS",
-                    value = trip.latitude?.let { lat ->
-                        String.format(Locale.US, "%.5f, %.5f", lat, trip.longitude ?: 0.0)
-                    } ?: "Waiting for location"
-                )
-                if (pendingOfflineCount > 0) {
-                    InfoDivider()
-                    InfoLine(
-                        label = "Sync",
-                        value = "$pendingOfflineCount aksi menunggu koneksi"
-                    )
-                }
-            }
-        }
+        TripStatusDetailsCard(
+            trip = trip,
+            route = route,
+            pendingOfflineCount = pendingOfflineCount
+        )
 
         if (role == "DRIVER") {
-            when (trip.status) {
-                "ASSIGNED" -> {
-                    Button(
-                        onClick = onStart,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        enabled = !actionLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = TripGreen,
-                            contentColor = Color.White,
-                            disabledContainerColor = TripGreen.copy(alpha = 0.55f),
-                            disabledContentColor = Color.White
-                        )
-                    ) {
-                        Text(
-                            text = if (actionLoading) "Starting…" else "Start trip",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                "IN_PROGRESS" -> {
-                    Button(
-                        onClick = onComplete,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        enabled = !actionLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = TripGreen,
-                            contentColor = Color.White,
-                            disabledContainerColor = TripGreen.copy(alpha = 0.55f),
-                            disabledContentColor = Color.White
-                        )
-                    ) {
-                        Text(
-                            text = if (actionLoading) "Completing…" else "Complete trip",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+            TripDriverActionButton(
+                status = trip.status,
+                actionLoading = actionLoading,
+                onStart = onStart,
+                onComplete = onComplete
+            )
         }
 
-        // Proof of Delivery Card
         if (pod != null || canSubmitPod) {
             ProofOfDeliveryCard(
                 pod = pod,
@@ -401,7 +209,6 @@ fun TripDetailScreen(
             )
         }
 
-        // Trip Issues Card
         if (issues.isNotEmpty() || canReportIssue) {
             TripIssuesCard(
                 issues = issues,
@@ -411,570 +218,356 @@ fun TripDetailScreen(
         }
 
         if (role != "DRIVER") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = TripWhite,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, TripBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(TripGreen, RoundedCornerShape(50))
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "OPERATIONS VIEW",
-                            color = TripGreenDark,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                    Text(
-                        text = "Driver: ${trip.driverUsername}",
-                        color = TripInk,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Use the assignment board to change ownership of this trip.",
-                        color = TripMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
-                    )
-                }
-            }
+            OperationsNoticeCard(driverUsername = trip.driverUsername)
         }
     }
 
     if (showPodSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { if (!podSubmitting) showPodSheet = false },
-            containerColor = TripWhite,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Proof of Delivery (POD)",
-                    color = TripInk,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Sertakan nama penerima, catatan serah terima, dan foto barang yang terkompresi otomatis.",
-                    color = TripMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
-
-                OutlinedTextField(
-                    value = recipientName,
-                    onValueChange = { recipientName = it },
-                    label = { Text("Nama Penerima *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = podNotes,
-                    onValueChange = { podNotes = it },
-                    label = { Text("Catatan (opsional)") },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            photoError = null
-                            runCatching {
-                                val uri = compressor.createTempCameraUri(trip.id)
-                                pendingCameraUri = uri
-                                cameraLauncher.launch(uri)
-                            }.onFailure { err ->
-                                Log.e("TripDetailScreen", "Gagal membuka kamera POD", err)
-                                pendingCameraUri = null
-                                photoError = err.message ?: "Gagal membuka kamera (${err::class.java.simpleName})."
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, TripBorder)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CameraAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = TripGreenDark
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Kamera", color = TripInk, fontSize = 13.sp)
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            photoError = null
-                            runCatching {
-                                galleryLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }.onFailure { err ->
-                                Log.e("TripDetailScreen", "Gagal membuka galeri POD", err)
-                                photoError = err.message ?: "Gagal membuka galeri (${err::class.java.simpleName})."
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, TripBorder)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PhotoLibrary,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = TripGreenDark
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Galeri", color = TripInk, fontSize = 13.sp)
-                    }
+        PodSubmissionBottomSheet(
+            recipientName = recipientName,
+            onRecipientChange = { recipientName = it },
+            podNotes = podNotes,
+            onNotesChange = { podNotes = it },
+            photoError = photoError,
+            compressedPhoto = compressedPhoto,
+            podSubmitting = podSubmitting,
+            onCaptureCamera = {
+                photoError = null
+                runCatching {
+                    val uri = podImageCompressor.createTempCameraUri(trip.id)
+                    pendingCameraUri = uri
+                    cameraLauncher.launch(uri)
+                }.onFailure { err ->
+                    Log.e("TripDetailScreen", "Failed to open camera for POD", err)
+                    pendingCameraUri = null
+                    photoError = err.message ?: "Unable to open camera (${err::class.java.simpleName})."
                 }
-
-                photoError?.let { err ->
-                    Text(text = err, color = TripDanger, fontSize = 12.sp)
-                }
-
-                compressedPhoto?.let { photo ->
-                    val bitmap = remember(photo.bytes) {
-                        BitmapFactory.decodeByteArray(photo.bytes, 0, photo.bytes.size)
-                    }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = TripBackground,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, TripBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = "POD Preview",
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(10.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Foto siap diunggah (${photo.sizeBytes / 1024} KB)",
-                                    color = TripInk,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Diambil: ${photo.capturedAtIso.take(19).replace('T', ' ')}",
-                                    color = TripMuted,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        onSubmitPod(
-                            recipientName.trim(),
-                            podNotes.trim().takeIf { it.isNotEmpty() },
-                            trip.latitude,
-                            trip.longitude,
-                            compressedPhoto?.bytes,
-                            compressedPhoto?.fileName
-                        )
-                    },
-                    enabled = !podSubmitting && recipientName.isNotBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TripGreen,
-                        contentColor = Color.White
+            },
+            onPickGallery = {
+                photoError = null
+                runCatching {
+                    galleryLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
-                ) {
-                    Text(
-                        text = if (podSubmitting) "Mengirim POD…" else "Kirim Proof of Delivery",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
+                }.onFailure { err ->
+                    Log.e("TripDetailScreen", "Failed to open gallery for POD", err)
+                    photoError = err.message ?: "Unable to open photo gallery (${err::class.java.simpleName})."
                 }
-            }
-        }
+            },
+            onSubmit = {
+                onSubmitPod(
+                    recipientName.trim(),
+                    podNotes.trim().takeIf { it.isNotEmpty() },
+                    trip.latitude,
+                    trip.longitude,
+                    compressedPhoto?.bytes,
+                    compressedPhoto?.fileName
+                )
+            },
+            onDismiss = { if (!podSubmitting) showPodSheet = false }
+        )
     }
 
     if (showIssueSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { if (!issueSubmitting) showIssueSheet = false },
-            containerColor = TripWhite,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ReportIssueBottomSheet(
+            selectedCategory = selectedCategory,
+            onSelectCategory = { selectedCategory = it },
+            selectedSeverity = selectedSeverity,
+            onSelectSeverity = { selectedSeverity = it },
+            description = issueDescription,
+            onDescriptionChange = { issueDescription = it },
+            submitting = issueSubmitting,
+            onSubmit = {
+                onReportIssue(
+                    selectedCategory,
+                    selectedSeverity,
+                    issueDescription.trim(),
+                    trip.latitude,
+                    trip.longitude
+                )
+            },
+            onDismiss = { if (!issueSubmitting) showIssueSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun TripDetailTopBar(
+    tripStatus: String,
+    isTrackingThisTrip: Boolean,
+    onBack: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(
+            onClick = onBack,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Text(
+                text = "← Back",
+                color = FlowInkSoft,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        if (isTrackingThisTrip) {
+            Surface(
+                color = SoftGreen,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.padding(end = 6.dp)
             ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.GpsFixed,
+                        contentDescription = null,
+                        tint = FlowGreenDark,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "GPS LIVE",
+                        color = FlowGreenDark,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        TripDetailStatusPill(status = tripStatus)
+    }
+}
+
+@Composable
+private fun TripDetailHeaderCard(trip: Trip) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = FlowSurface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Border)
+    ) {
+        Column(
+            modifier = Modifier.padding(19.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = trip.code,
+                color = FlowGreenDark,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+            Text(
+                text = "${trip.origin} → ${trip.destination}",
+                color = FlowInk,
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${trip.vehiclePlate}  •  ${trip.driverUsername}",
+                color = Muted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun TripStatusDetailsCard(
+    trip: Trip,
+    route: TripRoute?,
+    pendingOfflineCount: Int
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = FlowSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Border)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = "TRIP STATUS",
+                color = Muted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AnimatedContent(
+                targetState = trip.status,
+                transitionSpec = { (fadeIn() + scaleIn()).togetherWith(fadeOut()) },
+                label = "trip_status"
+            ) { state ->
                 Text(
-                    text = "Lapor Kendala Trip",
-                    color = TripInk,
-                    fontSize = 19.sp,
+                    text = state.replace('_', ' '),
+                    color = tripStatusColor(state),
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
+            }
 
-                Text(
-                    text = "Kategori Kendala",
-                    color = TripMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(color = Border)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            TripDetailInfoLine(label = "Origin", value = trip.origin)
+            TripDetailInfoDivider()
+            TripDetailInfoLine(label = "Destination", value = trip.destination)
+            TripDetailInfoDivider()
+            TripDetailInfoLine(label = "Vehicle", value = trip.vehiclePlate)
+            TripDetailInfoDivider()
+            TripDetailInfoLine(label = "Driver", value = trip.driverUsername)
+            TripDetailInfoDivider()
+            TripDetailInfoLine(label = "ETA", value = "${trip.etaMinutes} minutes")
+            TripDetailInfoDivider()
+            TripDetailInfoLine(
+                label = "Distance",
+                value = route?.totalDistanceMeters?.let(::formatTripDistance) ?: "—"
+            )
+            TripDetailInfoDivider()
+            TripDetailInfoLine(
+                label = "Last GPS",
+                value = trip.latitude?.let { lat ->
+                    String.format(Locale.US, "%.5f, %.5f", lat, trip.longitude ?: 0.0)
+                } ?: "Waiting for location"
+            )
+            if (pendingOfflineCount > 0) {
+                TripDetailInfoDivider()
+                TripDetailInfoLine(
+                    label = "Sync",
+                    value = "$pendingOfflineCount update${if (pendingOfflineCount == 1) "" else "s"} waiting for connection"
                 )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TripIssueCategory.entries.forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { selectedCategory = category },
-                            label = { Text(category.label, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                Text(
-                    text = "Tingkat Keparahan",
-                    color = TripMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TripIssueSeverity.entries.forEach { severity ->
-                        FilterChip(
-                            selected = selectedSeverity == severity,
-                            onClick = { selectedSeverity = severity },
-                            label = { Text(severity.label, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = issueDescription,
-                    onValueChange = { issueDescription = it },
-                    label = { Text("Deskripsi Kendala *") },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Button(
-                    onClick = {
-                        onReportIssue(
-                            selectedCategory,
-                            selectedSeverity,
-                            issueDescription.trim(),
-                            trip.latitude,
-                            trip.longitude
-                        )
-                    },
-                    enabled = !issueSubmitting && issueDescription.isNotBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TripDanger,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text(
-                        text = if (issueSubmitting) "Mengirim Laporan…" else "Kirim Laporan Kendala",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun ProofOfDeliveryCard(
-    pod: TripPod?,
-    canSubmit: Boolean,
-    onOpenForm: () -> Unit
+private fun TripDriverActionButton(
+    status: String,
+    actionLoading: Boolean,
+    onStart: () -> Unit,
+    onComplete: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = TripWhite,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, TripBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+    when (status) {
+        "ASSIGNED" -> {
+            Button(
+                onClick = onStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(14.dp),
+                enabled = !actionLoading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = FlowGreen,
+                    contentColor = Color.White,
+                    disabledContainerColor = FlowGreen.copy(alpha = 0.55f),
+                    disabledContentColor = Color.White
+                )
             ) {
-                Icon(
-                    imageVector = if (pod != null) Icons.Outlined.Verified else Icons.Outlined.CheckCircle,
-                    contentDescription = null,
-                    tint = TripGreenDark,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "PROOF OF DELIVERY",
-                    color = TripGreenDark,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                if (pod != null) {
-                    Surface(color = TripGreenSoft, shape = RoundedCornerShape(50)) {
-                        Text(
-                            text = "SUBMITTED",
-                            color = TripGreenDark,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            if (pod != null) {
-                InfoLine(label = "Penerima", value = pod.recipientName)
-                if (!pod.notes.isNullOrBlank()) {
-                    InfoDivider()
-                    InfoLine(label = "Catatan", value = pod.notes)
-                }
-                InfoDivider()
-                InfoLine(
-                    label = "Foto",
-                    value = if (pod.hasPhoto) {
-                        val kb = (pod.photoSizeBytes ?: 0L) / 1024L
-                        "Terlampir (${kb} KB)"
-                    } else {
-                        "Tanpa foto"
-                    }
-                )
-                InfoDivider()
-                InfoLine(
-                    label = "Waktu",
-                    value = pod.submittedAt.take(19).replace('T', ' ')
-                )
-            } else {
-                Text(
-                    text = "Belum ada Proof of Delivery untuk trip ini.",
-                    color = TripMuted,
-                    fontSize = 13.sp
+                    text = if (actionLoading) "Starting…" else "Start trip",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
+        }
 
-            if (canSubmit) {
-                OutlinedButton(
-                    onClick = onOpenForm,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, TripGreen)
-                ) {
-                    Text(
-                        text = if (pod == null) "Upload Proof of Delivery" else "Perbarui Proof of Delivery",
-                        color = TripGreenDark,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        "IN_PROGRESS" -> {
+            Button(
+                onClick = onComplete,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(14.dp),
+                enabled = !actionLoading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = FlowGreen,
+                    contentColor = Color.White,
+                    disabledContainerColor = FlowGreen.copy(alpha = 0.55f),
+                    disabledContentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = if (actionLoading) "Completing…" else "Complete trip",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TripIssuesCard(
-    issues: List<TripIssue>,
-    canReport: Boolean,
-    onOpenReport: () -> Unit
-) {
+private fun OperationsNoticeCard(driverUsername: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = TripWhite,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, TripBorder)
+        color = FlowSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Border)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ReportProblem,
-                    contentDescription = null,
-                    tint = TripWarning,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "KENDALA TRIP (${issues.size})",
-                    color = TripInk,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (issues.isEmpty()) {
-                Text(
-                    text = "Tidak ada kendala yang dilaporkan pada trip ini.",
-                    color = TripMuted,
-                    fontSize = 13.sp
-                )
-            } else {
-                issues.forEach { issue ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = TripBackground,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, TripBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${issue.category.label} · ${issue.severity.label}",
-                                    color = TripInk,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Surface(
-                                    color = when (issue.status) {
-                                        TripIssueStatus.RESOLVED -> TripGreenSoft
-                                        TripIssueStatus.ACKNOWLEDGED -> TripWarningSoft
-                                        TripIssueStatus.OPEN -> TripDangerSoft
-                                    },
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(
-                                        text = issue.status.name,
-                                        color = when (issue.status) {
-                                            TripIssueStatus.RESOLVED -> TripGreenDark
-                                            TripIssueStatus.ACKNOWLEDGED -> TripWarning
-                                            TripIssueStatus.OPEN -> TripDanger
-                                        },
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = issue.description,
-                                color = TripInkSoft,
-                                fontSize = 13.sp
-                            )
-                            if (!issue.resolutionNote.isNullOrBlank()) {
-                                Text(
-                                    text = "Solusi: ${issue.resolutionNote}",
-                                    color = TripGreenDark,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (canReport) {
-                OutlinedButton(
-                    onClick = onOpenReport,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, TripDanger.copy(alpha = 0.55f))
-                ) {
-                    Text(
-                        text = "Lapor Kendala",
-                        color = TripDanger,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                        .size(7.dp)
+                        .background(FlowGreen, RoundedCornerShape(50))
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = "OPERATIONS VIEW",
+                    color = FlowGreenDark,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
             }
+            Text(
+                text = "Driver: $driverUsername",
+                color = FlowInk,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Use the assignment board to change ownership of this trip.",
+                color = Muted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
         }
     }
 }
 
-private fun formatDistance(meters: Double): String = if (meters >= 1000.0) {
+private fun formatTripDistance(meters: Double): String = if (meters >= 1000.0) {
     String.format(Locale.US, "%.2f km", meters / 1000.0)
 } else {
     String.format(Locale.US, "%.0f m", meters)
 }
 
 @Composable
-private fun TripStatusPill(status: String) {
-    val color = statusColor(status)
+private fun TripDetailStatusPill(status: String) {
+    val color = tripStatusColor(status)
     Surface(
         color = when (status) {
-            "IN_PROGRESS" -> TripGreenSoft
-            "COMPLETED" -> Color(0xFFEEF1EF)
-            "CANCELLED" -> TripDangerSoft
-            else -> TripWarningSoft
+            "IN_PROGRESS" -> SoftGreen
+            "COMPLETED" -> FlowSurfaceSubtle
+            "CANCELLED" -> SoftRed
+            else -> SoftAmber
         },
         shape = RoundedCornerShape(50)
     ) {
@@ -990,7 +583,7 @@ private fun TripStatusPill(status: String) {
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
+internal fun TripDetailInfoLine(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1000,7 +593,7 @@ private fun InfoLine(label: String, value: String) {
         Text(
             text = label,
             modifier = Modifier.width(82.dp),
-            color = TripMuted,
+            color = Muted,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
@@ -1008,7 +601,7 @@ private fun InfoLine(label: String, value: String) {
         Text(
             text = value,
             modifier = Modifier.weight(1f),
-            color = TripInk,
+            color = FlowInk,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -1016,13 +609,13 @@ private fun InfoLine(label: String, value: String) {
 }
 
 @Composable
-private fun InfoDivider() {
-    HorizontalDivider(color = TripBorder)
+internal fun TripDetailInfoDivider() {
+    HorizontalDivider(color = Border)
 }
 
-private fun statusColor(status: String): Color = when (status) {
-    "IN_PROGRESS" -> TripGreen
-    "COMPLETED" -> TripMuted
-    "CANCELLED" -> TripDanger
-    else -> TripWarning
+private fun tripStatusColor(status: String): Color = when (status) {
+    "IN_PROGRESS" -> FlowGreen
+    "COMPLETED" -> Muted
+    "CANCELLED" -> FlowRed
+    else -> FlowAmber
 }

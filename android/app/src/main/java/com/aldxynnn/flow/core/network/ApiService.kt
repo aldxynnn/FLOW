@@ -14,7 +14,6 @@ import retrofit2.http.Path
 interface ApiService {
     @POST("auth/login") suspend fun login(@Body request: LoginRequest): LoginResponse
     @POST("auth/logout") suspend fun logout(@Body request: LogoutRequest): Response<Unit>
-    @GET("auth/me") suspend fun me(): MeResponse
     @GET("trips") suspend fun trips(): List<Trip>
     @POST("trips") suspend fun createTrip(@Body request: CreateTripRequest): Trip
     @POST("trips/{id}/assign") suspend fun assignTrip(@Path("id") id: Long, @Body request: AssignTripRequest): Trip
@@ -52,7 +51,6 @@ interface ApiService {
 
     @GET("dashboard/summary") suspend fun dashboardSummary(): DashboardSummary
     @GET("drivers") suspend fun drivers(): List<DriverSummary>
-    @GET("drivers/safety-scores/me") suspend fun mySafetyScore(): DriverSafetyScore
     @GET("vehicles") suspend fun vehicles(): List<Vehicle>
     @POST("vehicles") suspend fun createVehicle(@Body request: VehicleRequest): Vehicle
     @GET("users") suspend fun users(): List<UserSummary>

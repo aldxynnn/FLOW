@@ -11,6 +11,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowInk
+import com.aldxynnn.flow.ui.FlowInkSoft
+import com.aldxynnn.flow.ui.FlowSurface
+import com.aldxynnn.flow.ui.Muted
 
 @Composable
 fun PermissionRationaleDialog(
@@ -22,28 +27,28 @@ fun PermissionRationaleDialog(
     onDismiss: () -> Unit
 ) {
     val title = when {
-        gpsDisabled -> "Aktifkan GPS Perangkat"
-        permanentlyDenied -> "Izin Lokasi & Notifikasi Diperlukan"
-        else -> "Izin Pelacakan Trip Aktif"
+        gpsDisabled -> "Enable Device GPS"
+        permanentlyDenied -> "Location & Notification Permissions Required"
+        else -> "Active Trip Tracking Permissions"
     }
 
     val body = when {
         gpsDisabled ->
-            "GPS perangkat sedang nonaktif. Aktifkan layanan lokasi agar FLOW dapat merekam rute pengiriman secara akurat."
+            "Device GPS is currently turned off. Enable location services so FLOW can record accurate delivery routes."
         permanentlyDenied ->
-            "Izin lokasi atau notifikasi ditolak permanen. Buka Pengaturan Aplikasi lalu aktifkan izin Lokasi (Presisi) dan Notifikasi agar pelacakan trip berjalan stabil di Android 13–15+."
+            "Location or notification permission was permanently denied. Open App Settings and enable Precise Location and Notifications so trip tracking stays active on Android 13–15+."
         else ->
-            "FLOW memerlukan izin Lokasi Presisi dan Notifikasi persisten agar posisi armada tetap terkirim saat layar dikunci atau aplikasi di-minimize selama trip berlangsung."
+            "FLOW requires Precise Location and a persistent notification so vehicle telemetry keeps syncing while the screen is locked or the app is minimized during an active trip."
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        containerColor = Color.White,
+        containerColor = FlowSurface,
         title = {
             Text(
                 text = title,
-                color = Color(0xFF112F25),
+                color = FlowInk,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -51,7 +56,7 @@ fun PermissionRationaleDialog(
         text = {
             Text(
                 text = body,
-                color = Color(0xFF385149),
+                color = FlowInkSoft,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
             )
@@ -66,16 +71,16 @@ fun PermissionRationaleDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF0B7A55),
+                    containerColor = FlowGreen,
                     contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
                     text = when {
-                        gpsDisabled -> "Buka Pengaturan GPS"
-                        permanentlyDenied -> "Buka Pengaturan Aplikasi"
-                        else -> "Izinkan Sekarang"
+                        gpsDisabled -> "Open GPS Settings"
+                        permanentlyDenied -> "Open App Settings"
+                        else -> "Allow Now"
                     },
                     fontWeight = FontWeight.SemiBold
                 )
@@ -84,8 +89,8 @@ fun PermissionRationaleDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "Nanti",
-                    color = Color(0xFF66756E),
+                    text = "Later",
+                    color = Muted,
                     fontWeight = FontWeight.Medium
                 )
             }

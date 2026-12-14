@@ -52,12 +52,12 @@ data class OfflineActionEntity(
     @ColumnInfo(name = "speed_kmh")
     val speedKmh: Double? = null,
 
-    @ColumnInfo(name = "harsh_braking_count")
+    @ColumnInfo(name = "harsh_braking_count", defaultValue = "0")
     val harshBrakingCount: Int = 0,
 
-    @ColumnInfo(name = "rapid_acceleration_count")
+    @ColumnInfo(name = "rapid_acceleration_count", defaultValue = "0")
     val rapidAccelerationCount: Int = 0,
 
-    @ColumnInfo(name = "overspeed_count")
+    @ColumnInfo(name = "overspeed_count", defaultValue = "0")
     val overspeedCount: Int = 0
 )

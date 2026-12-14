@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
+import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -28,7 +29,26 @@ data class CompressedPhoto(
     val fileName: String,
     val sizeBytes: Int,
     val capturedAtIso: String
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CompressedPhoto) return false
+        return bytes.contentEquals(other.bytes) &&
+            mimeType == other.mimeType &&
+            fileName == other.fileName &&
+            sizeBytes == other.sizeBytes &&
+            capturedAtIso == other.capturedAtIso
+    }
+
+    override fun hashCode(): Int {
+        var result = bytes.contentHashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + fileName.hashCode()
+        result = 31 * result + sizeBytes
+        result = 31 * result + capturedAtIso.hashCode()
+        return result
+    }
+}
 
 @Singleton
 class PodImageCompressor @Inject constructor(
@@ -38,13 +58,14 @@ class PodImageCompressor @Inject constructor(
     private fun ensurePodPhotosDir(): File {
         val dir = File(context.cacheDir, "pod_photos")
         if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
-            throw IOException("Gagal membuat direktori cache foto POD: ${dir.absolutePath}")
+            throw IOException("Unable to create POD photo cache directory: ${dir.absolutePath}")
         }
         return dir
     }
 
     fun createTempCameraUri(tripId: Long): Uri {
         val dir = ensurePodPhotosDir()
+        cleanupStaleTempFiles(dir)
         val file = File(dir, "pod-trip-$tripId-${System.currentTimeMillis()}.jpg")
         return FileProvider.getUriForFile(
             context,
@@ -63,7 +84,7 @@ class PodImageCompressor @Inject constructor(
             copyUriToTempFile(uri, tempFile)
 
             if (tempFile.length() <= 0L) {
-                throw IllegalStateException("File foto POD kosong (0 byte). Silakan ambil ulang foto.")
+                throw IllegalStateException("POD photo file is empty (0 bytes). Please retake the photo.")
             }
 
             decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -79,6 +100,7 @@ class PodImageCompressor @Inject constructor(
             }
 
             val outputBytes = compressWithinLimit(scaled)
+            deleteCapturedSourceIfOwned(uri, tempDir)
             CompressedPhoto(
                 bytes = outputBytes,
                 mimeType = "image/jpeg",
@@ -89,18 +111,37 @@ class PodImageCompressor @Inject constructor(
         } catch (err: CancellationException) {
             throw err
         } catch (err: Exception) {
-            Log.e(TAG, "Gagal memproses foto POD (tripId=$tripId, uri=$uri)", err)
+            Log.e(TAG, "Failed to process POD photo (tripId=$tripId, uri=$uri)", err)
             if (err is IllegalStateException || err is IllegalArgumentException) {
                 throw err
             }
             val reason = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-            throw IllegalStateException("Gagal memproses foto POD: $reason", err)
+            throw IllegalStateException("Failed to process POD photo: $reason", err)
         } finally {
             scaled?.takeIf { !it.isRecycled }?.recycle()
             decoded?.takeIf { !it.isRecycled }?.recycle()
             if (!tempFile.delete() && tempFile.exists()) {
-                Log.w(TAG, "Gagal menghapus file sementara POD: ${tempFile.absolutePath}")
+                Log.w(TAG, "Failed to delete temporary POD file: ${tempFile.absolutePath}")
             }
+        }
+    }
+
+    private fun cleanupStaleTempFiles(dir: File, maxAgeMs: Long = STALE_TEMP_FILE_AGE_MS) {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) {
+                file.delete()
+            }
+        }
+    }
+
+    private fun deleteCapturedSourceIfOwned(uri: Uri, podDir: File) {
+        if (uri.authority != "${context.packageName}.fileprovider") return
+        val name = uri.lastPathSegment ?: return
+        if (!name.startsWith("pod-trip-")) return
+        val candidate = File(podDir, name)
+        if (candidate.exists()) {
+            candidate.delete()
         }
     }
 
@@ -108,16 +149,16 @@ class PodImageCompressor @Inject constructor(
         val inputStream = try {
             context.contentResolver.openInputStream(uri)
         } catch (err: Exception) {
-            Log.e(TAG, "Gagal membuka stream foto POD dari URI (scheme=${uri.scheme}, uri=$uri)", err)
+            Log.e(TAG, "Failed to open POD photo stream (scheme=${uri.scheme}, uri=$uri)", err)
             val reason = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
             throw IllegalStateException(
-                "Tidak dapat membaca foto POD dari perangkat (${uri.scheme ?: "unknown"}: $reason).",
+                "Unable to read POD photo from device (${uri.scheme ?: "unknown"}: $reason).",
                 err
             )
         }
 
         if (inputStream == null) {
-            val message = "Tidak dapat membaca foto POD dari perangkat (stream null untuk scheme=${uri.scheme ?: "unknown"})."
+            val message = "Unable to read POD photo from device (null stream for scheme=${uri.scheme ?: "unknown"})."
             Log.e(TAG, "$message uri=$uri")
             throw IllegalStateException(message)
         }
@@ -129,9 +170,9 @@ class PodImageCompressor @Inject constructor(
                 }
             }
         } catch (err: Exception) {
-            Log.e(TAG, "Gagal menyalin foto POD ke cache sementara (uri=$uri)", err)
+            Log.e(TAG, "Failed to copy POD photo to temp cache (uri=$uri)", err)
             val reason = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-            throw IllegalStateException("Gagal menyalin foto POD dari perangkat: $reason", err)
+            throw IllegalStateException("Failed to copy POD photo from device: $reason", err)
         }
     }
 
@@ -156,14 +197,14 @@ class PodImageCompressor @Inject constructor(
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw IllegalArgumentException("File foto POD tidak valid atau rusak.")
+            throw IllegalArgumentException("POD photo file is invalid or corrupted.")
         }
 
         val decodeOptions = BitmapFactory.Options().apply {
             inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIMENSION_PX)
         }
         val sampled = BitmapFactory.decodeFile(tempFile.absolutePath, decodeOptions)
-            ?: throw IllegalStateException("Gagal mendekode gambar POD dengan BitmapFactory.")
+            ?: throw IllegalStateException("Failed to decode POD image via BitmapFactory.")
 
         val oriented = applyExifOrientation(tempFile, sampled)
         if (oriented !== sampled) {
@@ -179,7 +220,7 @@ class PodImageCompressor @Inject constructor(
                 ExifInterface.ORIENTATION_NORMAL
             )
         }.onFailure { err ->
-            Log.w(TAG, "Gagal membaca EXIF orientasi dari ${tempFile.absolutePath}", err)
+            Log.w(TAG, "Failed to read EXIF orientation from ${tempFile.absolutePath}", err)
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
         val matrix = Matrix()
@@ -209,7 +250,7 @@ class PodImageCompressor @Inject constructor(
         val ratio = maxDim.toFloat() / maxSide.toFloat()
         val targetWidth = (bitmap.width * ratio).toInt().coerceAtLeast(1)
         val targetHeight = (bitmap.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+        return bitmap.scale(targetWidth, targetHeight)
     }
 
     private fun compressWithinLimit(bitmap: Bitmap): ByteArray {
@@ -223,7 +264,7 @@ class PodImageCompressor @Inject constructor(
                     val stream = ByteArrayOutputStream()
                     val ok = currentBitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
                     if (!ok) {
-                        throw IllegalStateException("Gagal mengompresi bitmap POD ke format JPEG.")
+                        throw IllegalStateException("Failed to compress POD bitmap to JPEG.")
                     }
                     lastBytes = stream.toByteArray()
                     if (lastBytes.size <= TARGET_MAX_BYTES) {
@@ -247,17 +288,19 @@ class PodImageCompressor @Inject constructor(
         }
     }
 
-    private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
-        var inSampleSize = 1
-        while ((width / inSampleSize) > maxDim * 2 || (height / inSampleSize) > maxDim * 2) {
-            inSampleSize *= 2
+    internal fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
+        var sample = 1
+        val maxSide = maxOf(width, height)
+        while ((maxSide / sample) > maxDim * 2) {
+            sample *= 2
         }
-        return inSampleSize
+        return sample.coerceAtLeast(1)
     }
 
     companion object {
         private const val TAG = "PodImageCompressor"
-        private const val MAX_DIMENSION_PX = 1280
-        private const val TARGET_MAX_BYTES = 1_000_000
+        const val MAX_DIMENSION_PX = 1280
+        const val TARGET_MAX_BYTES = 1_000_000
+        private const val STALE_TEMP_FILE_AGE_MS = 30 * 60 * 1000L
     }
 }

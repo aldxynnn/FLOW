@@ -10,8 +10,10 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.Location
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -58,9 +60,17 @@ class LocationService : Service() {
     private var callback: LocationCallback? = null
     private var pendingObserverJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
     private var activeTripId: Long? = null
+
+    @Volatile
     private var activeTripCode: String? = null
+
+    @Volatile
     private var lastPendingCount: Int = 0
+
+    @Volatile
     private var lastUpdateTimeText: String? = null
 
     override fun onCreate() {
@@ -80,7 +90,7 @@ class LocationService : Service() {
 
         if (tripId <= 0L || !hasLocationPermission()) {
             val error = if (!hasLocationPermission()) {
-                "Izin lokasi belum diberikan untuk pelacakan GPS."
+                "Location permission is required for GPS tracking."
             } else {
                 null
             }
@@ -105,14 +115,14 @@ class LocationService : Service() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundServiceType)
         } catch (error: SecurityException) {
-            stopTracking(error.message ?: "Akses lokasi Foreground Service ditolak sistem.")
+            stopTracking(error.message ?: "Foreground location service denied by system.")
             stopSelf()
             return START_NOT_STICKY
         } catch (error: Exception) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 error is ForegroundServiceStartNotAllowedException
             ) {
-                stopTracking("Layanan GPS tidak dapat dimulai saat aplikasi di background.")
+                stopTracking("GPS tracking cannot be started while the app is in the background.")
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -124,6 +134,7 @@ class LocationService : Service() {
             activeTripId = tripId
             activeTripCode = tripCode
             trackingStateHolder.setTrackingStarted(tripId, tripCode)
+            drivingSafetyMonitor.reset()
             drivingSafetyMonitor.start()
             observePendingCount(tripId)
             startLocationUpdates(tripId)
@@ -137,7 +148,7 @@ class LocationService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        stopTracking("Batas waktu Foreground Service lokasi tercapai.")
+        stopTracking("Foreground location service time limit reached.")
         stopSelf()
         super.onTimeout(startId, fgsType)
     }
@@ -188,11 +199,25 @@ class LocationService : Service() {
         fusedLocationClient.requestLocationUpdates(request, locationCallback, mainLooper)
 
         fusedLocationClient.lastLocation.addOnSuccessListener { location ->
-            if (location != null && activeTripId == tripId) {
+            if (location != null && activeTripId == tripId && isFreshAndAccurate(location)) {
                 val speedKmh = if (location.hasSpeed()) location.speed * 3.6 else null
+                if (speedKmh != null) {
+                    drivingSafetyMonitor.onGpsSpeedKmh(speedKmh)
+                }
                 dispatchLocation(tripId, location.latitude, location.longitude, speedKmh)
             }
         }
+    }
+
+    private fun isFreshAndAccurate(location: Location): Boolean {
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
+        if (ageMs < 0L || ageMs > MAX_LAST_LOCATION_AGE_MS) {
+            return false
+        }
+        if (location.hasAccuracy() && location.accuracy > MAX_LAST_LOCATION_ACCURACY_METERS) {
+            return false
+        }
+        return true
     }
 
     private fun dispatchLocation(
@@ -203,16 +228,19 @@ class LocationService : Service() {
     ) {
         scope.launch {
             val delta = drivingSafetyMonitor.drainPendingDelta()
-            tripRepository.updateLocation(
+            val result = tripRepository.updateLocation(
                 id = tripId,
                 latitude = latitude,
                 longitude = longitude,
                 speedKmh = speedKmh,
                 harshBrakingCount = delta.harshBrakingCount,
                 rapidAccelerationCount = delta.rapidAccelerationCount,
-                overspeedCount = delta.overspeedCount,
-                localSafetyScore = delta.localSafetyScore
+                overspeedCount = delta.overspeedCount
             )
+            if (result.isFailure) {
+                drivingSafetyMonitor.recreditPendingDelta(delta)
+                return@launch
+            }
             trackingStateHolder.recordFix(tripId)
             lastUpdateTimeText = TIME_FORMATTER.format(Instant.now())
             refreshNotification()
@@ -252,18 +280,18 @@ class LocationService : Service() {
 
         val label = tripCode ?: "Trip #$tripId"
         val details = buildString {
-            append("GPS aktif untuk ").append(label)
+            append("GPS active for ").append(label)
             if (!lastUpdateTime.isNullOrBlank()) {
-                append(" · Terakhir ").append(lastUpdateTime)
+                append(" · Last fix ").append(lastUpdateTime)
             }
             if (pendingCount > 0) {
-                append(" · ").append(pendingCount).append(" antrean offline")
+                append(" · ").append(pendingCount).append(" queued offline")
             }
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_flow_location)
-            .setContentTitle("FLOW Pelacakan Aktif")
+            .setContentTitle("FLOW Live Tracking")
             .setContentText(details)
             .setStyle(NotificationCompat.BigTextStyle().bigText(details))
             .setContentIntent(pendingIntent)
@@ -298,26 +326,28 @@ class LocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "FLOW Pelacakan Trip",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Notifikasi persisten selama driver menjalankan trip aktif."
-                setShowBadge(false)
-            }
-        )
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "FLOW GPS Tracking",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Foreground notification for active trip GPS tracking"
+            setShowBadge(false)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     companion object {
         const val EXTRA_TRIP_ID = "trip_id"
         const val EXTRA_TRIP_CODE = "trip_code"
         const val EXTRA_OPEN_TRIP_ID = "open_trip_id"
-        const val ACTION_STOP = "com.aldxynnn.flow.location.STOP"
-        private const val CHANNEL_ID = "flow_trip_tracking"
-        private const val NOTIFICATION_ID = 2001
+        const val ACTION_STOP = "com.aldxynnn.flow.action.STOP_TRACKING"
+
+        private const val CHANNEL_ID = "flow_tracking"
+        private const val NOTIFICATION_ID = 7001
+        private const val MAX_LAST_LOCATION_AGE_MS = 60_000L
+        private const val MAX_LAST_LOCATION_ACCURACY_METERS = 100f
+
         private val TIME_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
     }

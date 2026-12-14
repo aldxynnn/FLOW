@@ -8,20 +8,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val FlowBlue = Color(0xFF0B7A55) // legacy name kept for source compatibility
-val FlowBlueDark = Color(0xFF07583E)
+val FlowGreen = Color(0xFF0B7A55)
+val FlowGreenDark = Color(0xFF07583E)
+val FlowGreenLight = Color(0xFF159B6D)
 val FlowInk = Color(0xFF112F25)
+val FlowInkSoft = Color(0xFF2B4B40)
 val FlowBackground = Color(0xFFF4F7F5)
 val FlowSurface = Color(0xFFFFFFFF)
-val FlowGreen = Color(0xFF0B7A55)
+val FlowSurfaceSubtle = Color(0xFFEEF2EF)
+val FlowSurfaceSoft = Color(0xFFF7FAF8)
 val FlowRed = Color(0xFFB42318)
 val FlowAmber = Color(0xFF9A6700)
+val FlowSky = Color(0xFF026AA2)
 val Muted = Color(0xFF66756E)
 val Border = Color(0xFFD9E3DE)
-val SoftBlue = Color(0xFFE3F2EC) // legacy name kept for compatibility
+val BorderSoft = Color(0xFFE7EFEC)
 val SoftGreen = Color(0xFFE3F2EC)
 val SoftAmber = Color(0xFFFFF4DB)
 val SoftRed = Color(0xFFFEEFEB)
+val SoftSky = Color(0xFFE6F4FA)
 
 val FlowTypography = Typography().run {
     copy(
@@ -67,11 +72,11 @@ fun FlowTheme(content: @Composable () -> Unit) {
             primary = FlowGreen,
             onPrimary = Color.White,
             primaryContainer = SoftGreen,
-            onPrimaryContainer = FlowBlueDark,
+            onPrimaryContainer = FlowGreenDark,
             secondary = FlowInk,
             background = FlowBackground,
             surface = FlowSurface,
-            surfaceVariant = Color(0xFFEEF2EF),
+            surfaceVariant = FlowSurfaceSubtle,
             onSurface = FlowInk,
             onBackground = FlowInk,
             outline = Border,

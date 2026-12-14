@@ -54,13 +54,18 @@ class TripRepository @Inject constructor(
 
     val pendingOfflineCount: Flow<Int> = offlineQueue.pendingCount
 
-    fun observePendingCountForTrip(tripId: Long): Flow<Int> =
-        offlineQueue.observePendingCountForTrip(tripId)
-
     suspend fun login(username: String, password: String): LoginResponse =
         withContext(ioDispatcher) {
             try {
-                api.login(LoginRequest(username.trim(), password))
+                val previousUsername = session.lastAuthenticatedUsername()
+                val response = api.login(LoginRequest(username.trim(), password))
+                if (previousUsername != null && !previousUsername.equals(response.username, ignoreCase = true)) {
+                    // Prevent User B from replaying User A's offline queue or reading User A's cached trips.
+                    syncScheduler.cancel()
+                    offlineQueue.clear()
+                    session.clearCachedTrips()
+                }
+                response
             } catch (error: HttpException) {
                 throw httpMessage(error)
             }
@@ -78,11 +83,6 @@ class TripRepository @Inject constructor(
 
     fun enqueuePendingSync() {
         syncScheduler.enqueue()
-    }
-
-    suspend fun clearPendingSync() = withContext(ioDispatcher) {
-        syncScheduler.cancel()
-        offlineQueue.clear()
     }
 
     suspend fun trips(): Result<List<Trip>> = withContext(ioDispatcher) {
@@ -202,7 +202,7 @@ class TripRepository @Inject constructor(
         runCatching {
             val cleanRecipient = recipientName.trim()
             require(cleanRecipient.isNotEmpty() && cleanRecipient.length <= 120) {
-                "Nama penerima wajib diisi (maksimal 120 karakter)."
+                "Recipient name is required (max 120 characters)."
             }
 
             val recipientPart = MultipartBody.Part.createFormData("recipientName", cleanRecipient)
@@ -264,7 +264,7 @@ class TripRepository @Inject constructor(
         runCatching {
             val cleanDesc = description.trim()
             require(cleanDesc.isNotEmpty() && cleanDesc.length <= 1000) {
-                "Deskripsi kendala wajib diisi (maksimal 1000 karakter)."
+                "Issue description is required (max 1000 characters)."
             }
             val hasCoords = latitude != null && longitude != null &&
                 latitude.isFinite() && longitude.isFinite()
@@ -290,63 +290,76 @@ class TripRepository @Inject constructor(
         speedKmh: Double? = null,
         harshBrakingCount: Int = 0,
         rapidAccelerationCount: Int = 0,
-        overspeedCount: Int = 0,
-        localSafetyScore: Int? = null
+        overspeedCount: Int = 0
     ): Result<Unit> = withContext(ioDispatcher) {
-        runCatching<Unit> {
+        runCatching {
             require(latitude.isFinite() && latitude in -90.0..90.0) {
-                "Latitude di luar range valid."
+                "Latitude out of valid range."
             }
             require(longitude.isFinite() && longitude in -180.0..180.0) {
-                "Longitude di luar range valid."
+                "Longitude out of valid range."
             }
 
+            val recordedAtIso = Instant.now().toString()
             val idempotencyKey = "loc-$id-${UUID.randomUUID()}"
-            val request = LocationRequest(
-                latitude = latitude,
-                longitude = longitude,
-                speedKmh = speedKmh,
-                harshBrakingCount = harshBrakingCount.takeIf { it > 0 },
-                rapidAccelerationCount = rapidAccelerationCount.takeIf { it > 0 },
-                overspeedCount = overspeedCount.takeIf { it > 0 },
-                localSafetyScore = localSafetyScore
-            )
 
-            try {
-                val updated = api.updateLocation(id, request, idempotencyKey)
-                session.updateCachedTrip(updated)
-                _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude))
-                Unit
-            } catch (_: IOException) {
-                offlineQueue.enqueueLocation(
-                    tripId = id,
+            // Preserve strict per-trip FIFO: if earlier actions (e.g., START or LOCATION) are queued,
+            // append to Room rather than letting a live call jump ahead of pending queue items.
+            if (offlineQueue.hasPendingForTrip(id)) {
+                enqueueAndApplyLocalLocation(
+                    id = id,
                     latitude = latitude,
                     longitude = longitude,
-                    recordedAtIso = Instant.now().toString(),
+                    recordedAtIso = recordedAtIso,
                     idempotencyKey = idempotencyKey,
                     speedKmh = speedKmh,
                     harshBrakingCount = harshBrakingCount,
                     rapidAccelerationCount = rapidAccelerationCount,
                     overspeedCount = overspeedCount
                 )
-                syncScheduler.enqueue()
-                applyLocalLocation(id, latitude, longitude)
+                return@runCatching
+            }
+
+            val request = LocationRequest(
+                latitude = latitude,
+                longitude = longitude,
+                recordedAt = recordedAtIso,
+                speedKmh = speedKmh,
+                harshBrakingCount = harshBrakingCount.takeIf { it > 0 },
+                rapidAccelerationCount = rapidAccelerationCount.takeIf { it > 0 },
+                overspeedCount = overspeedCount.takeIf { it > 0 }
+            )
+
+            try {
+                val updated = api.updateLocation(id, request, idempotencyKey)
+                session.updateCachedTrip(updated)
+                _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude, recordedAtIso))
+            } catch (_: IOException) {
+                enqueueAndApplyLocalLocation(
+                    id = id,
+                    latitude = latitude,
+                    longitude = longitude,
+                    recordedAtIso = recordedAtIso,
+                    idempotencyKey = idempotencyKey,
+                    speedKmh = speedKmh,
+                    harshBrakingCount = harshBrakingCount,
+                    rapidAccelerationCount = rapidAccelerationCount,
+                    overspeedCount = overspeedCount
+                )
             } catch (error: HttpException) {
                 when {
                     error.code() in 500..599 || error.code() == 429 -> {
-                        offlineQueue.enqueueLocation(
-                            tripId = id,
+                        enqueueAndApplyLocalLocation(
+                            id = id,
                             latitude = latitude,
                             longitude = longitude,
-                            recordedAtIso = Instant.now().toString(),
+                            recordedAtIso = recordedAtIso,
                             idempotencyKey = idempotencyKey,
                             speedKmh = speedKmh,
                             harshBrakingCount = harshBrakingCount,
                             rapidAccelerationCount = rapidAccelerationCount,
                             overspeedCount = overspeedCount
                         )
-                        syncScheduler.enqueue()
-                        applyLocalLocation(id, latitude, longitude)
                     }
 
                     error.code() == 401 -> {
@@ -360,7 +373,38 @@ class TripRepository @Inject constructor(
         }
     }
 
-    private suspend fun applyLocalLocation(id: Long, latitude: Double, longitude: Double) {
+    private suspend fun enqueueAndApplyLocalLocation(
+        id: Long,
+        latitude: Double,
+        longitude: Double,
+        recordedAtIso: String,
+        idempotencyKey: String,
+        speedKmh: Double?,
+        harshBrakingCount: Int,
+        rapidAccelerationCount: Int,
+        overspeedCount: Int
+    ) {
+        offlineQueue.enqueueLocation(
+            tripId = id,
+            latitude = latitude,
+            longitude = longitude,
+            recordedAtIso = recordedAtIso,
+            idempotencyKey = idempotencyKey,
+            speedKmh = speedKmh,
+            harshBrakingCount = harshBrakingCount,
+            rapidAccelerationCount = rapidAccelerationCount,
+            overspeedCount = overspeedCount
+        )
+        syncScheduler.enqueue()
+        applyLocalLocation(id, latitude, longitude, recordedAtIso)
+    }
+
+    private suspend fun applyLocalLocation(
+        id: Long,
+        latitude: Double,
+        longitude: Double,
+        recordedAtIso: String
+    ) {
         session.cachedTrips()
             .firstOrNull { it.id == id }
             ?.let { cached ->
@@ -368,11 +412,11 @@ class TripRepository @Inject constructor(
                     cached.copy(
                         latitude = latitude,
                         longitude = longitude,
-                        lastLocationAt = Instant.now().toString()
+                        lastLocationAt = recordedAtIso
                     )
                 )
             }
-        _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude))
+        _locationUpdates.tryEmit(LocalLocationUpdate(id, latitude, longitude, recordedAtIso))
     }
 
     private fun httpMessage(error: HttpException): Exception {
@@ -383,7 +427,7 @@ class TripRepository @Inject constructor(
 
         val message = parsedMessage
             ?: raw.takeIf { it.isNotBlank() }
-            ?: "Server menolak permintaan (${error.code()})"
+            ?: "Server rejected request (${error.code()})"
 
         return IllegalStateException(message)
     }
@@ -394,29 +438,35 @@ class TripRepository @Inject constructor(
         enqueueOffline: suspend () -> Unit,
         localStatus: String
     ): ActionResult = withContext(ioDispatcher) {
+        if (offlineQueue.hasPendingForTrip(tripId)) {
+            return@withContext enqueueLocalStatus(tripId, enqueueOffline, localStatus)
+        }
+
         try {
             val updated = apiCall()
             session.updateCachedTrip(updated)
             ActionResult.Applied(updated)
         } catch (_: IOException) {
-            enqueueOffline()
-            syncScheduler.enqueue()
-            val cached = session.cachedTrips().firstOrNull { it.id == tripId }
-            if (cached != null) {
-                val local = cached.copy(status = localStatus)
-                session.updateCachedTrip(local)
-                ActionResult.Queued(local)
-            } else {
-                ActionResult.Queued(null)
-            }
+            enqueueLocalStatus(tripId, enqueueOffline, localStatus)
         } catch (error: HttpException) {
-            if (error.code() == 401) {
-                session.clearAuthentication()
+            when {
+                error.code() in 500..599 || error.code() == 429 -> {
+                    enqueueLocalStatus(tripId, enqueueOffline, localStatus)
+                }
+
+                error.code() == 401 -> {
+                    session.clearAuthentication()
+                    ActionResult.Failed(
+                        code = error.code(),
+                        message = httpMessage(error).message
+                    )
+                }
+
+                else -> ActionResult.Failed(
+                    code = error.code(),
+                    message = httpMessage(error).message
+                )
             }
-            ActionResult.Failed(
-                code = error.code(),
-                message = httpMessage(error).message
-            )
         } catch (error: Exception) {
             ActionResult.Failed(
                 code = null,
@@ -424,32 +474,34 @@ class TripRepository @Inject constructor(
             )
         }
     }
+
+    private suspend fun enqueueLocalStatus(
+        tripId: Long,
+        enqueueOffline: suspend () -> Unit,
+        localStatus: String
+    ): ActionResult.Queued {
+        enqueueOffline()
+        syncScheduler.enqueue()
+        val cached = session.cachedTrips().firstOrNull { it.id == tripId }
+        return if (cached != null) {
+            val local = cached.copy(status = localStatus)
+            session.updateCachedTrip(local)
+            ActionResult.Queued(local)
+        } else {
+            ActionResult.Queued(null)
+        }
+    }
 }
 
 data class LocalLocationUpdate(
     val tripId: Long,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val recordedAtIso: String = Instant.now().toString()
 )
 
-enum class ActionResultType {
-    APPLIED,
-    QUEUED,
-    FAILED
-}
-
 sealed interface ActionResult {
-    val type: ActionResultType
-
-    data class Applied(val trip: Trip) : ActionResult {
-        override val type = ActionResultType.APPLIED
-    }
-
-    data class Queued(val trip: Trip?) : ActionResult {
-        override val type = ActionResultType.QUEUED
-    }
-
-    data class Failed(val code: Int?, val message: String?) : ActionResult {
-        override val type = ActionResultType.FAILED
-    }
+    data class Applied(val trip: Trip) : ActionResult
+    data class Queued(val trip: Trip?) : ActionResult
+    data class Failed(val code: Int?, val message: String?) : ActionResult
 }

@@ -18,8 +18,6 @@ data class LogoutRequest(
     val allDevices: Boolean? = null
 )
 
-data class MeResponse(val username: String, val role: String)
-
 data class Trip(
     val id: Long,
     val code: String,
@@ -39,11 +37,11 @@ data class Trip(
 data class LocationRequest(
     val latitude: Double,
     val longitude: Double,
+    val recordedAt: String? = null,
     val speedKmh: Double? = null,
     val harshBrakingCount: Int? = null,
     val rapidAccelerationCount: Int? = null,
-    val overspeedCount: Int? = null,
-    val localSafetyScore: Int? = null
+    val overspeedCount: Int? = null
 )
 data class TripLocation(val latitude: Double, val longitude: Double, val recordedAt: String)
 
@@ -131,16 +129,6 @@ data class DriverSummary(
     val role: String,
     val enabled: Boolean,
     val safetyScore: Int = 100
-)
-
-data class DriverSafetyScore(
-    val driverUsername: String,
-    val safetyScore: Int = 100,
-    val rating: String = "EXCELLENT",
-    val harshBrakingCount: Int = 0,
-    val rapidAccelerationCount: Int = 0,
-    val overspeedCount: Int = 0,
-    val totalTelemetryPings: Long = 0L
 )
 data class Vehicle(val id: Long, val plateNumber: String, val model: String, val type: String, val status: String)
 data class VehicleRequest(val plateNumber: String, val model: String, val type: String, val status: String = "AVAILABLE")

@@ -52,6 +52,9 @@ class TokenAuthenticator @Inject constructor(
                 authApiService.refreshCall(RefreshTokenRequest(refreshToken)).execute()
             } catch (_: IOException) {
                 return null
+            } catch (_: RuntimeException) {
+                // Protects against non-JSON gateway error pages (e.g., proxy HTML 502) crashing OkHttp threads.
+                return null
             }
 
             if (refreshResponse.isSuccessful) {
@@ -62,7 +65,7 @@ class TokenAuthenticator @Inject constructor(
                     .build()
             }
 
-            if (refreshResponse.code() == 401 || refreshResponse.code() == 403) {
+            if (refreshResponse.code() in PERMANENT_AUTH_FAILURE_CODES) {
                 sessionStore.clearAuthenticationBlocking()
             }
             return null
@@ -81,5 +84,6 @@ class TokenAuthenticator @Inject constructor(
 
     companion object {
         private const val MAX_AUTH_ATTEMPTS = 2
+        private val PERMANENT_AUTH_FAILURE_CODES = setOf(400, 401, 403)
     }
 }

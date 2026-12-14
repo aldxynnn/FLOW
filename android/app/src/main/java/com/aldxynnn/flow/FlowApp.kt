@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,25 +39,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aldxynnn.flow.core.location.LocationService
 import com.aldxynnn.flow.core.permissions.LocationPermissionHelper
 import com.aldxynnn.flow.screens.*
+import com.aldxynnn.flow.ui.Border
+import com.aldxynnn.flow.ui.FlowAmber
+import com.aldxynnn.flow.ui.FlowBackground
+import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowInk
+import com.aldxynnn.flow.ui.FlowRed
+import com.aldxynnn.flow.ui.FlowSurface
+import com.aldxynnn.flow.ui.Muted
+import com.aldxynnn.flow.ui.SoftAmber
+import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftRed
 import kotlinx.coroutines.delay
-
-private val ShellGreen = Color(0xFF0B7A55)
-private val ShellGreenDark = Color(0xFF07583E)
-private val ShellGreenSoft = Color(0xFFE3F2EC)
-private val ShellInk = Color(0xFF112F25)
-private val ShellMuted = Color(0xFF66756E)
-private val ShellWhite = Color(0xFFFFFFFF)
-private val ShellBorder = Color(0xFFD9E3DE)
-private val ShellBackground = Color(0xFFF4F7F5)
-private val ShellWarning = Color(0xFF9A6700)
-private val ShellWarningSoft = Color(0xFFFFF4DB)
-private val ShellDanger = Color(0xFFB42318)
-private val ShellDangerSoft = Color(0xFFFEEFEB)
 
 private data class PendingTrackingRequest(
     val tripId: Long,
@@ -87,6 +87,13 @@ fun FlowApp(
     var podSuccessTick by remember { mutableIntStateOf(0) }
     var issueSuccessTick by remember { mutableIntStateOf(0) }
 
+    fun launchLocationTracking(tripId: Long, tripCode: String?) {
+        val errorMessage = startLocationTracking(context, tripId, tripCode)
+        if (errorMessage != null) {
+            notice = NoticeState(errorMessage, isError = true)
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
@@ -94,7 +101,7 @@ fun FlowApp(
         if (LocationPermissionHelper.hasLocationPermission(context)) {
             if (pending != null) {
                 if (LocationPermissionHelper.isLocationServicesEnabled(context)) {
-                    startLocationTracking(context, pending.tripId, pending.tripCode)
+                    launchLocationTracking(pending.tripId, pending.tripCode)
                     pendingTracking = null
                     showPermissionDialog = false
                 } else {
@@ -137,7 +144,7 @@ fun FlowApp(
             return
         }
 
-        startLocationTracking(context, tripId, tripCode)
+        launchLocationTracking(tripId, tripCode)
     }
 
     LaunchedEffect(vm) {
@@ -166,8 +173,10 @@ fun FlowApp(
         }
     }
 
-    LaunchedEffect(uiState.session) {
-        if (uiState.session == null) {
+    // Wait until DataStore finishes loading the persisted session before ever stopping LocationService;
+    // otherwise cold-starts or tapping the foreground notification would kill active GPS tracking.
+    LaunchedEffect(uiState.sessionLoaded, uiState.session) {
+        if (uiState.sessionLoaded && uiState.session == null) {
             stopLocationTracking(context)
         }
     }
@@ -196,96 +205,100 @@ fun FlowApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = uiState.session != null,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "auth"
-        ) { authenticated ->
-            if (!authenticated) {
-                LoginScreen(
-                    loading = uiState.loading,
-                    message = uiState.loginError,
-                    onLogin = vm::login,
-                    onDismissMessage = vm::dismissLoginError
-                )
-            } else {
-                FlowShell(
-                    vm = vm,
-                    uiState = uiState,
-                    initialTripId = initialTripId,
-                    onConsumedInitialTripId = onConsumedInitialTripId,
-                    podSuccessTick = podSuccessTick,
-                    issueSuccessTick = issueSuccessTick,
-                    onEnsureTracking = ::requestTrackingWithPermissions,
-                    onStopTracking = { stopLocationTracking(context) }
-                )
+        if (!uiState.sessionLoaded) {
+            FlowSplashScreen()
+        } else {
+            AnimatedContent(
+                targetState = uiState.session != null,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "auth"
+            ) { authenticated ->
+                if (!authenticated) {
+                    LoginScreen(
+                        loading = uiState.authLoading,
+                        message = uiState.loginError,
+                        onLogin = vm::login,
+                        onDismissMessage = vm::dismissLoginError
+                    )
+                } else {
+                    FlowShell(
+                        vm = vm,
+                        uiState = uiState,
+                        initialTripId = initialTripId,
+                        onConsumedInitialTripId = onConsumedInitialTripId,
+                        podSuccessTick = podSuccessTick,
+                        issueSuccessTick = issueSuccessTick,
+                        onEnsureTracking = ::requestTrackingWithPermissions,
+                        onStopTracking = { stopLocationTracking(context) }
+                    )
+                }
             }
         }
 
-        if (uiState.session != null) {
-            notice?.let { activeNotice ->
-                FlowActionNotice(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    message = activeNotice.text,
-                    isError = activeNotice.isError,
-                    onDismiss = { notice = null }
-                )
-            }
+        notice?.let { activeNotice ->
+            FlowNoticeBanner(
+                message = activeNotice.text,
+                isError = activeNotice.isError,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                onDismiss = { notice = null }
+            )
         }
     }
 }
 
 @Composable
-private fun FlowActionNotice(
-    modifier: Modifier = Modifier,
+private fun FlowNoticeBanner(
     message: String,
     isError: Boolean,
+    modifier: Modifier = Modifier,
     onDismiss: () -> Unit
 ) {
-    var visible by remember(message) { mutableStateOf(true) }
+    var visible by remember(message, isError) { mutableStateOf(true) }
 
-    LaunchedEffect(message) {
-        delay(3200)
+    LaunchedEffect(message, isError) {
+        delay(3400)
         visible = false
-        delay(220)
+        delay(180)
         onDismiss()
     }
 
+    val accent = if (isError) FlowRed else FlowGreen
+    val tint = if (isError) SoftRed else SoftGreen
+
     AnimatedVisibility(
         visible = visible,
-        modifier = modifier.fillMaxWidth(),
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+        modifier = modifier,
+        enter = slideInVertically { -it / 2 } + fadeIn(),
+        exit = slideOutVertically { -it / 2 } + fadeOut()
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .navigationBarsPadding(),
+            modifier = Modifier.fillMaxWidth(),
+            color = FlowSurface,
             shape = RoundedCornerShape(16.dp),
-            color = ShellWhite,
-            border = BorderStroke(1.dp, if (isError) ShellDanger.copy(alpha = 0.3f) else ShellBorder),
-            shadowElevation = 8.dp,
-            tonalElevation = 0.dp
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                    .padding(start = 13.dp, top = 11.dp, bottom = 11.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (isError) ShellDangerSoft else ShellGreenSoft),
+                        .background(tint),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (isError) "!" else "✓",
-                        color = if (isError) ShellDanger else ShellGreenDark,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(accent)
                     )
                 }
 
@@ -294,7 +307,7 @@ private fun FlowActionNotice(
                 Text(
                     text = message,
                     modifier = Modifier.weight(1f),
-                    color = ShellInk,
+                    color = FlowInk,
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.Medium
@@ -309,7 +322,7 @@ private fun FlowActionNotice(
                 ) {
                     Text(
                         text = "×",
-                        color = ShellMuted,
+                        color = Muted,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -323,15 +336,20 @@ private fun startLocationTracking(
     context: Context,
     tripId: Long,
     tripCode: String?
-) {
+): String? {
     val intent = Intent(context, LocationService::class.java).apply {
         putExtra(LocationService.EXTRA_TRIP_ID, tripId)
         if (!tripCode.isNullOrBlank()) {
             putExtra(LocationService.EXTRA_TRIP_CODE, tripCode)
         }
     }
-    runCatching {
+    return try {
         ContextCompat.startForegroundService(context, intent)
+        null
+    } catch (error: SecurityException) {
+        error.message ?: "Location permission denied for foreground GPS service."
+    } catch (error: Exception) {
+        "Unable to start foreground GPS service: ${error.message ?: error::class.java.simpleName}"
     }
 }
 
@@ -351,10 +369,11 @@ private fun FlowShell(
     onStopTracking: () -> Unit
 ) {
     val nav = rememberNavController()
+    val backStackEntry by nav.currentBackStackEntryAsState()
+    val currentDestinationRoute = backStackEntry?.destination?.route
     val session = uiState.session
     val role = session?.role.orEmpty()
     val trips = uiState.trips
-    val loading = uiState.loading
 
     LaunchedEffect(initialTripId, trips) {
         if (initialTripId != null && trips.any { it.id == initialTripId }) {
@@ -396,18 +415,25 @@ private fun FlowShell(
         )
     }
 
-    var active by remember { mutableStateOf("home") }
+    val activeRoute = when {
+        currentDestinationRoute == null -> "home"
+        currentDestinationRoute.startsWith("trip/") -> "trips"
+        else -> currentDestinationRoute
+    }
 
     Scaffold(
-        containerColor = ShellBackground,
+        containerColor = FlowBackground,
         bottomBar = {
             FlowBottomBar(
                 routes = routes,
-                active = active,
+                active = activeRoute,
                 onNavigate = { route ->
-                    active = route
                     nav.navigate(route) {
+                        popUpTo(nav.graph.startDestinationId) {
+                            saveState = true
+                        }
                         launchSingleTop = true
+                        restoreState = true
                     }
                 }
             )
@@ -421,8 +447,8 @@ private fun FlowShell(
             if (uiState.pendingOfflineCount > 0) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = ShellWarningSoft,
-                    border = BorderStroke(1.dp, ShellWarning.copy(alpha = 0.25f))
+                    color = SoftAmber,
+                    border = BorderStroke(1.dp, FlowAmber.copy(alpha = 0.25f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -434,12 +460,13 @@ private fun FlowShell(
                         Icon(
                             imageVector = Icons.Outlined.CloudUpload,
                             contentDescription = null,
-                            tint = ShellWarning,
+                            tint = FlowAmber,
                             modifier = Modifier.size(16.dp)
                         )
+                        val count = uiState.pendingOfflineCount
                         Text(
-                            text = "${uiState.pendingOfflineCount} pembaruan offline menunggu sinkronisasi otomatis",
-                            color = ShellWarning,
+                            text = "$count offline update${if (count == 1) "" else "s"} queued for automatic sync",
+                            color = FlowAmber,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -457,7 +484,7 @@ private fun FlowShell(
                             session = session,
                             trips = trips,
                             summary = uiState.summary,
-                            loading = loading,
+                            loading = uiState.refreshing,
                             message = null,
                             pendingOfflineCount = uiState.pendingOfflineCount,
                             safetyState = uiState.safetyState,
@@ -475,7 +502,7 @@ private fun FlowShell(
                                 vehicles = uiState.vehicles,
                                 drivers = uiState.drivers,
                                 currentUsername = session?.username.orEmpty(),
-                                loading = loading,
+                                loading = uiState.loading,
                                 onCreateUser = vm::createUser,
                                 onToggleUser = vm::setUserEnabled,
                                 onCreateVehicle = vm::createVehicle,
@@ -487,7 +514,7 @@ private fun FlowShell(
                             TripListScreen(
                                 role = role,
                                 trips = trips,
-                                loading = loading,
+                                loading = uiState.loading,
                                 onRefresh = vm::refreshAll,
                                 onOpenTrip = { nav.navigate("trip/${it.id}") },
                                 onAssign = vm::assignTrip,
@@ -548,11 +575,12 @@ private fun FlowShell(
                                 issues = issues,
                                 pendingOfflineCount = uiState.pendingOfflineCount,
                                 isTrackingThisTrip = isTrackingThisTrip,
-                                actionLoading = loading,
+                                actionLoading = uiState.actionLoading,
                                 podSubmitting = uiState.podSubmitting,
                                 issueSubmitting = uiState.issueSubmitting,
                                 podSuccessTick = podSuccessTick,
                                 issueSuccessTick = issueSuccessTick,
+                                podImageCompressor = vm.podImageCompressor,
                                 onBack = { nav.popBackStack() },
                                 onStart = { vm.startTrip(trip) },
                                 onComplete = { vm.completeTrip(trip) },
@@ -594,10 +622,10 @@ private fun FlowBottomBar(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = ShellWhite,
+        color = FlowSurface,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, ShellBorder)
+        border = BorderStroke(1.dp, Border)
     ) {
         Row(
             modifier = Modifier
@@ -629,14 +657,14 @@ private fun FlowBottomItem(
 ) {
     val icon = when (route) {
         "home" -> if (label == "Home") Icons.Outlined.Home else Icons.Outlined.Dashboard
-        "trips" -> Icons.Outlined.ListAlt
+        "trips" -> Icons.AutoMirrored.Outlined.ListAlt
         else -> Icons.Outlined.PersonOutline
     }
 
     Surface(
         modifier = modifier.height(58.dp),
         onClick = onClick,
-        color = if (selected) ShellGreenSoft else Color.Transparent,
+        color = if (selected) SoftGreen else Color.Transparent,
         shape = RoundedCornerShape(13.dp)
     ) {
         Column(
@@ -647,13 +675,13 @@ private fun FlowBottomItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) ShellGreenDark else ShellMuted,
+                tint = if (selected) FlowGreenDark else Muted,
                 modifier = Modifier.size(21.dp)
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = label,
-                color = if (selected) ShellGreenDark else ShellMuted,
+                color = if (selected) FlowGreenDark else Muted,
                 fontSize = 10.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             )

@@ -31,8 +31,20 @@
 <div id="map">
   <div id="map-status" class="map-status-banner" role="status" aria-live="polite"></div>
 </div>
+<script>
+  // Synchronous handshake buffer: captures any payload sent before the async MapLibre module finishes loading.
+  window.__flowPendingPayload = null;
+  window.updateFlowMap = function (payload) {
+    window.__flowPendingPayload = payload;
+    if (window.__renderOfflineFallback) {
+      window.__renderOfflineFallback(payload);
+    }
+  };
+</script>
 <script type="module">
   const statusEl = document.getElementById('map-status');
+  const mapEl = document.getElementById('map');
+
   function showStatus(message, isError = false) {
     if (!statusEl) return;
     if (!message) {
@@ -42,6 +54,32 @@
     }
     statusEl.textContent = message;
     statusEl.className = isError ? 'map-status-banner is-visible is-error' : 'map-status-banner is-visible';
+  }
+
+  function renderOfflineRouteCanvas(payload, reason) {
+    if (!mapEl) return;
+    const pts = Array.isArray(payload?.points) ? payload.points.filter(p => p && Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))) : [];
+    const latest = pts.length ? pts[pts.length - 1] : payload?.center;
+    const coordText = latest && Number.isFinite(Number(latest.latitude))
+      ? `${Number(latest.latitude).toFixed(5)}, ${Number(latest.longitude).toFixed(5)}`
+      : 'Waiting for GPS fix';
+    showStatus(reason, false);
+    let box = document.getElementById('offline-route-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'offline-route-box';
+      box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;color:#385149;font-size:12px;';
+      mapEl.appendChild(box);
+    }
+    box.textContent = '';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-weight:700;color:#112f25;margin-bottom:4px;';
+    title.textContent = payload?.code ? `${payload.code} · Offline Map Fallback` : 'Offline Map Fallback';
+    const meta = document.createElement('div');
+    meta.style.cssText = 'font-family:monospace;font-size:11px;color:#0b7a55;';
+    meta.textContent = `${coordText} (${pts.length} GPS point${pts.length === 1 ? '' : 's'})`;
+    box.appendChild(title);
+    box.appendChild(meta);
   }
 
   function hasWebGLSupport() {
@@ -61,17 +99,17 @@
   try {
     maplibregl = await import('https://unpkg.com/maplibre-gl@6.11.2/dist/maplibre-gl.mjs');
   } catch (err) {
-    console.error('Gagal memuat MapLibre GL JS dari CDN:', err);
-    showStatus('Gagal memuat modul peta (periksa koneksi internet).', true);
-    window.updateFlowMap = () => {};
-    throw err;
+    console.warn('MapLibre CDN unreachable, switching to offline coordinate fallback:', err);
+    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map tiles unavailable offline — GPS tracking continues locally.');
+    window.__renderOfflineFallback(window.__flowPendingPayload);
+    return;
   }
 
   if (!hasWebGLSupport()) {
-    console.error('WebGL tidak tersedia di WebView perangkat ini.');
-    showStatus('WebGL tidak didukung di perangkat ini sehingga peta tidak dapat dirender.', true);
-    window.updateFlowMap = () => {};
-    throw new Error('WebGL not supported');
+    console.warn('WebGL unavailable in WebView, switching to coordinate fallback.');
+    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'WebGL unavailable on this device.');
+    window.__renderOfflineFallback(window.__flowPendingPayload);
+    return;
   }
 
   const VECTOR_STYLE_URL = 'https://vector.openstreetmap.org/styles/shortbread/graybeard.json';
@@ -308,6 +346,9 @@
   });
 
   window.updateFlowMap = applyData;
+  if (window.__flowPendingPayload) {
+    applyData(window.__flowPendingPayload);
+  }
 </script>
 </body>
 </html>

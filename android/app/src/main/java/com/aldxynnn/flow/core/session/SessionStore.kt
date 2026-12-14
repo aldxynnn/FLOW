@@ -19,31 +19,37 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.flowDataStore by preferencesDataStore("flow_session")
+private val Context.flowSessionStore by preferencesDataStore("flow_session")
+private val Context.flowTripsCacheStore by preferencesDataStore("flow_trips_cache")
 
 @Singleton
 class SessionStore @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val gson = Gson()
+    private val cipher: TokenCipher = AndroidKeystoreTokenCipher
+
     private val tokenKey = stringPreferencesKey("token")
     private val refreshTokenKey = stringPreferencesKey("refresh_token")
     private val expiresAtEpochMsKey = longPreferencesKey("expires_at_epoch_ms")
     private val usernameKey = stringPreferencesKey("username")
     private val roleKey = stringPreferencesKey("role")
+    private val lastAccountKey = stringPreferencesKey("last_account_username")
     private val cachedTripsKey = stringPreferencesKey("cached_trips")
 
     private val cachedSession = AtomicReference<Session?>(null)
     private val initialized = AtomicBoolean(false)
 
-    val session: Flow<Session?> = context.flowDataStore.data.map { prefs ->
-        val token = prefs[tokenKey]
-        val parsed = if (token.isNullOrBlank()) {
+    val session: Flow<Session?> = context.flowSessionStore.data.map { prefs ->
+        val rawToken = prefs[tokenKey]
+        val decryptedToken = rawToken?.let(cipher::decrypt)
+        val parsed = if (decryptedToken.isNullOrBlank()) {
             null
         } else {
+            val decryptedRefresh = prefs[refreshTokenKey]?.let(cipher::decrypt).orEmpty()
             Session(
-                accessToken = token,
-                refreshToken = prefs[refreshTokenKey].orEmpty(),
+                accessToken = decryptedToken,
+                refreshToken = decryptedRefresh,
                 expiresAtEpochMs = prefs[expiresAtEpochMsKey] ?: 0L,
                 username = prefs[usernameKey].orEmpty(),
                 role = prefs[roleKey].orEmpty()
@@ -64,6 +70,9 @@ class SessionStore @Inject constructor(
         return cachedSession.get()?.refreshToken?.takeIf { it.isNotBlank() }
     }
 
+    suspend fun lastAuthenticatedUsername(): String? =
+        context.flowSessionStore.data.first()[lastAccountKey]?.takeIf { it.isNotBlank() }
+
     private fun ensureLoaded() {
         if (!initialized.get()) {
             runBlocking { session.first() }
@@ -83,12 +92,16 @@ class SessionStore @Inject constructor(
             username = response.username,
             role = response.role
         )
-        context.flowDataStore.edit { prefs ->
-            prefs[tokenKey] = next.accessToken
-            prefs[refreshTokenKey] = next.refreshToken
+        val encryptedAccess = cipher.encrypt(next.accessToken)
+        val encryptedRefresh = cipher.encrypt(next.refreshToken)
+
+        context.flowSessionStore.edit { prefs ->
+            prefs[tokenKey] = encryptedAccess
+            prefs[refreshTokenKey] = encryptedRefresh
             prefs[expiresAtEpochMsKey] = next.expiresAtEpochMs
             prefs[usernameKey] = next.username
             prefs[roleKey] = next.role
+            prefs[lastAccountKey] = next.username
         }
         cachedSession.set(next)
         initialized.set(true)
@@ -99,19 +112,21 @@ class SessionStore @Inject constructor(
     }
 
     suspend fun clear() {
-        context.flowDataStore.edit { it.clear() }
+        context.flowSessionStore.edit { it.clear() }
+        context.flowTripsCacheStore.edit { it.clear() }
         cachedSession.set(null)
         initialized.set(true)
     }
 
     suspend fun clearAuthentication() {
-        context.flowDataStore.edit { prefs ->
+        context.flowSessionStore.edit { prefs ->
             prefs.remove(tokenKey)
             prefs.remove(refreshTokenKey)
             prefs.remove(expiresAtEpochMsKey)
             prefs.remove(usernameKey)
             prefs.remove(roleKey)
         }
+        context.flowTripsCacheStore.edit { it.clear() }
         cachedSession.set(null)
         initialized.set(true)
     }
@@ -120,18 +135,18 @@ class SessionStore @Inject constructor(
         runBlocking { clearAuthentication() }
     }
 
-    suspend fun token(): String? = context.flowDataStore.data.first()[tokenKey]
-
-    suspend fun currentSession(): Session? = session.first()
+    suspend fun clearCachedTrips() {
+        context.flowTripsCacheStore.edit { it.clear() }
+    }
 
     suspend fun saveTrips(trips: List<Trip>) {
-        context.flowDataStore.edit { prefs ->
+        context.flowTripsCacheStore.edit { prefs ->
             prefs[cachedTripsKey] = gson.toJson(trips)
         }
     }
 
     suspend fun cachedTrips(): List<Trip> {
-        val json = context.flowDataStore.data.first()[cachedTripsKey] ?: return emptyList()
+        val json = context.flowTripsCacheStore.data.first()[cachedTripsKey] ?: return emptyList()
         return runCatching {
             val type = object : TypeToken<List<Trip>>() {}.type
             gson.fromJson<List<Trip>>(json, type) ?: emptyList()
@@ -139,7 +154,7 @@ class SessionStore @Inject constructor(
     }
 
     suspend fun updateCachedTrip(updated: Trip) {
-        context.flowDataStore.edit { prefs ->
+        context.flowTripsCacheStore.edit { prefs ->
             val json = prefs[cachedTripsKey]
             val current = if (json != null) {
                 runCatching {
@@ -162,7 +177,4 @@ data class Session(
     val expiresAtEpochMs: Long = 0L,
     val username: String,
     val role: String
-) {
-    val token: String
-        get() = accessToken
-}
+)

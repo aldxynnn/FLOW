@@ -8,6 +8,7 @@ import com.aldxynnn.flow.core.location.DrivingSafetyMonitor
 import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.core.location.LocationTrackingStateHolder
 import com.aldxynnn.flow.core.location.TrackingState
+import com.aldxynnn.flow.core.media.PodImageCompressor
 import com.aldxynnn.flow.core.network.CreateTripRequest
 import com.aldxynnn.flow.core.network.CreateUserRequest
 import com.aldxynnn.flow.core.network.DashboardSummary
@@ -26,6 +27,7 @@ import com.aldxynnn.flow.core.session.Session
 import com.aldxynnn.flow.core.session.SessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,10 +38,10 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
 import javax.inject.Inject
 
 data class FlowUiState(
+    val sessionLoaded: Boolean = false,
     val session: Session? = null,
     val trips: List<Trip> = emptyList(),
     val summary: DashboardSummary? = null,
@@ -53,11 +55,16 @@ data class FlowUiState(
     val pendingOfflineCount: Int = 0,
     val trackingState: TrackingState = TrackingState(),
     val safetyState: DrivingSafetyState = DrivingSafetyState(),
-    val loading: Boolean = false,
+    val authLoading: Boolean = false,
+    val refreshing: Boolean = false,
+    val actionLoading: Boolean = false,
     val loginError: String? = null,
     val podSubmitting: Boolean = false,
     val issueSubmitting: Boolean = false
-)
+) {
+    val loading: Boolean
+        get() = authLoading || refreshing || actionLoading
+}
 
 sealed interface FlowUiEvent {
     data class ShowMessage(val text: String, val isError: Boolean = false) : FlowUiEvent
@@ -72,7 +79,8 @@ class FlowViewModel @Inject constructor(
     private val repository: TripRepository,
     private val sessionStore: SessionStore,
     private val trackingStateHolder: LocationTrackingStateHolder,
-    private val drivingSafetyMonitor: DrivingSafetyMonitor
+    private val drivingSafetyMonitor: DrivingSafetyMonitor,
+    val podImageCompressor: PodImageCompressor
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FlowUiState())
@@ -87,7 +95,7 @@ class FlowViewModel @Inject constructor(
                 val point = TripLocation(
                     latitude = update.latitude,
                     longitude = update.longitude,
-                    recordedAt = Instant.now().toString()
+                    recordedAt = update.recordedAtIso
                 )
 
                 _uiState.update { state ->
@@ -132,11 +140,14 @@ class FlowViewModel @Inject constructor(
 
         sessionStore.session
             .onEach { current ->
-                val previousToken = _uiState.value.session?.accessToken
-                val hadSession = _uiState.value.session != null
-                _uiState.update { it.copy(session = current) }
+                val previous = _uiState.value.session
+                val hadSession = previous != null
+                val identityChanged = current != null &&
+                    (previous == null || previous.username != current.username || previous.role != current.role)
 
-                if (current != null && previousToken != current.accessToken) {
+                _uiState.update { it.copy(sessionLoaded = true, session = current) }
+
+                if (identityChanged) {
                     refreshAll()
                 } else if (current == null && hadSession) {
                     _events.tryEmit(FlowUiEvent.StopLocationTracking)
@@ -147,22 +158,22 @@ class FlowViewModel @Inject constructor(
 
     fun login(username: String, password: String) {
         if (username.isBlank() || password.isBlank()) {
-            _uiState.update { it.copy(loginError = "Username dan password wajib diisi.") }
+            _uiState.update { it.copy(loginError = "Username and password are required.") }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(loginError = null, loading = true) }
+            _uiState.update { it.copy(loginError = null, authLoading = true) }
             try {
                 val response = repository.login(username, password)
                 sessionStore.saveLogin(response)
                 repository.enqueuePendingSync()
             } catch (error: Exception) {
                 val msg = error.message?.takeIf { it.isNotBlank() }
-                    ?: "Login gagal. Periksa kredensial dan koneksi server."
+                    ?: "Sign-in failed. Check your credentials and network connection."
                 _uiState.update { it.copy(loginError = msg) }
             } finally {
-                _uiState.update { it.copy(loading = false) }
+                _uiState.update { it.copy(authLoading = false) }
             }
         }
     }
@@ -173,7 +184,7 @@ class FlowViewModel @Inject constructor(
 
     fun refreshAll() {
         viewModelScope.launch {
-            _uiState.update { it.copy(loading = true) }
+            _uiState.update { it.copy(refreshing = true) }
             try {
                 val session = _uiState.value.session
                 val role = session?.role.orEmpty()
@@ -189,45 +200,58 @@ class FlowViewModel @Inject constructor(
                         _uiState.update { it.copy(trips = visibleTrips) }
                     }
                     .onFailure {
-                        emitMessage("Trip tidak dapat dimuat. Data lokal dipakai bila tersedia.", isError = true)
+                        emitMessage("Unable to refresh trips. Showing cached local data if available.", isError = true)
                     }
 
                 if (role != "DRIVER" && role.isNotBlank()) {
-                    repository.dashboardSummary().onSuccess { summary ->
-                        _uiState.update { it.copy(summary = summary) }
-                    }
-                    repository.drivers().onSuccess { drivers ->
-                        _uiState.update { it.copy(drivers = drivers) }
-                    }
-                    repository.vehicles().onSuccess { vehicles ->
-                        _uiState.update { it.copy(vehicles = vehicles) }
-                    }
-                    if (role == "ADMIN") {
-                        repository.users().onSuccess { users ->
-                            _uiState.update { it.copy(users = users) }
+                    coroutineScope {
+                        val summaryDeferred = async { repository.dashboardSummary() }
+                        val driversDeferred = async { repository.drivers() }
+                        val vehiclesDeferred = async { repository.vehicles() }
+                        val usersDeferred = if (role == "ADMIN") async { repository.users() } else null
+
+                        var failedSections = 0
+                        summaryDeferred.await()
+                            .onSuccess { summary -> _uiState.update { it.copy(summary = summary) } }
+                            .onFailure { failedSections++ }
+
+                        driversDeferred.await()
+                            .onSuccess { drivers -> _uiState.update { it.copy(drivers = drivers) } }
+                            .onFailure { failedSections++ }
+
+                        vehiclesDeferred.await()
+                            .onSuccess { vehicles -> _uiState.update { it.copy(vehicles = vehicles) } }
+                            .onFailure { failedSections++ }
+
+                        usersDeferred?.await()
+                            ?.onSuccess { users -> _uiState.update { it.copy(users = users) } }
+                            ?.onFailure { failedSections++ }
+
+                        if (failedSections > 0) {
+                            emitMessage("Some dispatch panels could not be refreshed. Pull to retry.", isError = true)
                         }
                     }
                 }
             } finally {
-                _uiState.update { it.copy(loading = false) }
+                _uiState.update { it.copy(refreshing = false) }
             }
         }
     }
 
     fun startTrip(trip: Trip) {
         viewModelScope.launch {
-            _uiState.update { it.copy(loading = true) }
+            _uiState.update { it.copy(actionLoading = true) }
             try {
                 when (val result = repository.startTrip(trip)) {
                     is ActionResult.Applied -> {
                         replaceTrip(result.trip)
-                        emitMessage("Trip dimulai. GPS aktif.")
+                        emitMessage("Trip started. Live GPS tracking active.")
                         _events.emit(FlowUiEvent.StartLocationTracking(trip.id, trip.code))
                     }
 
                     is ActionResult.Queued -> {
                         result.trip?.let(::replaceTrip)
-                        emitMessage("Offline: start disimpan dan akan disinkronkan otomatis.")
+                        emitMessage("Offline: trip start queued for automatic sync.")
                         _events.emit(FlowUiEvent.StartLocationTracking(trip.id, trip.code))
                     }
 
@@ -236,19 +260,19 @@ class FlowViewModel @Inject constructor(
                     }
                 }
             } finally {
-                _uiState.update { it.copy(loading = false) }
+                _uiState.update { it.copy(actionLoading = false) }
             }
         }
     }
 
     fun completeTrip(trip: Trip) {
         viewModelScope.launch {
-            _uiState.update { it.copy(loading = true) }
+            _uiState.update { it.copy(actionLoading = true) }
             try {
                 when (val result = repository.completeTrip(trip)) {
                     is ActionResult.Applied -> {
                         replaceTrip(result.trip)
-                        emitMessage("Trip selesai.")
+                        emitMessage("Trip completed.")
                         if (_uiState.value.trips.none { it.status == "IN_PROGRESS" && it.id != trip.id }) {
                             _events.emit(FlowUiEvent.StopLocationTracking)
                         }
@@ -256,7 +280,7 @@ class FlowViewModel @Inject constructor(
 
                     is ActionResult.Queued -> {
                         result.trip?.let(::replaceTrip)
-                        emitMessage("Offline: penyelesaian trip disimpan dan akan disinkronkan.")
+                        emitMessage("Offline: trip completion queued for automatic sync.")
                         if (_uiState.value.trips.none { it.status == "IN_PROGRESS" && it.id != trip.id }) {
                             _events.emit(FlowUiEvent.StopLocationTracking)
                         }
@@ -267,7 +291,7 @@ class FlowViewModel @Inject constructor(
                     }
                 }
             } finally {
-                _uiState.update { it.copy(loading = false) }
+                _uiState.update { it.copy(actionLoading = false) }
             }
         }
     }
@@ -338,11 +362,11 @@ class FlowViewModel @Inject constructor(
                     _uiState.update { state ->
                         state.copy(tripPods = state.tripPods + (tripId to pod))
                     }
-                    emitMessage("Proof of Delivery berhasil dikirim.")
+                    emitMessage("Proof of Delivery submitted.")
                     _events.emit(FlowUiEvent.PodSubmitted(tripId))
                 }.onFailure { error ->
                     emitMessage(
-                        error.message ?: "Gagal mengirim Proof of Delivery.",
+                        error.message ?: "Failed to submit Proof of Delivery.",
                         isError = true
                     )
                 }
@@ -375,11 +399,11 @@ class FlowViewModel @Inject constructor(
                         val updated = listOf(issue) + state.tripIssues[tripId].orEmpty()
                         state.copy(tripIssues = state.tripIssues + (tripId to updated))
                     }
-                    emitMessage("Kendala trip berhasil dilaporkan.")
+                    emitMessage("Trip issue reported.")
                     _events.emit(FlowUiEvent.IssueReported(tripId))
                 }.onFailure { error ->
                     emitMessage(
-                        error.message ?: "Gagal melaporkan kendala trip.",
+                        error.message ?: "Failed to report trip issue.",
                         isError = true
                     )
                 }
@@ -390,40 +414,40 @@ class FlowViewModel @Inject constructor(
     }
 
     fun createTrip(request: CreateTripRequest, onDone: (() -> Unit)? = null) = viewModelScope.launch {
-        _uiState.update { it.copy(loading = true) }
+        _uiState.update { it.copy(actionLoading = true) }
         try {
             repository.createTrip(request)
                 .onSuccess {
-                    emitMessage("Trip ${it.code} berhasil dibuat.")
+                    emitMessage("Trip ${it.code} created.")
                     onDone?.invoke()
                     refreshAll()
                 }
                 .onFailure {
-                    emitMessage(it.message ?: "Trip gagal dibuat.", isError = true)
+                    emitMessage(it.message ?: "Failed to create trip.", isError = true)
                 }
         } finally {
-            _uiState.update { it.copy(loading = false) }
+            _uiState.update { it.copy(actionLoading = false) }
         }
     }
 
     fun assignTrip(trip: Trip, driverUsername: String) = viewModelScope.launch {
-        _uiState.update { it.copy(loading = true) }
+        _uiState.update { it.copy(actionLoading = true) }
         try {
             repository.assignTrip(trip.id, driverUsername)
                 .onSuccess { updated ->
                     replaceTrip(updated)
-                    emitMessage("${trip.code} ditugaskan ke $driverUsername.")
+                    emitMessage("${trip.code} assigned to $driverUsername.")
                 }
                 .onFailure {
-                    emitMessage(it.message ?: "Assignment gagal.", isError = true)
+                    emitMessage(it.message ?: "Failed to assign trip.", isError = true)
                 }
         } finally {
-            _uiState.update { it.copy(loading = false) }
+            _uiState.update { it.copy(actionLoading = false) }
         }
     }
 
     fun createVehicle(request: VehicleRequest, onDone: (() -> Unit)? = null) = viewModelScope.launch {
-        _uiState.update { it.copy(loading = true) }
+        _uiState.update { it.copy(actionLoading = true) }
         try {
             repository.createVehicle(request)
                 .onSuccess { vehicle ->
@@ -432,15 +456,15 @@ class FlowViewModel @Inject constructor(
                     onDone?.invoke()
                 }
                 .onFailure {
-                    emitMessage(it.message ?: "Vehicle gagal dibuat.", isError = true)
+                    emitMessage(it.message ?: "Failed to create vehicle.", isError = true)
                 }
         } finally {
-            _uiState.update { it.copy(loading = false) }
+            _uiState.update { it.copy(actionLoading = false) }
         }
     }
 
     fun createUser(request: CreateUserRequest, onDone: (() -> Unit)? = null) = viewModelScope.launch {
-        _uiState.update { it.copy(loading = true) }
+        _uiState.update { it.copy(actionLoading = true) }
         try {
             repository.createUser(request)
                 .onSuccess { created ->
@@ -450,14 +474,14 @@ class FlowViewModel @Inject constructor(
                             _uiState.update { it.copy(drivers = driversList) }
                         }
                     }
-                    emitMessage("User ${created.username} dibuat.")
+                    emitMessage("User ${created.username} created.")
                     onDone?.invoke()
                 }
                 .onFailure {
-                    emitMessage(it.message ?: "User gagal dibuat.", isError = true)
+                    emitMessage(it.message ?: "Failed to create user.", isError = true)
                 }
         } finally {
-            _uiState.update { it.copy(loading = false) }
+            _uiState.update { it.copy(actionLoading = false) }
         }
     }
 
@@ -469,14 +493,14 @@ class FlowViewModel @Inject constructor(
                 }
             }
             .onFailure {
-                emitMessage(it.message ?: "Status user gagal diubah.", isError = true)
+                emitMessage(it.message ?: "Failed to update user status.", isError = true)
             }
     }
 
     fun logout() = viewModelScope.launch {
         _events.emit(FlowUiEvent.StopLocationTracking)
         repository.logout()
-        _uiState.value = FlowUiState()
+        _uiState.value = FlowUiState(sessionLoaded = true)
     }
 
     private fun mergeLocations(
@@ -489,8 +513,8 @@ class FlowViewModel @Inject constructor(
 
     private fun showActionFailure(result: ActionResult.Failed) {
         val message = result.message?.takeIf { it.isNotBlank() }
-            ?: result.code?.let { "Server menolak permintaan ($it)." }
-            ?: "Aksi gagal."
+            ?: result.code?.let { "Server rejected request ($it)." }
+            ?: "Action failed."
         emitMessage(message, isError = true)
     }
 

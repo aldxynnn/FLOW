@@ -7,6 +7,7 @@ import com.aldxynnn.flow.core.data.TripRepository
 import com.aldxynnn.flow.core.location.DrivingSafetyMonitor
 import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.core.location.LocationTrackingStateHolder
+import com.aldxynnn.flow.core.media.PodImageCompressor
 import com.aldxynnn.flow.core.network.LoginResponse
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.TripIssue
@@ -47,6 +48,7 @@ class FlowViewModelTest {
     private lateinit var sessionStore: SessionStore
     private lateinit var trackingStateHolder: LocationTrackingStateHolder
     private lateinit var drivingSafetyMonitor: DrivingSafetyMonitor
+    private lateinit var podImageCompressor: PodImageCompressor
     private lateinit var sessionFlow: MutableStateFlow<Session?>
     private lateinit var pendingCountFlow: MutableStateFlow<Int>
     private lateinit var locationUpdatesFlow: MutableSharedFlow<LocalLocationUpdate>
@@ -79,6 +81,7 @@ class FlowViewModelTest {
         sessionStore = mockk(relaxed = true)
         trackingStateHolder = LocationTrackingStateHolder()
         drivingSafetyMonitor = mockk(relaxed = true)
+        podImageCompressor = mockk(relaxed = true)
         every { drivingSafetyMonitor.state } returns MutableStateFlow(DrivingSafetyState())
 
         every { repository.locationUpdates } returns locationUpdatesFlow
@@ -92,7 +95,7 @@ class FlowViewModelTest {
     }
 
     private fun createViewModel(): FlowViewModel =
-        FlowViewModel(repository, sessionStore, trackingStateHolder, drivingSafetyMonitor)
+        FlowViewModel(repository, sessionStore, trackingStateHolder, drivingSafetyMonitor, podImageCompressor)
 
     @Test
     fun `login with blank fields sets validation error in uiState`() = runTest {
@@ -102,7 +105,7 @@ class FlowViewModelTest {
         vm.login("", "secret123")
         advanceUntilIdle()
 
-        assertEquals("Username dan password wajib diisi.", vm.uiState.value.loginError)
+        assertEquals("Username and password are required.", vm.uiState.value.loginError)
         coVerify(exactly = 0) { repository.login(any(), any()) }
     }
 
@@ -127,6 +130,24 @@ class FlowViewModelTest {
         coVerify(exactly = 1) { sessionStore.saveLogin(loginResponse) }
         coVerify(exactly = 1) { repository.enqueuePendingSync() }
         assertNull(vm.uiState.value.loginError)
+    }
+
+    @Test
+    fun `token rotation for same user does not re-trigger full refreshAll`() = runTest {
+        coEvery { repository.trips() } returns Result.success(listOf(assignedTrip))
+        sessionFlow.value = Session("acc-1", "ref-1", 1000L, "driver01", "DRIVER")
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.sessionLoaded)
+        coVerify(exactly = 1) { repository.trips() }
+
+        // Rotate access + refresh tokens for the same identity
+        sessionFlow.value = Session("acc-2", "ref-2", 2000L, "driver01", "DRIVER")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.trips() }
     }
 
     @Test
@@ -212,7 +233,7 @@ class FlowViewModelTest {
             category = TripIssueCategory.ROUTE_BLOCKED,
             severity = TripIssueSeverity.MEDIUM,
             status = TripIssueStatus.OPEN,
-            description = "Jalan ditutup",
+            description = "Road closed due to flooding",
             latitude = -6.2,
             longitude = 106.8,
             reportedBy = "driver01",
@@ -260,7 +281,7 @@ class FlowViewModelTest {
             category = TripIssueCategory.VEHICLE_BREAKDOWN,
             severity = TripIssueSeverity.CRITICAL,
             status = TripIssueStatus.OPEN,
-            description = "Ban bocor",
+            description = "Flat tire on toll exit",
             latitude = -6.2,
             longitude = 106.8,
             reportedBy = "driver01",
@@ -272,7 +293,14 @@ class FlowViewModelTest {
 
         coEvery { repository.submitPod(1L, "Andi", "OK", -6.2, 106.8, any(), "pod.jpg") } returns Result.success(pod)
         coEvery {
-            repository.reportIssue(1L, TripIssueCategory.VEHICLE_BREAKDOWN, TripIssueSeverity.CRITICAL, "Ban bocor", -6.2, 106.8)
+            repository.reportIssue(
+                1L,
+                TripIssueCategory.VEHICLE_BREAKDOWN,
+                TripIssueSeverity.CRITICAL,
+                "Flat tire on toll exit",
+                -6.2,
+                106.8
+            )
         } returns Result.success(issue)
 
         val vm = createViewModel()
@@ -284,7 +312,14 @@ class FlowViewModelTest {
             assertTrue(awaitItem() is FlowUiEvent.ShowMessage)
             assertEquals(FlowUiEvent.PodSubmitted(1L), awaitItem())
 
-            vm.reportIssue(1L, TripIssueCategory.VEHICLE_BREAKDOWN, TripIssueSeverity.CRITICAL, "Ban bocor", -6.2, 106.8)
+            vm.reportIssue(
+                1L,
+                TripIssueCategory.VEHICLE_BREAKDOWN,
+                TripIssueSeverity.CRITICAL,
+                "Flat tire on toll exit",
+                -6.2,
+                106.8
+            )
             advanceUntilIdle()
             assertTrue(awaitItem() is FlowUiEvent.ShowMessage)
             assertEquals(FlowUiEvent.IssueReported(1L), awaitItem())
@@ -297,7 +332,7 @@ class FlowViewModelTest {
     }
 
     @Test
-    fun `logout stops tracking and clears uiState`() = runTest {
+    fun `logout stops tracking and clears uiState while keeping sessionLoaded true`() = runTest {
         coEvery { repository.trips() } returns Result.success(listOf(assignedTrip))
         sessionFlow.value = Session("acc", "ref", 0L, "driver01", "DRIVER")
 
@@ -312,6 +347,6 @@ class FlowViewModelTest {
         }
 
         coVerify(exactly = 1) { repository.logout() }
-        assertEquals(FlowUiState(), vm.uiState.value)
+        assertEquals(FlowUiState(sessionLoaded = true), vm.uiState.value)
     }
 }

@@ -21,11 +21,14 @@ interface OfflineActionDao {
     @Query("SELECT COUNT(*) FROM offline_actions WHERE trip_id = :tripId")
     fun observeCountForTrip(tripId: Long): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM offline_actions WHERE trip_id = :tripId")
+    suspend fun countForTrip(tripId: Long): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM offline_actions WHERE type = :type AND trip_id = :tripId)")
+    suspend fun existsByTypeAndTrip(type: OfflineActionType, tripId: Long): Boolean
+
     @Query("DELETE FROM offline_actions WHERE id = :id")
     suspend fun deleteById(id: Long)
-
-    @Query("DELETE FROM offline_actions WHERE type = :type AND trip_id = :tripId")
-    suspend fun deleteByTypeAndTrip(type: OfflineActionType, tripId: Long)
 
     @Query("UPDATE offline_actions SET attempts = attempts + 1, last_error = :error WHERE id = :id")
     suspend fun incrementAttempts(id: Long, error: String?)

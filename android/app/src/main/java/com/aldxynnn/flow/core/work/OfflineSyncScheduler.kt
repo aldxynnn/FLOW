@@ -34,7 +34,7 @@ class WorkManagerOfflineSyncScheduler @Inject constructor(
             .build()
         workManager.enqueueUniqueWork(
             UNIQUE_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.KEEP,
             request
         )
     }

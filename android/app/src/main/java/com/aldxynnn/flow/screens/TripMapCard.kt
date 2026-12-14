@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,13 +46,14 @@ import androidx.webkit.WebViewAssetLoader
 import com.aldxynnn.flow.BuildConfig
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.TripLocation
+import com.aldxynnn.flow.ui.Border
+import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowInk
+import com.aldxynnn.flow.ui.FlowSurface
+import com.aldxynnn.flow.ui.Muted
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
-
-private val MapGreen = Color(0xFF0B7A55)
-private val MapInk = Color(0xFF112F25)
-private val MapMuted = Color(0xFF66756E)
-private val MapWhite = Color.White
-private val MapBorder = Color(0xFFD9E3DE)
 
 private const val TAG = "TripMapCard"
 private const val CONSOLE_TAG = "FlowMapWebView"
@@ -71,8 +71,9 @@ fun TripMapCard(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val orderedLocations = locations
-        .sortedBy { it.recordedAt }
+    val orderedLocations = remember(locations) {
+        locations.sortedBy { it.recordedAt }
+    }
 
     val latest = orderedLocations.lastOrNull()
     val currentLatitude = latest?.latitude ?: trip.latitude
@@ -89,26 +90,50 @@ fun TripMapCard(
             .build()
     }
 
-    fun mapJson(): String {
-        val points = orderedLocations.joinToString(",") { point ->
-            "{\"latitude\":${point.latitude},\"longitude\":${point.longitude},\"recordedAt\":\"${point.recordedAt.orEmpty().replace("\"", "\\\"")}\"}"
+    fun buildSafeMapJson(): String {
+        val pointsArray = JSONArray()
+        if (orderedLocations.isNotEmpty()) {
+            orderedLocations.forEach { point ->
+                if (point.latitude.isFinite() && point.longitude.isFinite()) {
+                    pointsArray.put(
+                        JSONObject()
+                            .put("latitude", point.latitude)
+                            .put("longitude", point.longitude)
+                            .put("recordedAt", point.recordedAt)
+                    )
+                }
+            }
+        } else if (currentLatitude != null && currentLongitude != null &&
+            currentLatitude.isFinite() && currentLongitude.isFinite()
+        ) {
+            pointsArray.put(
+                JSONObject()
+                    .put("latitude", currentLatitude)
+                    .put("longitude", currentLongitude)
+                    .put("recordedAt", trip.lastLocationAt.orEmpty())
+            )
         }
-        val fallback = if (orderedLocations.isEmpty() && currentLatitude != null && currentLongitude != null) {
-            "{\"latitude\":$centerLatitude,\"longitude\":$centerLongitude,\"recordedAt\":\"${trip.lastLocationAt.orEmpty()}\"}"
-        } else {
-            ""
-        }
-        val payload = if (points.isNotEmpty()) points else fallback
-        return "{\"points\":[$payload],\"center\":{\"latitude\":$centerLatitude,\"longitude\":$centerLongitude},\"code\":\"${trip.code.replace("\"", "\\\"")}\"}"
+
+        val centerObj = JSONObject()
+            .put("latitude", centerLatitude)
+            .put("longitude", centerLongitude)
+
+        return JSONObject()
+            .put("points", pointsArray)
+            .put("center", centerObj)
+            .put("code", trip.code)
+            .toString()
     }
 
     fun pushMapData(webView: WebView) {
         if (!pageReady) return
-        val json = mapJson()
-        webView.evaluateJavascript("window.updateFlowMap && window.updateFlowMap($json);", null)
+        val safeJson = buildSafeMapJson()
+        // Pass as a JSON string parsed via JSON.parse to prevent JS injection across any character set.
+        val quoted = JSONObject.quote(safeJson)
+        webView.evaluateJavascript("window.updateFlowMap && window.updateFlowMap(JSON.parse($quoted));", null)
     }
 
-    LaunchedEffect(pageReady, locations, trip.latitude, trip.longitude, trip.lastLocationAt) {
+    LaunchedEffect(pageReady, orderedLocations, trip.latitude, trip.longitude, trip.lastLocationAt) {
         if (pageReady) {
             mapWebView?.let(::pushMapData)
         }
@@ -143,9 +168,9 @@ fun TripMapCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MapWhite,
+        color = FlowSurface,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MapBorder)
+        border = BorderStroke(1.dp, Border)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -158,7 +183,7 @@ fun TripMapCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "LIVE TRACKING",
-                        color = MapGreen,
+                        color = FlowGreen,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp
@@ -169,7 +194,7 @@ fun TripMapCard(
                         } else {
                             "Waiting for GPS signal"
                         },
-                        color = MapInk,
+                        color = FlowInk,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -188,7 +213,7 @@ fun TripMapCard(
 
                 Text(
                     text = "${locations.size} points$distanceSuffix",
-                    color = MapMuted,
+                    color = Muted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -251,42 +276,35 @@ fun TripMapCard(
                                 ) {
                                     Log.w(
                                         TAG,
-                                        "WebView HTTP error url=${request?.url} status=${errorResponse?.statusCode}"
+                                        "WebView HTTP ${errorResponse?.statusCode} url=${request?.url}"
                                     )
                                 }
                             }
 
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.cacheMode = WebSettings.LOAD_DEFAULT
-                            settings.allowFileAccess = false
-                            settings.allowContentAccess = false
-                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            settings.userAgentString = "${settings.userAgentString} FLOW-Android/${BuildConfig.VERSION_NAME}"
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            }
 
-                            loadUrl(MAP_ASSET_URL)
-                            mapWebView = this
+                            if (BuildConfig.DEBUG) {
+                                WebView.setWebContentsDebuggingEnabled(true)
+                            }
+
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
+
+                            loadUrl(MAP_ASSET_URL)
+                            mapWebView = this
                         }
-                    },
-                    update = { webView ->
-                        mapWebView = webView
-                        pushMapData(webView)
                     }
                 )
             }
-
-            Text(
-                text = latest?.let {
-                    String.format(Locale.US, "Live · %.5f, %.5f", it.latitude, it.longitude)
-                } ?: "GPS position will appear here once the driver starts the trip",
-                color = if (latest != null) MapGreen else MapMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     }
 }

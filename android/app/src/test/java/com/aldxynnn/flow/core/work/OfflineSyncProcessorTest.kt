@@ -53,15 +53,23 @@ class OfflineSyncProcessorTest {
     }
 
     @Test
-    fun `processes start location and complete in strict FIFO order`() = runTest {
+    fun `processes start location and complete in strict FIFO order with recordedAt`() = runTest {
         val actions = listOf(
             OfflineActionEntity(id = 1L, type = OfflineActionType.START, tripId = 10L),
-            OfflineActionEntity(id = 2L, type = OfflineActionType.LOCATION, tripId = 10L, latitude = -6.2, longitude = 106.8),
+            OfflineActionEntity(
+                id = 2L,
+                type = OfflineActionType.LOCATION,
+                tripId = 10L,
+                latitude = -6.2,
+                longitude = 106.8,
+                recordedAtIso = "2026-12-02T10:04:00Z"
+            ),
             OfflineActionEntity(id = 3L, type = OfflineActionType.COMPLETE, tripId = 10L)
         )
+        val expectedLocation = LocationRequest(-6.2, 106.8, recordedAt = "2026-12-02T10:04:00Z")
         coEvery { offlineQueue.getAllOrdered() } returns actions
         coEvery { api.startTrip(10L) } returns sampleTrip
-        coEvery { api.updateLocation(10L, LocationRequest(-6.2, 106.8)) } returns sampleTrip
+        coEvery { api.updateLocation(10L, expectedLocation) } returns sampleTrip
         coEvery { api.completeTrip(10L) } returns sampleTrip.copy(status = "COMPLETED")
 
         val outcome = processor.processQueue()
@@ -70,7 +78,7 @@ class OfflineSyncProcessorTest {
         coVerifyOrder {
             api.startTrip(10L)
             offlineQueue.deleteById(1L)
-            api.updateLocation(10L, LocationRequest(-6.2, 106.8))
+            api.updateLocation(10L, expectedLocation)
             offlineQueue.deleteById(2L)
             api.completeTrip(10L)
             offlineQueue.deleteById(3L)
@@ -78,7 +86,7 @@ class OfflineSyncProcessorTest {
     }
 
     @Test
-    fun `propagates idempotency key and aggregated safety events on location sync`() = runTest {
+    fun `propagates idempotency key, recordedAt, and aggregated safety events on location sync`() = runTest {
         val actions = listOf(
             OfflineActionEntity(
                 id = 5L,
@@ -86,6 +94,7 @@ class OfflineSyncProcessorTest {
                 tripId = 10L,
                 latitude = -6.21,
                 longitude = 106.85,
+                recordedAtIso = "2026-12-02T10:15:00Z",
                 idempotencyKey = "loc-10-fixed-uuid",
                 speedKmh = 94.0,
                 harshBrakingCount = 2,
@@ -96,6 +105,7 @@ class OfflineSyncProcessorTest {
         val expectedPayload = LocationRequest(
             latitude = -6.21,
             longitude = 106.85,
+            recordedAt = "2026-12-02T10:15:00Z",
             speedKmh = 94.0,
             harshBrakingCount = 2,
             rapidAccelerationCount = 1,
@@ -112,22 +122,68 @@ class OfflineSyncProcessorTest {
     }
 
     @Test
-    fun `blocks subsequent actions for same trip when START fails with IOException`() = runTest {
+    fun `isolates FIFO blocking per trip so Trip B still syncs when Trip A fails with IOException`() = runTest {
         val actions = listOf(
             OfflineActionEntity(id = 1L, type = OfflineActionType.START, tripId = 10L),
             OfflineActionEntity(id = 2L, type = OfflineActionType.LOCATION, tripId = 10L, latitude = -6.2, longitude = 106.8),
-            OfflineActionEntity(id = 3L, type = OfflineActionType.COMPLETE, tripId = 10L)
+            OfflineActionEntity(
+                id = 3L,
+                type = OfflineActionType.LOCATION,
+                tripId = 20L,
+                latitude = -6.9,
+                longitude = 107.6,
+                recordedAtIso = "2026-12-02T10:20:00Z"
+            )
         )
+        val tripBPayload = LocationRequest(-6.9, 107.6, recordedAt = "2026-12-02T10:20:00Z")
         coEvery { offlineQueue.getAllOrdered() } returns actions
         coEvery { api.startTrip(10L) } throws IOException("timeout")
+        coEvery { api.updateLocation(20L, tripBPayload) } returns sampleTrip.copy(id = 20L)
 
         val outcome = processor.processQueue()
 
         assertEquals(SyncOutcome.RETRY, outcome)
         coVerify(exactly = 1) { offlineQueue.markFailedAttempt(1L, "timeout") }
-        coVerify(exactly = 0) { api.updateLocation(any(), any()) }
-        coVerify(exactly = 0) { api.completeTrip(any()) }
-        coVerify(exactly = 0) { offlineQueue.deleteById(any()) }
+        coVerify(exactly = 0) { api.updateLocation(10L, any()) }
+        coVerify(exactly = 1) { api.updateLocation(20L, tripBPayload) }
+        coVerify(exactly = 1) { offlineQueue.deleteById(3L) }
+    }
+
+    @Test
+    fun `drops poison queue item after MAX_RETRY_ATTEMPTS and processes remaining items`() = runTest {
+        val actions = listOf(
+            OfflineActionEntity(
+                id = 1L,
+                type = OfflineActionType.START,
+                tripId = 10L,
+                attempts = OfflineSyncProcessor.MAX_RETRY_ATTEMPTS
+            ),
+            OfflineActionEntity(id = 2L, type = OfflineActionType.COMPLETE, tripId = 20L)
+        )
+        coEvery { offlineQueue.getAllOrdered() } returns actions
+        coEvery { api.completeTrip(20L) } returns sampleTrip.copy(id = 20L, status = "COMPLETED")
+
+        val outcome = processor.processQueue()
+
+        assertEquals(SyncOutcome.SUCCESS, outcome)
+        coVerify(exactly = 1) { offlineQueue.deleteById(1L) }
+        coVerify(exactly = 0) { api.startTrip(10L) }
+        coVerify(exactly = 1) { api.completeTrip(20L) }
+        coVerify(exactly = 1) { offlineQueue.deleteById(2L) }
+    }
+
+    @Test
+    fun `handles unexpected runtime exceptions gracefully without crashing sync worker`() = runTest {
+        val actions = listOf(
+            OfflineActionEntity(id = 1L, type = OfflineActionType.START, tripId = 10L)
+        )
+        coEvery { offlineQueue.getAllOrdered() } returns actions
+        coEvery { api.startTrip(10L) } throws IllegalStateException("Malformed JSON body")
+
+        val outcome = processor.processQueue()
+
+        assertEquals(SyncOutcome.RETRY, outcome)
+        coVerify(exactly = 1) { offlineQueue.markFailedAttempt(1L, "Malformed JSON body") }
     }
 
     @Test
@@ -150,11 +206,19 @@ class OfflineSyncProcessorTest {
     fun `drops action on 409 conflict and continues`() = runTest {
         val actions = listOf(
             OfflineActionEntity(id = 1L, type = OfflineActionType.START, tripId = 10L),
-            OfflineActionEntity(id = 2L, type = OfflineActionType.LOCATION, tripId = 20L, latitude = -6.9, longitude = 107.6)
+            OfflineActionEntity(
+                id = 2L,
+                type = OfflineActionType.LOCATION,
+                tripId = 20L,
+                latitude = -6.9,
+                longitude = 107.6,
+                recordedAtIso = "2026-12-02T10:30:00Z"
+            )
         )
+        val expected = LocationRequest(-6.9, 107.6, recordedAt = "2026-12-02T10:30:00Z")
         coEvery { offlineQueue.getAllOrdered() } returns actions
         coEvery { api.startTrip(10L) } throws httpException(409)
-        coEvery { api.updateLocation(20L, LocationRequest(-6.9, 107.6)) } returns sampleTrip.copy(id = 20L)
+        coEvery { api.updateLocation(20L, expected) } returns sampleTrip.copy(id = 20L)
 
         val outcome = processor.processQueue()
 
