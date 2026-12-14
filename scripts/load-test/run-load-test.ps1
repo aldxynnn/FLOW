@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Runs the FLOW v2.0 k6 telemetry & operations board load test suite.
+    Runs the FLOW v2.2.0 k6 telemetry & operations board load test suite.
 .EXAMPLE
     .\scripts\load-test\run-load-test.ps1 -BaseUrl "http://localhost:8080" -Profile "standard"
 #>

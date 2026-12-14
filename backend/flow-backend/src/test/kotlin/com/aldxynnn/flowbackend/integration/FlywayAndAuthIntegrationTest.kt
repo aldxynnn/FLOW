@@ -21,12 +21,13 @@ class FlywayAndAuthIntegrationTest : AbstractPostgresIntegrationTest() {
     private lateinit var ticketService: WebSocketTicketService
 
     @Test
-    fun `flyway applied V1 V2 V3 cleanly in postgres`() {
+    fun `flyway applied V1 through V9 cleanly in postgis postgres`() {
         val versions = jdbcTemplate.queryForList(
             "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank",
             String::class.java
         )
-        assertTrue(versions.containsAll(listOf("1", "2", "3")), "Expected Flyway versions 1, 2, 3 but got: $versions")
+        val expected = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9")
+        assertTrue(versions.containsAll(expected), "Expected Flyway versions $expected but got: $versions")
     }
 
     @Test
@@ -134,15 +135,13 @@ class FlywayAndAuthIntegrationTest : AbstractPostgresIntegrationTest() {
         assertNotNull(ticketService.consume(ticket))
         assertNull(ticketService.consume(ticket))
 
-        // OpenAPI spec
-        val openApiRes = mockMvc.perform(get("/v3/api-docs"))
-            .andExpect(status().isOk)
-            .andReturn()
-        val openApiBody = openApiRes.response.contentAsString
-        assertTrue(openApiBody.contains("\"openapi\":\"3."))
-        assertTrue(openApiBody.contains("/api/trips"))
+        // OpenAPI & Swagger UI are disabled by default unless OPENAPI_ENABLED=true
+        mockMvc.perform(get("/v3/api-docs"))
+            .andExpect(status().isNotFound)
+        mockMvc.perform(get("/swagger-ui.html"))
+            .andExpect(status().isNotFound)
 
-        // Actuator health is public, metrics requires ADMIN or FLEET_MANAGER
+        // Actuator health is public, metrics requires ADMIN only
         mockMvc.perform(get("/actuator/health"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("UP"))

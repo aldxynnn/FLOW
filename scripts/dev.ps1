@@ -4,29 +4,64 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $BackendDir  = Join-Path $ProjectRoot "backend\flow-backend"
 $WebDir      = Join-Path $ProjectRoot "web"
 
+function Set-EnvDefault {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Value
+    )
+    $current = [Environment]::GetEnvironmentVariable($Name, "Process")
+    if ([string]::IsNullOrWhiteSpace($current)) {
+        [Environment]::SetEnvironmentVariable($Name, $Value, "Process")
+    }
+}
+
 Write-Host ""
 Write-Host "========================================"
 Write-Host " FLOW DEVELOPMENT"
 Write-Host "========================================"
 Write-Host ""
 
-# Safe local development defaults.
-$env:DB_URL = "jdbc:postgresql://127.0.0.1:5433/flow"
-$env:DB_USERNAME = "postgres"
-$env:DB_PASSWORD = "change-me"
-$env:JPA_DDL_AUTO = "validate"
-$env:JWT_SECRET = "FLOW-LOCAL-DEV-JWT-SECRET-CHANGE-ME-32-BYTES"
-$env:FLOW_CORS_ALLOWED_ORIGINS = "http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080"
-$env:FLOW_WEBSOCKET_ALLOWED_ORIGINS = "http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080"
-$env:FLOW_BOOTSTRAP_ADMIN_USERNAME = "admin"
-$env:FLOW_BOOTSTRAP_ADMIN_PASSWORD = "TestPassword-ChangeMe-123!"
-$env:FLOW_POSTGRES_PORT = "5433"
+# Safe local development defaults (never overwrite variables already set by the caller).
+Set-EnvDefault "POSTGRES_DB" "flow"
+Set-EnvDefault "POSTGRES_USER" "postgres"
+Set-EnvDefault "POSTGRES_PASSWORD" "change-me"
+Set-EnvDefault "FLOW_POSTGRES_PORT" "5433"
+Set-EnvDefault "DB_URL" "jdbc:postgresql://127.0.0.1:$($env:FLOW_POSTGRES_PORT)/$($env:POSTGRES_DB)"
+Set-EnvDefault "DB_USERNAME" $env:POSTGRES_USER
+Set-EnvDefault "DB_PASSWORD" $env:POSTGRES_PASSWORD
+Set-EnvDefault "JPA_DDL_AUTO" "validate"
+Set-EnvDefault "JWT_SECRET" "FLOW-LOCAL-DEV-JWT-SECRET-CHANGE-ME-32-BYTES"
+Set-EnvDefault "FLOW_CORS_ALLOWED_ORIGINS" "http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080"
+Set-EnvDefault "FLOW_WEBSOCKET_ALLOWED_ORIGINS" "http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080"
+Set-EnvDefault "FLOW_BOOTSTRAP_ADMIN_USERNAME" "admin"
+Set-EnvDefault "FLOW_BOOTSTRAP_ADMIN_PASSWORD" "TestPassword-ChangeMe-123!"
+Set-EnvDefault "VITE_DEMO_MODE" "true"
 
-Write-Host "[1/4] Starting PostgreSQL..."
+Write-Host "[1/4] Starting PostgreSQL + PostGIS..."
 Push-Location $ProjectRoot
-try { docker compose up -d postgres } finally { Pop-Location }
-if ($LASTEXITCODE -ne 0) { throw "Docker Compose gagal." }
-Write-Host "PostgreSQL started on localhost:5433."
+try {
+    docker compose up -d postgres
+    if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed to start postgres." }
+
+    Write-Host -NoNewline "Waiting for PostgreSQL to accept connections"
+    $pgReady = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        docker compose exec -T postgres pg_isready -U $env:POSTGRES_USER -d $env:POSTGRES_DB | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $pgReady = $true
+            break
+        }
+        Write-Host -NoNewline "."
+        Start-Sleep -Seconds 1
+    }
+    Write-Host ""
+    if (-not $pgReady) {
+        throw "PostgreSQL did not become healthy within 30 seconds."
+    }
+} finally {
+    Pop-Location
+}
+Write-Host "PostgreSQL + PostGIS is healthy on localhost:$($env:FLOW_POSTGRES_PORT)."
 Write-Host ""
 
 Write-Host "[2/4] Starting Spring Boot backend..."
@@ -57,15 +92,15 @@ while ($Attempt -lt $MaxAttempts) {
             Write-Host ""
             Write-Host "Backend : http://localhost:8080"
             Write-Host "Web     : http://localhost:5173"
-            Write-Host "Postgres: localhost:5433"
+            Write-Host "Postgres: localhost:$($env:FLOW_POSTGRES_PORT)"
             Write-Host ""
-            Write-Host "Login awal: admin / TestPassword-ChangeMe-123!"
+            Write-Host "Bootstrap admin: $($env:FLOW_BOOTSTRAP_ADMIN_USERNAME) / $($env:FLOW_BOOTSTRAP_ADMIN_PASSWORD)"
             Write-Host ""
-            Write-Host "Sekarang tinggal Run Android dari Android Studio."
+            Write-Host "Open android/ in Android Studio to run the driver app."
             Write-Host ""
             exit 0
         }
     } catch { Write-Host -NoNewline "." }
 }
 Write-Host ""
-throw "Backend tidak berhasil ready."
+throw "Backend did not become ready within $MaxAttempts seconds."

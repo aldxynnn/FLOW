@@ -3,27 +3,28 @@ import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 
 /**
- * FLOW v2.0 — k6 High-Frequency Telemetry & Ops Board Stress Suite
+ * FLOW v2.2.0 — k6 High-Frequency Telemetry & Ops Board Stress Suite
  *
- * Simulates 200–500 virtual drivers streaming GPS pings (with Idempotency-Key
- * headers and edge telematics safety deltas) while dispatchers concurrently
- * query the live operations board.
+ * Simulates virtual drivers streaming GPS pings (with Idempotency-Key headers and
+ * edge telematics safety deltas) while dispatchers concurrently query the live
+ * operations board. Fails fast in setup() if credentials or trips are unavailable
+ * instead of silently probing /api/health.
  *
  * Environment variables:
  *   BASE_URL           Target backend origin (default: http://localhost:8080)
  *   FLOW_LOAD_PROFILE  smoke | standard (200 VUs) | stress (500 VUs)
- *   ADMIN_USERNAME     Admin account username (default: admin)
- *   ADMIN_PASSWORD     Admin account password (default: admin123)
- *   DRIVER_USERNAME    Driver account username (default: driver1)
- *   DRIVER_PASSWORD    Driver account password (default: driver123)
+ *   ADMIN_USERNAME     Admin account username (default: demo_admin)
+ *   ADMIN_PASSWORD     Admin account password (default: FlowDemo!2026)
+ *   DRIVER_USERNAME    Driver account username (default: demo_driver)
+ *   DRIVER_PASSWORD    Driver account password (default: FlowDemo!2026)
  */
 
 const BASE_URL = (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
 const PROFILE = (__ENV.FLOW_LOAD_PROFILE || 'standard').toLowerCase();
-const ADMIN_USERNAME = __ENV.ADMIN_USERNAME || 'admin';
-const ADMIN_PASSWORD = __ENV.ADMIN_PASSWORD || 'admin123';
-const DRIVER_USERNAME = __ENV.DRIVER_USERNAME || 'driver1';
-const DRIVER_PASSWORD = __ENV.DRIVER_PASSWORD || 'driver123';
+const ADMIN_USERNAME = __ENV.ADMIN_USERNAME || 'demo_admin';
+const ADMIN_PASSWORD = __ENV.ADMIN_PASSWORD || 'FlowDemo!2026';
+const DRIVER_USERNAME = __ENV.DRIVER_USERNAME || 'demo_driver';
+const DRIVER_PASSWORD = __ENV.DRIVER_PASSWORD || 'FlowDemo!2026';
 
 const telemetryLatency = new Trend('flow_telemetry_ping_duration', true);
 const opsQueryLatency = new Trend('flow_ops_board_duration', true);
@@ -69,7 +70,7 @@ function buildScenarios(profile) {
     };
   }
 
-  // Default: standard (200 -> 350 virtual drivers)
+  // Default: standard (200 -> 300 virtual drivers)
   return {
     driver_telemetry_stream: {
       executor: 'ramping-vus',
@@ -101,47 +102,66 @@ export const options = {
   }
 };
 
-function login(username, password) {
+function loginOrFail(label, username, password) {
   const res = http.post(
     `${BASE_URL}/api/auth/login`,
     JSON.stringify({ username, password }),
     { headers: { 'Content-Type': 'application/json' } }
   );
   if (res.status !== 200) {
-    return null;
+    throw new Error(
+      `Load test setup failed: ${label} login (${username}) returned HTTP ${res.status}. ` +
+        `Set ADMIN_USERNAME/ADMIN_PASSWORD and DRIVER_USERNAME/DRIVER_PASSWORD or enable FLOW_DEMO_SEED_ENABLED=true.`
+    );
   }
   const body = res.json();
-  return body && body.accessToken ? body.accessToken : null;
+  if (!body || !body.accessToken) {
+    throw new Error(`Load test setup failed: ${label} login response missing accessToken.`);
+  }
+  return body.accessToken;
 }
 
 export function setup() {
-  const adminToken = login(ADMIN_USERNAME, ADMIN_PASSWORD);
-  const driverToken = login(DRIVER_USERNAME, DRIVER_PASSWORD);
+  const adminToken = loginOrFail('admin', ADMIN_USERNAME, ADMIN_PASSWORD);
+  const driverToken = loginOrFail('driver', DRIVER_USERNAME, DRIVER_PASSWORD);
+
+  const tripsRes = http.get(`${BASE_URL}/api/trips`, {
+    headers: { Authorization: `Bearer ${driverToken}` }
+  });
+  if (tripsRes.status !== 200) {
+    throw new Error(`Load test setup failed: GET /api/trips returned HTTP ${tripsRes.status}.`);
+  }
+
+  const trips = tripsRes.json();
+  if (!Array.isArray(trips) || trips.length === 0) {
+    throw new Error(
+      `Load test setup failed: driver ${DRIVER_USERNAME} has no assigned or in-progress trips to benchmark.`
+    );
+  }
 
   let activeTripId = null;
-  if (driverToken) {
-    const tripsRes = http.get(`${BASE_URL}/api/trips`, {
-      headers: { Authorization: `Bearer ${driverToken}` }
-    });
-    if (tripsRes.status === 200) {
-      const trips = tripsRes.json();
-      if (Array.isArray(trips)) {
-        const inProgress = trips.find((t) => t.status === 'IN_PROGRESS');
-        if (inProgress) {
-          activeTripId = inProgress.id;
-        } else {
-          const assigned = trips.find((t) => t.status === 'ASSIGNED');
-          if (assigned) {
-            const startRes = http.post(`${BASE_URL}/api/trips/${assigned.id}/start`, null, {
-              headers: { Authorization: `Bearer ${driverToken}` }
-            });
-            if (startRes.status === 200) {
-              activeTripId = assigned.id;
-            }
-          }
-        }
+  const inProgress = trips.find((t) => t.status === 'IN_PROGRESS');
+  if (inProgress) {
+    activeTripId = inProgress.id;
+  } else {
+    const assigned = trips.find((t) => t.status === 'ASSIGNED');
+    if (assigned) {
+      const startRes = http.post(`${BASE_URL}/api/trips/${assigned.id}/start`, null, {
+        headers: { Authorization: `Bearer ${driverToken}` }
+      });
+      if (startRes.status !== 200) {
+        throw new Error(
+          `Load test setup failed: POST /api/trips/${assigned.id}/start returned HTTP ${startRes.status}.`
+        );
       }
+      activeTripId = assigned.id;
     }
+  }
+
+  if (!activeTripId) {
+    throw new Error(
+      `Load test setup failed: no IN_PROGRESS or ASSIGNED trip available for ${DRIVER_USERNAME}.`
+    );
   }
 
   return {
@@ -159,59 +179,40 @@ export function driverTelemetryScenario(data) {
   const lat = -6.2088 - (vuId % 40) * 0.012 - (iter % 100) * 0.0004;
   const lng = 106.8456 + (vuId % 25) * 0.035 + (iter % 100) * 0.0006;
 
-  if (data.driverToken && data.activeTripId) {
-    const idempotencyKey = `k6-vu${vuId}-it${iter}-${Date.now()}`;
-    const payload = JSON.stringify({
-      latitude: Number(lat.toFixed(6)),
-      longitude: Number(lng.toFixed(6)),
-      speedKmh: 58 + (vuId % 28),
-      harshBrakingCount: iter % 40 === 0 ? 1 : 0,
-      rapidAccelerationCount: iter % 55 === 0 ? 1 : 0,
-      overspeedCount: 0
-    });
+  const idempotencyKey = `k6-vu${vuId}-it${iter}-${Date.now()}`;
+  const payload = JSON.stringify({
+    latitude: Number(lat.toFixed(6)),
+    longitude: Number(lng.toFixed(6)),
+    speedKmh: 58 + (vuId % 28),
+    harshBrakingCount: iter % 40 === 0 ? 1 : 0,
+    rapidAccelerationCount: iter % 55 === 0 ? 1 : 0,
+    overspeedCount: 0
+  });
 
-    const res = http.post(
-      `${BASE_URL}/api/trips/${data.activeTripId}/location`,
-      payload,
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${data.driverToken}`,
-          'Idempotency-Key': idempotencyKey
-        },
-        tags: { endpoint: 'trip_location' }
-      }
-    );
+  const res = http.post(
+    `${BASE_URL}/api/trips/${data.activeTripId}/location`,
+    payload,
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${data.driverToken}`,
+        'Idempotency-Key': idempotencyKey
+      },
+      tags: { endpoint: 'trip_location' }
+    }
+  );
 
-    telemetryLatency.add(res.timings.duration);
-    telemetryPingsSent.add(1);
+  telemetryLatency.add(res.timings.duration);
+  telemetryPingsSent.add(1);
 
-    check(res, {
-      'location ping accepted (200)': (r) => r.status === 200
-    });
-  } else {
-    // Fallback health probe if no active driver trip is seeded
-    const res = http.get(`${BASE_URL}/api/health`, {
-      tags: { endpoint: 'health_fallback' }
-    });
-    telemetryLatency.add(res.timings.duration);
-    check(res, {
-      'health endpoint ok (200)': (r) => r.status === 200
-    });
-  }
+  check(res, {
+    'location ping accepted (200)': (r) => r.status === 200
+  });
 
   sleep(0.5);
 }
 
 export function opsBoardScenario(data) {
-  if (!data.adminToken) {
-    const res = http.get(`${BASE_URL}/api/health`);
-    opsQueryLatency.add(res.timings.duration);
-    check(res, { 'health 200': (r) => r.status === 200 });
-    sleep(1);
-    return;
-  }
-
   const headers = { Authorization: `Bearer ${data.adminToken}` };
 
   const summaryRes = http.get(`${BASE_URL}/api/dashboard/summary`, {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Runs the FLOW v2.0 k6 telemetry & operations board load test suite.
+# Runs the FLOW v2.2.0 k6 telemetry & operations board load test suite.
 # Usage:
 #   BASE_URL=http://localhost:8080 FLOW_LOAD_PROFILE=standard ./scripts/load-test/run-load-test.sh
 

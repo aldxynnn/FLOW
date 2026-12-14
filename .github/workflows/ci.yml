@@ -20,9 +20,9 @@ jobs:
       run:
         working-directory: backend/flow-backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -31,7 +31,7 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Run unit & Testcontainers integration tests
+      - name: Run unit & PostGIS Testcontainers integration tests
         run: ./gradlew test --no-daemon
 
       - name: Verify production bootJar packaging
@@ -44,9 +44,9 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -75,7 +75,7 @@ jobs:
 
       - name: Upload Playwright diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results
           path: web/test-results/
@@ -88,9 +88,9 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -105,7 +105,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Prepare Android gradle.properties from template
-        run: cp -n gradle.properties.example gradle.properties || true
+        run: "[ -f gradle.properties ] || cp gradle.properties.example gradle.properties"
 
       - name: Run unit tests, lint, and build debug APK
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
