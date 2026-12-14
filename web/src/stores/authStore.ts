@@ -50,13 +50,22 @@ export const useAuthStore = create<AuthState>((set) => ({
     set((state) => ({
       accessToken,
       refreshToken,
-      user: user ?? state.user
+      user:
+        user &&
+        (state.user?.username !== user.username || state.user?.role !== user.role)
+          ? user
+          : state.user ?? user ?? null
     }));
   },
 
   setUser: (user) => {
     localStorage.setItem(USER_KEY, JSON.stringify(user));
-    set({ user });
+    set((state) => {
+      if (state.user?.username === user.username && state.user?.role === user.role) {
+        return state;
+      }
+      return { user };
+    });
   },
 
   clearSession: () => {

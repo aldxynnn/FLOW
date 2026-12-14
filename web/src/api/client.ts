@@ -50,13 +50,14 @@ export async function refreshAccessToken(): Promise<boolean> {
       });
 
       if (!response.ok) {
-        clearSession();
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+          clearSession();
+        }
         return false;
       }
 
       const data = (await response.json()) as LoginResponse;
       if (!data.accessToken || !data.refreshToken) {
-        clearSession();
         return false;
       }
 
@@ -66,7 +67,7 @@ export async function refreshAccessToken(): Promise<boolean> {
       });
       return true;
     } catch {
-      clearSession();
+      // Transient network error (offline / server waking): preserve stored session tokens.
       return false;
     } finally {
       inFlightRefresh = null;

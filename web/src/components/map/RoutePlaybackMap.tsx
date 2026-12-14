@@ -101,6 +101,9 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const cursorMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const startMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const endMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const fittedTripIdRef = useRef<number | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
     const capability = detectWebGLCapability();
@@ -119,15 +122,21 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
     () => (Array.isArray(route?.coordinates) ? route.coordinates : []),
     [route?.coordinates]
   );
+  const hasPoints = points.length > 0;
   const maxIndex = Math.max(0, points.length - 1);
 
   useEffect(() => {
     setCurrentIndex(0);
     setIsPlaying(false);
-  }, [route?.tripId, route?.pointCount]);
+    fittedTripIdRef.current = null;
+  }, [route?.tripId]);
 
   useEffect(() => {
-    if (fallbackReason || points.length === 0) return;
+    setCurrentIndex((prev) => Math.min(prev, maxIndex));
+  }, [maxIndex]);
+
+  useEffect(() => {
+    if (fallbackReason || !hasPoints) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -170,6 +179,10 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       cursorMarkerRef.current?.remove();
       cursorMarkerRef.current = null;
+      startMarkerRef.current?.remove();
+      startMarkerRef.current = null;
+      endMarkerRef.current?.remove();
+      endMarkerRef.current = null;
       try {
         map.remove();
       } catch {
@@ -178,7 +191,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
       mapRef.current = null;
       setMapReady(false);
     };
-  }, [fallbackReason, points.length]);
+  }, [fallbackReason, hasPoints]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -227,27 +240,40 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
     const first = coords[0];
     const last = coords[coords.length - 1];
 
-    const startMarker = first
-      ? new maplibregl.Marker({ color: '#0b7a55' }).setLngLat(first).addTo(map)
-      : null;
-    const endMarker =
-      last && coords.length > 1
-        ? new maplibregl.Marker({ color: '#112f25' }).setLngLat(last).addTo(map)
-        : null;
-
-    if (coords.length === 1 && first) {
-      map.jumpTo({ center: first, zoom: 14 });
-    } else {
-      const bounds = new maplibregl.LngLatBounds();
-      coords.forEach((c) => bounds.extend(c));
-      map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+    if (first) {
+      if (!startMarkerRef.current) {
+        startMarkerRef.current = new maplibregl.Marker({ color: '#0b7a55' })
+          .setLngLat(first)
+          .addTo(map);
+      } else {
+        startMarkerRef.current.setLngLat(first);
+      }
     }
 
-    return () => {
-      startMarker?.remove();
-      endMarker?.remove();
-    };
-  }, [mapReady, coordinates, points, fallbackReason]);
+    if (last && coords.length > 1) {
+      if (!endMarkerRef.current) {
+        endMarkerRef.current = new maplibregl.Marker({ color: '#112f25' })
+          .setLngLat(last)
+          .addTo(map);
+      } else {
+        endMarkerRef.current.setLngLat(last);
+      }
+    } else if (endMarkerRef.current) {
+      endMarkerRef.current.remove();
+      endMarkerRef.current = null;
+    }
+
+    if (fittedTripIdRef.current !== route.tripId) {
+      fittedTripIdRef.current = route.tripId;
+      if (coords.length === 1 && first) {
+        map.jumpTo({ center: first, zoom: 14 });
+      } else {
+        const bounds = new maplibregl.LngLatBounds();
+        coords.forEach((c) => bounds.extend(c));
+        map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+      }
+    }
+  }, [mapReady, coordinates, points, fallbackReason, route.tripId]);
 
   useEffect(() => {
     if (!isPlaying || maxIndex === 0) return;
@@ -286,7 +312,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
 
   const activePoint = points[currentIndex];
 
-  if (points.length === 0) {
+  if (!hasPoints) {
     return (
       <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-sm text-flow-muted">
         No GPS history points recorded for this trip yet.

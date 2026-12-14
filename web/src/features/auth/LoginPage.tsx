@@ -12,6 +12,8 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -177,7 +179,7 @@ export function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
-                placeholder="e.g. demo_dispatcher"
+                placeholder="Enter your username"
                 required
                 className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-950 placeholder:text-slate-400 transition-colors focus:border-[#0B7A55] focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20"
               />
@@ -206,7 +208,7 @@ export function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition-colors hover:text-slate-600 focus:outline-none"
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition-colors hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A55]/30"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -236,50 +238,51 @@ export function LoginPage() {
             </button>
           </form>
 
-          {/* Demo Sandbox Access */}
-          <div className="mt-8">
-            <div className="flex items-center gap-3">
-              <div className="h-px flex-1 bg-slate-200" />
-              <span className="text-xs font-medium text-slate-400">
-                Demo access
-              </span>
-              <div className="h-px flex-1 bg-slate-200" />
+          {isDemoMode && (
+            <div className="mt-8">
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-xs font-medium text-slate-400">
+                  Demo access
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => fillDemoCredentials('demo_dispatcher')}
+                  className="flex flex-col items-start rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="text-[13px] font-medium text-slate-900">
+                    Dispatcher
+                  </span>
+                  <span className="mt-0.5 text-[11px] text-slate-400">
+                    Trips &amp; dispatch
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => fillDemoCredentials('demo_admin')}
+                  className="flex flex-col items-start rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="text-[13px] font-medium text-slate-900">
+                    Admin
+                  </span>
+                  <span className="mt-0.5 text-[11px] text-slate-400">
+                    Full console access
+                  </span>
+                </button>
+              </div>
+
+              <p className="mt-4 text-center text-xs text-slate-400">
+                First request may take ~30–60s while the free-tier server wakes from idle.
+              </p>
             </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => fillDemoCredentials('demo_dispatcher')}
-                className="flex flex-col items-start rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <span className="text-[13px] font-medium text-slate-900">
-                  Dispatcher
-                </span>
-                <span className="mt-0.5 text-[11px] text-slate-400">
-                  Trips &amp; dispatch
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => fillDemoCredentials('demo_admin')}
-                className="flex flex-col items-start rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <span className="text-[13px] font-medium text-slate-900">
-                  Admin
-                </span>
-                <span className="mt-0.5 text-[11px] text-slate-400">
-                  Full console access
-                </span>
-              </button>
-            </div>
-
-            <p className="mt-4 text-center text-xs text-slate-400">
-              First request may take ~30–60s while the free-tier server wakes from idle.
-            </p>
-          </div>
+          )}
         </div>
       </section>
     </main>

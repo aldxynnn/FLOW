@@ -143,6 +143,26 @@ export function VehiclesPage() {
         </form>
       )}
 
+      {vehiclesQuery.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800"
+        >
+          <span>
+            {vehiclesQuery.error instanceof Error
+              ? vehiclesQuery.error.message
+              : 'Unable to load vehicles.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void vehiclesQuery.refetch()}
+            className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-900 hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
@@ -157,7 +177,19 @@ export function VehiclesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-flow-border-soft">
-              {filtered.length === 0 ? (
+              {vehiclesQuery.isLoading ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-flow-muted">
+                    Loading vehicles...
+                  </td>
+                </tr>
+              ) : vehiclesQuery.isError ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-red-700">
+                    Failed to load fleet inventory.
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-flow-muted">
                     No vehicles found.

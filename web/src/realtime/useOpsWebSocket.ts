@@ -8,11 +8,12 @@ import { OpsWebSocketClient } from './wsClient';
 export function useOpsWebSocket(): { reconnectNow: () => void } {
   const queryClient = useQueryClient();
   const accessToken = useAuthStore((s) => s.accessToken);
-  const user = useAuthStore((s) => s.user);
+  const username = useAuthStore((s) => s.user?.username ?? null);
+  const role = useAuthStore((s) => s.user?.role ?? null);
   const clientRef = useRef<OpsWebSocketClient | null>(null);
 
   useEffect(() => {
-    if (!accessToken || !user) {
+    if (!accessToken || !username || !role) {
       clientRef.current?.disconnect();
       clientRef.current = null;
       return;
@@ -141,7 +142,7 @@ export function useOpsWebSocket(): { reconnectNow: () => void } {
         clientRef.current = null;
       }
     };
-  }, [accessToken, user, queryClient]);
+  }, [accessToken, username, role, queryClient]);
 
   return {
     reconnectNow: () => clientRef.current?.reconnectNow()

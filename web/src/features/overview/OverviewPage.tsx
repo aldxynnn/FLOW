@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Pentagon } from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
 import {
@@ -20,7 +20,15 @@ import { useOpsStore } from '../../stores/opsStore';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 
+function isTrackingTokenUsable(trip: TripResponse): boolean {
+  if (!trip.trackingToken) return false;
+  if (!trip.trackingTokenExpiresAt) return true;
+  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
+  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
+}
+
 export function OverviewPage() {
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const setActiveView = useOpsStore((s) => s.setActiveView);
@@ -35,37 +43,36 @@ export function OverviewPage() {
   const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const dispatchEnabled = canDispatch(user?.role);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
 
+  const geofencesQuery = useQuery({
+    queryKey: ['geofences'],
+    queryFn: listGeofences,
+    enabled: dispatchEnabled
+  });
+
+  const geofenceEventsQuery = useQuery({
+    queryKey: ['geofence-events'],
+    queryFn: () => listGeofenceEvents(40),
+    enabled: dispatchEnabled
+  });
+
   useEffect(() => {
-    if (!canDispatch(user?.role)) return;
-    let cancelled = false;
-    listGeofences()
-      .then((zones) => {
-        if (!cancelled) {
-          setGeofences(zones);
-        }
-      })
-      .catch(() => {
-        // Optional on initial load
-      });
-    listGeofenceEvents(40)
-      .then((events) => {
-        if (!cancelled) {
-          setGeofenceEvents(events);
-        }
-      })
-      .catch(() => {
-        // Optional on initial load
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.role, setGeofences, setGeofenceEvents]);
+    if (geofencesQuery.data) {
+      setGeofences(geofencesQuery.data);
+    }
+  }, [geofencesQuery.data, setGeofences]);
+
+  useEffect(() => {
+    if (geofenceEventsQuery.data) {
+      setGeofenceEvents(geofenceEventsQuery.data);
+    }
+  }, [geofenceEventsQuery.data, setGeofenceEvents]);
 
   const handleSaveDrawnGeofence = async (payload: {
     name: string;
@@ -75,6 +82,7 @@ export function OverviewPage() {
     try {
       const created = await createGeofence(payload);
       upsertGeofence(created);
+      void queryClient.invalidateQueries({ queryKey: ['geofences'] });
       setDrawingGeofenceMode(false);
       addToast(`Created ${created.zoneType} geofence "${created.name}"`, 'success');
     } catch (err) {
@@ -87,10 +95,12 @@ export function OverviewPage() {
 
   const handleOpenCustomerView = async (trip: TripResponse) => {
     try {
-      let token = trip.trackingToken;
+      let token = isTrackingTokenUsable(trip) ? trip.trackingToken : null;
       if (!token) {
         const updated = await issueTripTrackingToken(trip.id);
         token = updated.trackingToken;
+        void queryClient.invalidateQueries({ queryKey: ['trips'] });
+        void queryClient.invalidateQueries({ queryKey: ['trip', trip.id] });
       }
       if (token) {
         window.open(`/track/${encodeURIComponent(token)}`, '_blank', 'noopener,noreferrer');
@@ -171,7 +181,7 @@ export function OverviewPage() {
               <span className="mr-0.5 text-xs text-flow-muted tabular-nums">
                 {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
               </span>
-              {canDispatch(user?.role) && (
+              {dispatchEnabled && (
                 <button
                   type="button"
                   onClick={() => setGeofenceDrawerOpen(true)}
@@ -212,7 +222,11 @@ export function OverviewPage() {
           </div>
 
           <div className="mt-3 space-y-2.5">
-            {activeTrips.length === 0 ? (
+            {tripsQuery.isLoading ? (
+              <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
+                Loading active trips…
+              </div>
+            ) : activeTrips.length === 0 ? (
               <div className="rounded-xl border border-dashed border-flow-border p-6 text-center text-xs text-flow-muted">
                 No trips are currently in progress.
               </div>
@@ -266,7 +280,7 @@ export function OverviewPage() {
         </section>
       </div>
 
-      {canDispatch(user?.role) && <DriverSafetyPanel />}
+      {dispatchEnabled && <DriverSafetyPanel />}
 
       <GeofenceManagerDrawer />
     </div>

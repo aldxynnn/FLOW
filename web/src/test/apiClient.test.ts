@@ -65,7 +65,7 @@ describe('API client single-flight JWT refresh', () => {
     expect(useAuthStore.getState().refreshToken).toBe('new-refresh');
   });
 
-  it('clears session if refresh fails', async () => {
+  it('clears session if refresh returns 401', async () => {
     const fetchMock = vi.fn(async () => {
       return new Response(JSON.stringify({ message: 'Unauthorized' }), {
         status: 401,
@@ -78,5 +78,23 @@ describe('API client single-flight JWT refresh', () => {
     await expect(apiRequest('/trips')).rejects.toThrow();
     expect(useAuthStore.getState().accessToken).toBeNull();
     expect(useAuthStore.getState().user).toBeNull();
+  });
+
+  it('preserves session when refresh fails due to a transient network error', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/auth/refresh')) {
+        throw new TypeError('Failed to fetch');
+      }
+      return new Response(JSON.stringify({ message: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(apiRequest('/trips')).rejects.toThrow();
+    expect(useAuthStore.getState().accessToken).toBe('expired-access');
+    expect(useAuthStore.getState().refreshToken).toBe('valid-refresh');
   });
 });

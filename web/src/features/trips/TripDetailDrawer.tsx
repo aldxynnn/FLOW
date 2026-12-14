@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, X } from 'lucide-react';
 import { issueTripTrackingToken } from '../../api/ops';
 import { getTrip, getTripRoute } from '../../api/trips';
+import type { TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
@@ -11,6 +12,13 @@ import { formatTimestamp } from '../../lib/format';
 import { type TripDrawerTab, useOpsStore } from '../../stores/opsStore';
 import { TripIssuesPanel } from './TripIssuesPanel';
 import { TripPodCard } from './TripPodCard';
+
+function isTrackingTokenUsable(trip: TripResponse): boolean {
+  if (!trip.trackingToken) return false;
+  if (!trip.trackingTokenExpiresAt) return true;
+  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
+  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
+}
 
 export function TripDetailDrawer() {
   const selectedTripId = useOpsStore((s) => s.selectedTripId);
@@ -84,7 +92,7 @@ export function TripDetailDrawer() {
                 type="button"
                 onClick={async () => {
                   try {
-                    let token = trip.trackingToken;
+                    let token = isTrackingTokenUsable(trip) ? trip.trackingToken : null;
                     if (!token) {
                       const updated = await issueTripTrackingToken(trip.id);
                       token = updated.trackingToken;
@@ -188,6 +196,17 @@ export function TripDetailDrawer() {
                 {routeQuery.isLoading ? (
                   <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
                     Loading route history...
+                  </div>
+                ) : routeQuery.isError ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-xs text-red-700">
+                    <div>Unable to load route history.</div>
+                    <button
+                      type="button"
+                      onClick={() => void routeQuery.refetch()}
+                      className="mt-2 rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-800 hover:bg-red-100"
+                    >
+                      Retry
+                    </button>
                   </div>
                 ) : routeQuery.data ? (
                   <RoutePlaybackMap route={routeQuery.data} />

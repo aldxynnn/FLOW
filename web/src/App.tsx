@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getMe } from './api/auth';
+import { ApiClientError } from './api/client';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastStack } from './components/common/ToastStack';
 import { AppShell } from './components/layout/AppShell';
@@ -79,8 +80,8 @@ export function App() {
           setUser(me);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((err) => {
+        if (!cancelled && err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
           clearSession();
         }
       });

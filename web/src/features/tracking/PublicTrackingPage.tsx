@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   CheckCircle2,
   Clock,
+  ImageOff,
   MapPin,
   PackageCheck,
   RefreshCw,
@@ -132,8 +133,12 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
         const el = document.createElement('div');
         el.className =
           'flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-flow-green text-white shadow-md';
-        el.innerHTML =
-          '<span style="font-size:11px;font-weight:700;letter-spacing:-0.02em">FLW</span>';
+        const label = document.createElement('span');
+        label.style.fontSize = '11px';
+        label.style.fontWeight = '700';
+        label.style.letterSpacing = '-0.02em';
+        label.textContent = 'FLW';
+        el.appendChild(label);
         markerRef.current = new maplibregl.Marker({ element: el })
           .setLngLat([data.longitude, data.latitude])
           .addTo(map);
@@ -175,6 +180,8 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
 }
 
 export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
+  const [podPhotoFailed, setPodPhotoFailed] = useState(false);
+
   const query = useQuery({
     queryKey: ['public-track', token],
     queryFn: () => fetchPublicTracking(token),
@@ -186,6 +193,10 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
       return failureCount < 2;
     }
   });
+
+  useEffect(() => {
+    setPodPhotoFailed(false);
+  }, [token, query.data?.pod?.submittedAt]);
 
   const errorStatus =
     query.error instanceof ApiClientError ? query.error.status : null;
@@ -363,15 +374,22 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                       </div>
                     </div>
 
-                    {query.data.pod.hasPhoto && (
-                      <div className="overflow-hidden rounded-xl border border-flow-border bg-flow-surface">
-                        <img
-                          src={getPublicPodPhotoUrl(token)}
-                          alt={`Proof of delivery for ${query.data.tripCode}`}
-                          className="max-h-56 w-full object-cover"
-                        />
-                      </div>
-                    )}
+                    {query.data.pod.hasPhoto &&
+                      (podPhotoFailed ? (
+                        <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
+                          <ImageOff className="h-5 w-5 text-flow-muted" />
+                          <span>Delivery photo is currently unavailable.</span>
+                        </div>
+                      ) : (
+                        <div className="overflow-hidden rounded-xl border border-flow-border bg-flow-surface">
+                          <img
+                            src={getPublicPodPhotoUrl(token)}
+                            alt={`Proof of delivery for ${query.data.tripCode}`}
+                            onError={() => setPodPhotoFailed(true)}
+                            className="max-h-56 w-full object-cover"
+                          />
+                        </div>
+                      ))}
                   </div>
                 )}
               </section>

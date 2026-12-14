@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { exportTripsCsv, listTrips } from '../../api/trips';
@@ -21,24 +21,33 @@ export function ReportsPage() {
     queryFn: listTrips
   });
 
-  const trips = tripsQuery.data ?? [];
+  const trips = useMemo(() => tripsQuery.data ?? [], [tripsQuery.data]);
+  const driverSuggestions = useMemo(
+    () => Array.from(new Set(trips.map((t) => t.driverUsername))).sort(),
+    [trips]
+  );
+  const plateSuggestions = useMemo(
+    () => Array.from(new Set(trips.map((t) => t.vehiclePlate))).sort(),
+    [trips]
+  );
+
+  // Mirror backend TripService.exportCsv() exact semantics so preview row count matches CSV export.
   const filtered = trips.filter((t) => {
     if (status && t.status !== status) return false;
-    if (
-      driverUsername.trim() &&
-      !t.driverUsername.toLowerCase().includes(driverUsername.trim().toLowerCase())
-    ) {
+    const cleanDriver = driverUsername.trim();
+    if (cleanDriver && t.driverUsername !== cleanDriver) {
       return false;
     }
-    if (
-      vehiclePlate.trim() &&
-      !t.vehiclePlate.toLowerCase().includes(vehiclePlate.trim().toLowerCase())
-    ) {
+    const cleanPlate = vehiclePlate.trim().toUpperCase();
+    if (cleanPlate && t.vehiclePlate.toUpperCase() !== cleanPlate) {
       return false;
     }
-    const refTime = t.completedAt ?? t.startedAt;
-    if (from && refTime && Date.parse(refTime) < Date.parse(from)) return false;
-    if (to && refTime && Date.parse(refTime) > Date.parse(to)) return false;
+    if (from) {
+      if (!t.startedAt || Date.parse(t.startedAt) < Date.parse(from)) return false;
+    }
+    if (to) {
+      if (!t.startedAt || Date.parse(t.startedAt) > Date.parse(to)) return false;
+    }
     return true;
   });
 
@@ -48,7 +57,7 @@ export function ReportsPage() {
       const blob = await exportTripsCsv({
         status: status || undefined,
         driverUsername: driverUsername.trim() || undefined,
-        vehiclePlate: vehiclePlate.trim() || undefined,
+        vehiclePlate: vehiclePlate.trim().toUpperCase() || undefined,
         from: from ? new Date(from).toISOString() : undefined,
         to: to ? new Date(to).toISOString() : undefined
       });
@@ -69,7 +78,7 @@ export function ReportsPage() {
           <div>
             <h2 className="text-sm font-bold text-flow-ink">Trip Reports &amp; CSV Export</h2>
             <p className="text-xs text-flow-muted">
-              Filter operational trips and export server-generated CSV reports.
+              Filter operational trips by exact driver, vehicle plate, status, and start window.
             </p>
           </div>
           <button
@@ -100,29 +109,41 @@ export function ReportsPage() {
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            Driver
+            Driver (exact)
             <input
               type="text"
+              list="report-driver-suggestions"
               placeholder="Username"
               value={driverUsername}
               onChange={(e) => setDriverUsername(e.target.value)}
               className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
             />
+            <datalist id="report-driver-suggestions">
+              {driverSuggestions.map((driver) => (
+                <option key={driver} value={driver} />
+              ))}
+            </datalist>
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            Vehicle Plate
+            Vehicle Plate (exact)
             <input
               type="text"
-              placeholder="B 1234 XYZ"
+              list="report-plate-suggestions"
+              placeholder="B 9101 FLW"
               value={vehiclePlate}
               onChange={(e) => setVehiclePlate(e.target.value)}
               className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
             />
+            <datalist id="report-plate-suggestions">
+              {plateSuggestions.map((plate) => (
+                <option key={plate} value={plate} />
+              ))}
+            </datalist>
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            From
+            Started From
             <input
               type="datetime-local"
               value={from}
@@ -132,7 +153,7 @@ export function ReportsPage() {
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            To
+            Started To
             <input
               type="datetime-local"
               value={to}
@@ -142,6 +163,22 @@ export function ReportsPage() {
           </label>
         </div>
       </div>
+
+      {tripsQuery.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800"
+        >
+          <span>Unable to load trips for report preview.</span>
+          <button
+            type="button"
+            onClick={() => void tripsQuery.refetch()}
+            className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-900 hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
         <div className="border-b border-flow-border-soft bg-flow-surface px-4 py-2.5 text-xs font-semibold text-flow-muted tabular-nums">
@@ -161,7 +198,13 @@ export function ReportsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-flow-border-soft">
-              {filtered.length === 0 ? (
+              {tripsQuery.isLoading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-flow-muted">
+                    Loading trips…
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-flow-muted">
                     No matching trips.

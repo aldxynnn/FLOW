@@ -73,12 +73,14 @@ export class OpsWebSocketClient {
       this.socket = ws;
 
       ws.onopen = () => {
+        if (this.socket !== ws) return;
         this.connecting = false;
         this.retryCount = 0;
         this.options.onStatusChange('online', 0);
       };
 
       ws.onmessage = (messageEvent: MessageEvent) => {
+        if (this.socket !== ws) return;
         try {
           const parsed = JSON.parse(String(messageEvent.data)) as OpsWebSocketEvent;
           if (parsed && typeof parsed.type === 'string') {
@@ -94,6 +96,7 @@ export class OpsWebSocketClient {
       };
 
       ws.onclose = () => {
+        if (this.socket !== ws) return;
         this.connecting = false;
         this.socket = null;
         if (this.manuallyClosed) {
@@ -112,10 +115,8 @@ export class OpsWebSocketClient {
 
   reconnectNow(): void {
     this.clearRetryTimer();
-    if (this.socket) {
-      this.socket.close();
-      this.socket = null;
-    }
+    this.closeCurrentSocketSilently();
+    this.connecting = false;
     this.retryCount = 0;
     void this.connect();
   }
@@ -123,12 +124,25 @@ export class OpsWebSocketClient {
   disconnect(): void {
     this.manuallyClosed = true;
     this.clearRetryTimer();
-    if (this.socket) {
-      this.socket.close();
-      this.socket = null;
-    }
+    this.closeCurrentSocketSilently();
+    this.connecting = false;
     this.retryCount = 0;
     this.options.onStatusChange('offline', 0);
+  }
+
+  private closeCurrentSocketSilently(): void {
+    const ws = this.socket;
+    if (!ws) return;
+    this.socket = null;
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
+    try {
+      ws.close();
+    } catch {
+      // Ignore already-closed socket errors
+    }
   }
 
   private scheduleReconnect(): void {

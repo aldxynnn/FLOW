@@ -131,28 +131,44 @@ describe('Core UI components', () => {
     }
   });
 
-  it('fills demo dispatcher and admin credentials via Demo access and toggles password visibility', async () => {
-    render(<LoginPage />);
+  it('hides Demo access buttons by default when VITE_DEMO_MODE is not enabled', () => {
+    vi.stubEnv('VITE_DEMO_MODE', '');
+    try {
+      render(<LoginPage />);
+      expect(screen.queryByRole('button', { name: /Dispatcher/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Admin/i })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
-    const usernameInput = screen.getByLabelText('Username') as HTMLInputElement;
-    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+  it('fills demo dispatcher and admin credentials via Demo access when VITE_DEMO_MODE=true', async () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true');
+    try {
+      render(<LoginPage />);
 
-    await userEvent.click(screen.getByRole('button', { name: /Dispatcher/i }));
-    expect(usernameInput.value).toBe('demo_dispatcher');
-    expect(passwordInput.value).toBe('FlowDemo!2026');
+      const usernameInput = screen.getByLabelText('Username') as HTMLInputElement;
+      const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
 
-    await userEvent.click(screen.getByRole('button', { name: /Admin/i }));
-    expect(usernameInput.value).toBe('demo_admin');
-    expect(passwordInput.value).toBe('FlowDemo!2026');
+      await userEvent.click(screen.getByRole('button', { name: /Dispatcher/i }));
+      expect(usernameInput.value).toBe('demo_dispatcher');
+      expect(passwordInput.value).toBe('FlowDemo!2026');
 
-    expect(passwordInput.type).toBe('password');
-    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
-    expect(passwordInput.type).toBe('text');
-    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
-    expect(passwordInput.type).toBe('password');
+      await userEvent.click(screen.getByRole('button', { name: /Admin/i }));
+      expect(usernameInput.value).toBe('demo_admin');
+      expect(passwordInput.value).toBe('FlowDemo!2026');
 
-    expect(
-      screen.getByText(/First request may take ~30–60s while the free-tier server wakes from idle/i)
-    ).toBeInTheDocument();
+      expect(passwordInput.type).toBe('password');
+      await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+      expect(passwordInput.type).toBe('text');
+      await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+      expect(passwordInput.type).toBe('password');
+
+      expect(
+        screen.getByText(/First request may take ~30–60s while the free-tier server wakes from idle/i)
+      ).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

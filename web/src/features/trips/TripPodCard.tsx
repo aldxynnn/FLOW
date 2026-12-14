@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Camera, MapPin, PackageCheck, UserCheck } from 'lucide-react';
+import { AlertCircle, Camera, MapPin, PackageCheck, UserCheck } from 'lucide-react';
+import { ApiClientError } from '../../api/client';
 import { getTripPod, getTripPodPhotoBlob } from '../../api/trips';
 import { formatBytes, formatTimestamp } from '../../lib/format';
 import { PodVerificationBreakdownCard } from './PodVerificationBreakdownCard';
@@ -72,7 +73,41 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
     );
   }
 
-  if (podQuery.isError || !podQuery.data) {
+  if (podQuery.isError) {
+    const isNotFound = podQuery.error instanceof ApiClientError && podQuery.error.status === 404;
+    if (isNotFound) {
+      return (
+        <div className="rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-sm text-flow-muted">
+          No Proof of Delivery has been submitted for this trip yet.
+        </div>
+      );
+    }
+    return (
+      <div
+        role="alert"
+        className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-xs text-red-800"
+      >
+        <div className="inline-flex items-center gap-1.5 font-semibold">
+          <AlertCircle className="h-4 w-4 text-red-600" />
+          Unable to load Proof of Delivery
+        </div>
+        <p className="mt-1 text-red-700">
+          {podQuery.error instanceof Error
+            ? podQuery.error.message
+            : 'Unexpected error while loading delivery proof.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => void podQuery.refetch()}
+          className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-800 hover:bg-red-100"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!podQuery.data) {
     return (
       <div className="rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-sm text-flow-muted">
         No Proof of Delivery has been submitted for this trip yet.
@@ -156,7 +191,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
             <img
               src={photoUrl}
               alt={`Proof of delivery for trip #${tripId}`}
-              className="max-h-80 w-full rounded-lg border border-flow-border-soft object-contain bg-flow-surface"
+              className="max-h-80 w-full rounded-lg border border-flow-border-soft bg-flow-surface object-contain"
             />
           )}
         </div>

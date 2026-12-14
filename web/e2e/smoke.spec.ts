@@ -75,8 +75,8 @@ const MOCK_GEOFENCES = [
   },
   {
     id: 2,
-    name: 'Cikarang Cold Storage',
-    zoneType: 'COLD_STORAGE',
+    name: 'Cikarang Industrial Hub',
+    zoneType: 'WAREHOUSE',
     active: true,
     polygon: [
       [107.115, -6.275],
@@ -94,7 +94,11 @@ const MOCK_GEOFENCES = [
 ];
 
 async function installMockBackend(page: Page) {
+  let wsConnectionCount = 0;
+  const unexpectedApiCalls: string[] = [];
+
   await page.routeWebSocket('**/ws/ops**', (ws) => {
+    wsConnectionCount += 1;
     ws.onMessage(() => {});
   });
 
@@ -261,8 +265,14 @@ async function installMockBackend(page: Page) {
       });
     }
 
-    return json({});
+    unexpectedApiCalls.push(`${method} ${path}`);
+    return json({ message: `Unmocked E2E endpoint: ${method} ${path}` }, 500);
   });
+
+  return {
+    getWsConnectionCount: () => wsConnectionCount,
+    getUnexpectedApiCalls: () => unexpectedApiCalls
+  };
 }
 
 async function expectNoHorizontalOverflow(page: Page, contextLabel: string) {
@@ -272,7 +282,7 @@ async function expectNoHorizontalOverflow(page: Page, contextLabel: string) {
   expect(overflow, `Horizontal overflow (${overflow}px) detected in ${contextLabel}`).toBeLessThanOrEqual(1);
 }
 
-test('core fleet dispatch journey: Login -> Live Map -> Geofences -> Driver Safety -> Audit Chain', async ({
+test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -> Driver Safety -> Audit Chain', async ({
   page
 }) => {
   const consoleErrors: string[] = [];
@@ -289,16 +299,15 @@ test('core fleet dispatch journey: Login -> Live Map -> Geofences -> Driver Safe
 
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  if (!process.env.E2E_USE_LIVE_API) {
-    await installMockBackend(page);
-  }
+  const mock = !process.env.E2E_USE_LIVE_API ? await installMockBackend(page) : null;
 
   await page.goto('/');
 
-  // 1. Login page -> 1-click Demo Admin sign-in
+  // 1. Login page -> sign in with credentials (works with or without VITE_DEMO_MODE)
+  await expect(page).toHaveTitle('FLOW — Fleet Operations Console');
   await expect(page.getByRole('heading', { name: /Sign in/i })).toBeVisible();
-  await page.getByRole('button', { name: /Admin/i }).click();
-  await expect(page.getByLabel('Username')).toHaveValue('demo_admin');
+  await page.getByLabel('Username').fill('demo_admin');
+  await page.getByLabel('Password', { exact: true }).fill('FlowDemo!2026');
   await page.getByRole('button', { name: /^Sign in$/i }).click();
 
   // 2. Live Fleet Map & zero horizontal overflow
@@ -307,6 +316,10 @@ test('core fleet dispatch journey: Login -> Live Map -> Geofences -> Driver Safe
   await expect(page.getByText('TRP-DEMO-001').first()).toBeVisible();
   await expect(page.getByText('Driver Safety Score (Edge Telematics)')).toBeVisible();
   await expectNoHorizontalOverflow(page, 'Overview @ 1280x800');
+
+  if (mock) {
+    expect(mock.getWsConnectionCount(), 'Expected a single WebSocket connection on login').toBe(1);
+  }
 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expectNoHorizontalOverflow(page, 'Overview @ 1920x1080');
@@ -335,6 +348,10 @@ test('core fleet dispatch journey: Login -> Live Map -> Geofences -> Driver Safe
     }
   }
 
+  if (mock) {
+    expect(mock.getUnexpectedApiCalls(), 'Unexpected unmocked API routes called').toEqual([]);
+    expect(mock.getWsConnectionCount(), 'Expected no duplicate WebSocket reconnects').toBe(1);
+  }
   expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.join('; ')}`).toEqual([]);
   expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
 });
@@ -349,9 +366,7 @@ test('public customer tracking: /track/:token renders sanitized ETA, timeline, P
   });
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
-  if (!process.env.E2E_USE_LIVE_API) {
-    await installMockBackend(page);
-  }
+  const mock = !process.env.E2E_USE_LIVE_API ? await installMockBackend(page) : null;
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/track/demo-track-token-001');
@@ -366,6 +381,9 @@ test('public customer tracking: /track/:token renders sanitized ETA, timeline, P
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectNoHorizontalOverflow(page, '/track/:token @ 1280x800');
 
+  if (mock) {
+    expect(mock.getUnexpectedApiCalls(), 'Unexpected unmocked API routes called').toEqual([]);
+  }
   expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.join('; ')}`).toEqual([]);
   expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
 });
