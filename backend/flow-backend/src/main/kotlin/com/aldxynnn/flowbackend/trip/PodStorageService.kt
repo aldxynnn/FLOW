@@ -16,6 +16,8 @@ data class StoredPodPhoto(
 
 interface PodStorageService {
     fun store(tripId: Long, file: MultipartFile): StoredPodPhoto
+    fun storeBytes(filename: String, contentType: String, bytes: ByteArray): StoredPodPhoto
+    fun exists(relativePath: String): Boolean
     fun load(relativePath: String): ByteArray
     fun deleteIfExists(relativePath: String)
 }
@@ -41,22 +43,37 @@ class LocalFilePodStorageService(
             ?: throw IllegalArgumentException("Unsupported POD photo type: $contentType (allowed: JPEG, PNG, WEBP)")
 
         val bytes = file.bytes
-        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "POD photo exceeds maximum allowed size of 5 MB" }
-        require(hasValidSignature(contentType, bytes)) {
-            "POD photo file content does not match declared type $contentType"
+        return storeBytes("trip-$tripId-${UUID.randomUUID()}.$ext", contentType, bytes)
+    }
+
+    override fun storeBytes(filename: String, contentType: String, bytes: ByteArray): StoredPodPhoto {
+        val normalizedType = contentType.substringBefore(';').lowercase().trim()
+        require(normalizedType in ALLOWED_MIME_TYPES) {
+            "Unsupported POD photo type: $normalizedType (allowed: JPEG, PNG, WEBP)"
+        }
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) {
+            "POD photo must be between 1 byte and 5 MB"
+        }
+        require(hasValidSignature(normalizedType, bytes)) {
+            "POD photo file content does not match declared type $normalizedType"
         }
 
         Files.createDirectories(root)
-        val filename = "trip-$tripId-${UUID.randomUUID()}.$ext"
-        val target = root.resolve(filename).normalize()
+        val cleanName = Paths.get(filename).fileName.toString()
+        val target = root.resolve(cleanName).normalize()
         check(target.startsWith(root)) { "Invalid storage path" }
         Files.write(target, bytes)
 
         return StoredPodPhoto(
-            relativePath = filename,
-            contentType = contentType,
+            relativePath = cleanName,
+            contentType = normalizedType,
             sizeBytes = bytes.size.toLong()
         )
+    }
+
+    override fun exists(relativePath: String): Boolean {
+        val target = root.resolve(relativePath).normalize()
+        return target.startsWith(root) && Files.isRegularFile(target)
     }
 
     override fun load(relativePath: String): ByteArray {

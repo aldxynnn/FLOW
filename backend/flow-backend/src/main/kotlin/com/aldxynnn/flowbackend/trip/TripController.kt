@@ -1,5 +1,6 @@
 package com.aldxynnn.flowbackend.trip
 
+import com.aldxynnn.flowbackend.common.ratelimit.RateLimitService
 import com.aldxynnn.flowbackend.common.requireRole
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -25,7 +26,10 @@ import java.time.Instant
 @RestController
 @RequestMapping("/api/trips")
 @Tag(name = "Trips")
-class TripController(private val service: TripService) {
+class TripController(
+    private val service: TripService,
+    private val rateLimits: RateLimitService? = null
+) {
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping
@@ -103,7 +107,10 @@ class TripController(private val service: TripService) {
         authentication: Authentication,
         @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String? = null,
         @Valid @RequestBody request: LocationRequest
-    ): TripResponse = service.location(id, authentication.name, request, idempotencyKey)
+    ): TripResponse {
+        rateLimits?.enforce(rateLimits.telemetryPerUser, authentication.name)
+        return service.location(id, authentication.name, request, idempotencyKey)
+    }
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping("/{id}/locations")
@@ -132,16 +139,19 @@ class TripController(private val service: TripService) {
         @RequestParam(required = false) longitude: Double?,
         @RequestParam(required = false, defaultValue = "MOBILE_CAMERA") captureSource: String,
         @RequestPart(value = "photo", required = false) photo: MultipartFile?
-    ): TripPodResponse = service.submitPod(
-        id = id,
-        username = authentication.name,
-        recipientName = recipientName,
-        notes = notes,
-        latitude = latitude,
-        longitude = longitude,
-        photo = photo,
-        captureSource = captureSource
-    )
+    ): TripPodResponse {
+        rateLimits?.enforce(rateLimits.podUploadPerUser, authentication.name)
+        return service.submitPod(
+            id = id,
+            username = authentication.name,
+            recipientName = recipientName,
+            notes = notes,
+            latitude = latitude,
+            longitude = longitude,
+            photo = photo,
+            captureSource = captureSource
+        )
+    }
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER','DRIVER')")
     @GetMapping("/{id}/pod")

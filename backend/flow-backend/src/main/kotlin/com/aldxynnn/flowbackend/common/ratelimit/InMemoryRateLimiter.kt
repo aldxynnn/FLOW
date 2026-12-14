@@ -28,28 +28,30 @@ data class RateLimitDecision(
 )
 
 /**
- * Lightweight, dependency-free token-bucket rate limiter kept fully in memory.
+ * Lightweight, dependency-free token-bucket rate limiter kept in memory.
  *
- * Each (rule, key) pair owns a bucket holding up to `capacity` tokens which refills
- * continuously at `capacity / window`. The key map is bounded: once it grows past
- * [maxKeys], idle (fully refilled) buckets are evicted so a flood of spoofed keys
- * cannot exhaust heap on a free-tier instance.
+ * Uses TTL eviction of idle buckets followed by oldest-entry LRU trimming when saturated,
+ * preventing an attacker from wiping active rate-limit buckets via random key flooding.
  */
 class InMemoryRateLimiter(
     private val maxKeys: Int = DEFAULT_MAX_KEYS,
     private val nanoClock: () -> Long = System::nanoTime
 ) {
-    private class Bucket(var tokens: Double, var lastRefillNanos: Long)
+    private class Bucket(
+        var tokens: Double,
+        @Volatile var lastRefillNanos: Long
+    )
 
     private val buckets = ConcurrentHashMap<String, Bucket>()
+    private val evictionLock = Any()
 
     fun tryConsume(rule: RateLimitRule, key: String): RateLimitDecision {
         val now = nanoClock()
         val refillPerNano = rule.capacity.toDouble() / rule.window.toNanos().toDouble()
         val bucketKey = "${rule.name}|$key"
 
-        if (buckets.size >= maxKeys) {
-            evictIdle(now)
+        if (buckets.size >= maxKeys && !buckets.containsKey(bucketKey)) {
+            evictIdleOrOldest(now)
         }
 
         val bucket = buckets.computeIfAbsent(bucketKey) { Bucket(rule.capacity.toDouble(), now) }
@@ -82,13 +84,21 @@ class InMemoryRateLimiter(
 
     internal fun trackedKeys(): Int = buckets.size
 
-    private fun evictIdle(now: Long) {
-        // Drop buckets untouched for at least 10 minutes (they would be fully refilled anyway).
-        val idleThreshold = Duration.ofMinutes(10).toNanos()
-        buckets.entries.removeIf { now - it.value.lastRefillNanos >= idleThreshold }
-        if (buckets.size >= maxKeys) {
-            // Still saturated (e.g. key flood): fail safe by starting fresh rather than growing unbounded.
-            buckets.clear()
+    private fun evictIdleOrOldest(now: Long) {
+        synchronized(evictionLock) {
+            if (buckets.size < maxKeys) return
+            val idleThreshold = Duration.ofMinutes(10).toNanos()
+            buckets.entries.removeIf { now - it.value.lastRefillNanos >= idleThreshold }
+
+            // If still at capacity under a key-flood attack, evict only the oldest 25% of keys
+            // so recently exhausted offender buckets remain enforced.
+            if (buckets.size >= maxKeys) {
+                val toEvictCount = max(1, maxKeys / 4)
+                buckets.entries
+                    .sortedBy { it.value.lastRefillNanos }
+                    .take(toEvictCount)
+                    .forEach { buckets.remove(it.key, it.value) }
+            }
         }
     }
 

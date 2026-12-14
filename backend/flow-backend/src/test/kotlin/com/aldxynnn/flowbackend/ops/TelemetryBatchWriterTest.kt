@@ -11,6 +11,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.dao.DataIntegrityViolationException
 import java.time.Instant
 
 class TelemetryBatchWriterTest {
@@ -43,7 +44,6 @@ class TelemetryBatchWriterTest {
             )
         }
 
-        // Read-your-writes consistency before scheduled flush
         assertEquals(25, writer.pendingLocationsForTrip(42L).size)
         assertEquals(25, writer.bufferDepth())
         assertEquals(25.0, registry.counter("flow.telemetry.pings.received").count())
@@ -56,6 +56,40 @@ class TelemetryBatchWriterTest {
         assertEquals(1.0, registry.counter("flow.telemetry.db.batches.written").count())
         assertEquals(25.0, writer.dbCompressionRatio())
         verify(repo, times(1)).saveAll(Mockito.anyList<TripLocation>())
+    }
+
+    @Test
+    fun `isolates poison-pill constraint violation rows so valid rows still persist without infinite retry`() {
+        val repo = mock(TripLocationRepository::class.java)
+        `when`(repo.saveAll(Mockito.anyList<TripLocation>()))
+            .thenThrow(DataIntegrityViolationException("FK violation on trip 999"))
+        `when`(repo.save(Mockito.any(TripLocation::class.java))).thenAnswer { inv ->
+            val loc = inv.getArgument<TripLocation>(0)
+            if (loc.tripId == 999L) {
+                throw DataIntegrityViolationException("FK violation on trip 999")
+            }
+            loc
+        }
+
+        val registry = SimpleMeterRegistry()
+        val writer = TelemetryBatchWriter(
+            tripLocationRepository = repo,
+            meterRegistry = registry,
+            flushIntervalSeconds = 3L,
+            bufferCapacity = 256,
+            autoSchedule = false
+        )
+
+        writer.enqueue(BufferedTelemetryEntry(source = "DRIVER_API", tripId = 10L, latitude = -6.2, longitude = 106.8))
+        writer.enqueue(BufferedTelemetryEntry(source = "DRIVER_API", tripId = 999L, latitude = -6.21, longitude = 106.81))
+        writer.enqueue(BufferedTelemetryEntry(source = "DRIVER_API", tripId = 11L, latitude = -6.22, longitude = 106.82))
+
+        val result = writer.flushNow()
+        assertTrue(result.batchCommitted)
+        assertEquals(3, result.drainedCount)
+        assertEquals(2, result.persistedRows)
+        assertEquals(0, writer.bufferDepth())
+        assertEquals(1L, writer.droppedPingsTotal())
     }
 
     @Test

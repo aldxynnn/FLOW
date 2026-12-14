@@ -28,7 +28,8 @@ class AuthController(
         @Valid @RequestBody request: LoginRequest,
         servletRequest: HttpServletRequest
     ): LoginResponse {
-        rateLimits.enforce(rateLimits.loginPerUser, request.username.trim().lowercase())
+        val clientIp = servletRequest.remoteAddr ?: "unknown"
+        rateLimits.enforce(rateLimits.loginPerUser, "$clientIp|${request.username.trim().lowercase()}")
         return authService.login(
             username = request.username,
             password = request.password,

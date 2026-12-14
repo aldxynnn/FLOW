@@ -85,4 +85,30 @@ class RateLimiterTest {
         assertEquals(200, trackRes.status)
         assertEquals("5", trackRes.getHeader(RateLimitFilter.HEADER_LIMIT))
     }
+
+    @Test
+    fun `LRU eviction under key flood preserves recently exhausted offender buckets`() {
+        val clock = AtomicLong(1_000_000_000L)
+        val limiter = InMemoryRateLimiter(maxKeys = 8, nanoClock = { clock.get() })
+        val rule = RateLimitRule("auth-ip", capacity = 1, window = Duration.ofMinutes(1))
+
+        // Populate 7 older benign keys
+        repeat(7) { i ->
+            clock.addAndGet(1_000L)
+            assertTrue(limiter.tryConsume(rule, "benign-$i").allowed)
+        }
+
+        // Offender exhausts its bucket most recently
+        clock.addAndGet(1_000L)
+        assertTrue(limiter.tryConsume(rule, "offender-ip").allowed)
+        assertFalse(limiter.tryConsume(rule, "offender-ip").allowed)
+
+        // Flooding new keys triggers bounded LRU eviction of oldest keys, NOT a global clear
+        clock.addAndGet(1_000L)
+        assertTrue(limiter.tryConsume(rule, "flood-new-1").allowed)
+        assertTrue(limiter.trackedKeys() <= 8)
+
+        // Offender must still be blocked
+        assertFalse(limiter.tryConsume(rule, "offender-ip").allowed)
+    }
 }

@@ -8,6 +8,7 @@ import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -32,6 +33,7 @@ class DashboardController(
 ) {
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
     @GetMapping("/summary")
+    @Transactional(readOnly = true)
     fun summary(): DashboardSummary = DashboardSummary(
         activeTrips = trips.countByStatus(TripStatus.IN_PROGRESS),
         assignedTrips = trips.countByStatus(TripStatus.ASSIGNED),

@@ -15,9 +15,9 @@ class OpenApiConfig {
     fun flowOpenApi(): OpenAPI = OpenAPI()
         .info(
             Info()
-                .title("FLOW — Fleet & Spatial Intelligence API")
-                .version("2.0.0")
-                .description("REST & SSE API for 3D fleet operations, digital twin simulation, Phone-as-a-Truck QR bridge, 3-layer Vision AI POD audit, PostGIS geofencing, cold-chain telemetry, AI dispatcher tool calling, global fleet replay, SHA-256 audit ledger, and Engineering X-Ray observability.")
+                .title("FLOW — Fleet Dispatch & Driver Operations API")
+                .version("2.2.0")
+                .description("REST & WebSocket API for offline-first Android driver sync, real-time fleet dispatch, PostGIS geofencing, POD integrity & optional Vision audit, driver safety telematics, SHA-256 hash-chained audit logs, and zero-PII customer tracking links.")
         )
         .components(
             Components().addSecuritySchemes(

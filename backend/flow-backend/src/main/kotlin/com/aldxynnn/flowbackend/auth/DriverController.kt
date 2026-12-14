@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.Authentication
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -26,19 +27,20 @@ class DriverController(
 ) {
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
     @GetMapping
+    @Transactional(readOnly = true)
     fun list(): List<DriverSummary> {
-        val scoresByDriver = driverSafetyService?.listAllDriverScores()
+        val drivers = users.findAllByRoleOrderByUsernameAsc(Role.DRIVER)
+        val scoresByDriver = driverSafetyService?.listDriverScoresFor(drivers)
             ?.associateBy { it.driverUsername }
             .orEmpty()
-        return users.findAllByRoleOrderByUsernameAsc(Role.DRIVER)
-            .map {
-                DriverSummary(
-                    username = it.username,
-                    role = it.role,
-                    enabled = it.enabled,
-                    safetyScore = scoresByDriver[it.username]?.safetyScore ?: 100
-                )
-            }
+        return drivers.map {
+            DriverSummary(
+                username = it.username,
+                role = it.role,
+                enabled = it.enabled,
+                safetyScore = scoresByDriver[it.username]?.safetyScore ?: 100
+            )
+        }
     }
 
     @Operation(summary = "List edge telematics Driver Safety Scores for all drivers")

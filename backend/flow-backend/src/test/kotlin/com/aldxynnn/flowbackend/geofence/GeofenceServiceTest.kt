@@ -5,7 +5,6 @@ import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -62,7 +61,7 @@ class GeofenceServiceTest {
     }
 
     @Test
-    fun `evaluateTelemetry broadcasts ENTER then EXIT with accurate dwell seconds`() {
+    fun `evaluateTelemetry broadcasts ENTER then EXIT with accurate dwell seconds and clearSubject resets occupancy`() {
         val jakartaHub = Geofence(
             id = 1L,
             name = "Jakarta Logistics Hub",
@@ -90,9 +89,9 @@ class GeofenceServiceTest {
 
         val t0 = Instant.parse("2026-12-08T10:00:00Z")
         val insideZones = service.evaluateTelemetry(
-            subjectId = "SIM-01",
+            subjectId = "TRIP-1",
             vehiclePlate = "B 9200 FLW",
-            tripCode = "SIM-TRP-001",
+            tripCode = "TRP-DEMO-001",
             latitude = -6.150,
             longitude = 106.900,
             now = t0
@@ -107,9 +106,9 @@ class GeofenceServiceTest {
         // Exit 185 seconds later
         val t1 = t0.plusSeconds(185)
         val outsideZones = service.evaluateTelemetry(
-            subjectId = "SIM-01",
+            subjectId = "TRIP-1",
             vehiclePlate = "B 9200 FLW",
-            tripCode = "SIM-TRP-001",
+            tripCode = "TRP-DEMO-001",
             latitude = -6.350,
             longitude = 107.300,
             now = t1
@@ -119,55 +118,18 @@ class GeofenceServiceTest {
         val exitEvent = broadcastedEvents.first { it.first == "GEOFENCE_EXIT" }.second as GeofenceEventResponse
         assertEquals(GeofenceEventType.EXIT, exitEvent.eventType)
         assertEquals(185L, exitEvent.dwellSeconds)
-    }
 
-    @Test
-    fun `findNearestActiveByType returns closest COLD_STORAGE geofence`() {
-        val cikarangCold = Geofence(
-            id = 2L,
-            name = "Cikarang Cold Storage",
-            zoneType = GeofenceZoneType.COLD_STORAGE,
-            active = true,
-            polygonJson = objectMapper.writeValueAsString(
-                listOf(
-                    listOf(107.115, -6.275),
-                    listOf(107.205, -6.275),
-                    listOf(107.205, -6.355),
-                    listOf(107.115, -6.355),
-                    listOf(107.115, -6.275)
-                )
-            ),
-            centerLat = -6.315,
-            centerLng = 107.160
+        // Re-entering after clearSubject emits fresh ENTER
+        service.clearSubject("TRIP-1")
+        service.evaluateTelemetry(
+            subjectId = "TRIP-1",
+            vehiclePlate = "B 9200 FLW",
+            tripCode = "TRP-DEMO-001",
+            latitude = -6.150,
+            longitude = 106.900,
+            now = t1.plusSeconds(30)
         )
-        val surabayaCold = Geofence(
-            id = 9L,
-            name = "Surabaya Cold Depot",
-            zoneType = GeofenceZoneType.COLD_STORAGE,
-            active = true,
-            polygonJson = objectMapper.writeValueAsString(
-                listOf(
-                    listOf(112.70, -7.20),
-                    listOf(112.78, -7.20),
-                    listOf(112.78, -7.28),
-                    listOf(112.70, -7.28),
-                    listOf(112.70, -7.20)
-                )
-            ),
-            centerLat = -7.24,
-            centerLng = 112.74
-        )
-        `when`(geofenceRepository.findAllByActiveTrueOrderByIdAsc())
-            .thenReturn(listOf(cikarangCold, surabayaCold))
-
-        val nearest = service.findNearestActiveByType(
-            latitude = -6.280,
-            longitude = 107.050,
-            zoneType = GeofenceZoneType.COLD_STORAGE
-        )
-        assertNotNull(nearest)
-        assertEquals("Cikarang Cold Storage", nearest!!.name)
-        assertTrue(nearest.distanceKm > 0.0 && nearest.distanceKm < 25.0)
+        assertEquals(2, broadcastedEvents.count { it.first == "GEOFENCE_ENTER" })
     }
 
     @Test

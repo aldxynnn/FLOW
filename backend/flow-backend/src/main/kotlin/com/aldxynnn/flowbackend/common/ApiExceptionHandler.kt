@@ -72,14 +72,23 @@ class ApiExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message, request, fields)
     }
 
-    @ExceptionHandler(
-        HttpMessageNotReadableException::class,
-        MethodArgumentTypeMismatchException::class,
-        MissingServletRequestParameterException::class,
-        MissingServletRequestPartException::class
-    )
-    fun invalidRequest(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> =
-        build(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", ex.message ?: "Malformed or incomplete request", request)
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun unreadableBody(ex: HttpMessageNotReadableException, request: HttpServletRequest): ResponseEntity<ApiError> {
+        log.debug("Unreadable request body on {}: {}", request.requestURI, ex.message)
+        return build(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Malformed or unreadable request payload", request)
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException::class)
+    fun typeMismatch(ex: MethodArgumentTypeMismatchException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Invalid value for parameter '${ex.name}'", request)
+
+    @ExceptionHandler(MissingServletRequestParameterException::class)
+    fun missingParam(ex: MissingServletRequestParameterException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Missing required parameter '${ex.parameterName}'", request)
+
+    @ExceptionHandler(MissingServletRequestPartException::class)
+    fun missingPart(ex: MissingServletRequestPartException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Missing required multipart part '${ex.requestPartName}'", request)
 
     @ExceptionHandler(IllegalArgumentException::class)
     fun badRequest(ex: IllegalArgumentException, request: HttpServletRequest): ResponseEntity<ApiError> =
@@ -101,8 +110,8 @@ class ApiExceptionHandler {
     fun gone(ex: GoneException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.GONE, "TRACKING_LINK_EXPIRED", ex.message ?: "Resource has expired", request)
 
-    @ExceptionHandler(ConflictException::class, IllegalStateException::class)
-    fun conflict(ex: RuntimeException, request: HttpServletRequest): ResponseEntity<ApiError> =
+    @ExceptionHandler(ConflictException::class)
+    fun conflict(ex: ConflictException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.CONFLICT, "CONFLICT", ex.message ?: "Request conflicts with current state", request)
 
     @ExceptionHandler(DataIntegrityViolationException::class)

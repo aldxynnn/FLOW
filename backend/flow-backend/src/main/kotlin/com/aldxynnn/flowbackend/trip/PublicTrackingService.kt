@@ -1,6 +1,8 @@
 package com.aldxynnn.flowbackend.trip
 
 import com.aldxynnn.flowbackend.common.GoneException
+import com.aldxynnn.flowbackend.ops.TelemetryBatchWriter
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -43,12 +45,13 @@ data class PublicTrackingResponse(
 )
 
 @Service
-class PublicTrackingService(
+class PublicTrackingService @Autowired constructor(
     private val trips: TripRepository,
     private val locationHistory: TripLocationRepository,
     private val pods: TripPodRepository,
     private val podStorage: PodStorageService,
-    private val tokenService: TrackingTokenService
+    private val tokenService: TrackingTokenService,
+    private val telemetryBatchWriter: TelemetryBatchWriter? = null
 ) {
 
     @Transactional(readOnly = true)
@@ -56,7 +59,14 @@ class PublicTrackingService(
         val trip = resolveValidTrip(token, now)
         val tripId = requireNotNull(trip.id)
 
-        val history = locationHistory.findAllByTripIdOrderByRecordedAtAsc(tripId)
+        val persisted = locationHistory.findAllByTripIdOrderByRecordedAtAsc(tripId)
+        val pending = telemetryBatchWriter?.pendingLocationsForTrip(tripId).orEmpty()
+        val history = if (pending.isEmpty()) {
+            persisted
+        } else {
+            (persisted + pending).sortedBy { it.recordedAt }
+        }
+
         val routeCoordinates = if (history.isNotEmpty()) {
             history.map { listOf(it.longitude, it.latitude) }
         } else if (trip.latitude != null && trip.longitude != null) {
@@ -66,11 +76,12 @@ class PublicTrackingService(
         }
 
         val pod = pods.findByTripId(tripId)?.let {
+            val photoAvailable = it.photoPath?.let { path -> podStorage.exists(path) } ?: false
             PublicPodSummary(
                 recipientName = it.recipientName,
                 submittedAt = it.submittedAt,
-                hasPhoto = it.photoPath != null,
-                photoUrl = if (it.photoPath != null) "/api/public/track/$token/pod/photo" else null
+                hasPhoto = photoAvailable,
+                photoUrl = if (photoAvailable) "/api/public/track/$token/pod/photo" else null
             )
         }
 
@@ -119,7 +130,6 @@ class PublicTrackingService(
     private fun computeProgress(trip: Trip, locationCount: Int): Int = when (trip.status) {
         TripStatus.ASSIGNED -> 15
         TripStatus.IN_PROGRESS -> {
-            // Smooth heuristic when live ETA/points exist
             val fromPoints = (25 + locationCount * 8).coerceAtMost(88)
             val fromEta = if (trip.etaMinutes > 0) (95 - trip.etaMinutes.coerceAtMost(70)) else fromPoints
             ((fromPoints + fromEta) / 2).coerceIn(25, 95)
@@ -134,7 +144,7 @@ class PublicTrackingService(
         val inTransitCurrent = trip.status == TripStatus.IN_PROGRESS
         val deliveredDone = trip.status == TripStatus.COMPLETED
 
-        val steps = mutableListOf(
+        return listOf(
             PublicTrackingMilestone(
                 step = "DISPATCHED",
                 label = "Shipment Dispatched",
@@ -162,6 +172,5 @@ class PublicTrackingService(
                 timestamp = pod?.submittedAt ?: trip.completedAt
             )
         )
-        return steps
     }
 }

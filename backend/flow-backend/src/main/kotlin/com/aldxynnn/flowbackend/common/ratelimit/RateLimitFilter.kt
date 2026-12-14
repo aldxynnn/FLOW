@@ -82,9 +82,7 @@ class RateLimitFilter(
         /** Unauthenticated public and health endpoints. */
         private val PUBLIC_PREFIXES = listOf(
             "/api/health",
-            "/api/public",
-            "/api/demo",
-            "/api/track"
+            "/api/public"
         )
     }
 }

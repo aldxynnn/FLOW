@@ -68,12 +68,3 @@ data class GeofenceEventResponse(
         )
     }
 }
-
-data class NearestGeofenceRecommendation(
-    val geofenceId: Long,
-    val name: String,
-    val zoneType: GeofenceZoneType,
-    val distanceKm: Double,
-    val centerLat: Double,
-    val centerLng: Double
-)

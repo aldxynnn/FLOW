@@ -128,17 +128,18 @@ data class TripPodResponse(
         fun from(
             pod: TripPod,
             driverUsername: String,
-            verification: PodVerificationResponse? = null
+            verification: PodVerificationResponse? = null,
+            photoAvailable: Boolean = pod.photoPath != null
         ) = TripPodResponse(
             id = requireNotNull(pod.id),
             tripId = pod.tripId,
             driverUsername = driverUsername,
             recipientName = pod.recipientName,
             notes = pod.notes,
-            hasPhoto = pod.photoPath != null,
-            photoUrl = if (pod.photoPath != null) "/api/trips/${pod.tripId}/pod/photo" else null,
-            photoContentType = pod.photoContentType,
-            photoSizeBytes = pod.photoSizeBytes,
+            hasPhoto = photoAvailable,
+            photoUrl = if (photoAvailable) "/api/trips/${pod.tripId}/pod/photo" else null,
+            photoContentType = if (photoAvailable) pod.photoContentType else null,
+            photoSizeBytes = if (photoAvailable) pod.photoSizeBytes else null,
             latitude = pod.latitude,
             longitude = pod.longitude,
             submittedBy = pod.submittedBy,

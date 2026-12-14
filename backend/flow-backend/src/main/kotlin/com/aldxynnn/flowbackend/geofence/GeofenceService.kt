@@ -2,6 +2,7 @@ package com.aldxynnn.flowbackend.geofence
 
 import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.common.ConflictException
+import com.aldxynnn.flowbackend.common.runAfterCommit
 import com.aldxynnn.flowbackend.ops.GeoMath
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
 import com.fasterxml.jackson.core.type.TypeReference
@@ -84,7 +85,7 @@ class GeofenceService(
         )
         val savedId = requireNotNull(saved.id)
         spatialEvaluator.syncGeometry(savedId, normalizedRing)
-        invalidateCache()
+        runAfterCommit { invalidateCache() }
 
         auditService.record(
             action = "GEOFENCE_CREATED",
@@ -127,7 +128,7 @@ class GeofenceService(
         geofence.updatedAt = Instant.now()
         val saved = geofenceRepository.save(geofence)
         updatedRing?.let { spatialEvaluator.syncGeometry(id, it) }
-        invalidateCache()
+        runAfterCommit { invalidateCache() }
 
         auditService.record(
             action = "GEOFENCE_UPDATED",
@@ -145,10 +146,11 @@ class GeofenceService(
         geofence.active = active
         geofence.updatedAt = Instant.now()
         val saved = geofenceRepository.save(geofence)
-        invalidateCache()
-
-        if (!active) {
-            subjectOccupancy.values.forEach { it.remove(id) }
+        runAfterCommit {
+            invalidateCache()
+            if (!active) {
+                subjectOccupancy.values.forEach { it.remove(id) }
+            }
         }
 
         auditService.record(
@@ -165,8 +167,10 @@ class GeofenceService(
         val geofence = geofenceRepository.findById(id)
             .orElseThrow { NoSuchElementException("Geofence $id not found") }
         geofenceRepository.delete(geofence)
-        subjectOccupancy.values.forEach { it.remove(id) }
-        invalidateCache()
+        runAfterCommit {
+            subjectOccupancy.values.forEach { it.remove(id) }
+            invalidateCache()
+        }
 
         auditService.record(
             action = "GEOFENCE_DELETED",
@@ -189,7 +193,7 @@ class GeofenceService(
      * (with automatic ray-casting fallback when PostGIS is unavailable), records ENTER/EXIT transitions
      * with automatic dwell-time computation, and broadcasts `GEOFENCE_ENTER` / `GEOFENCE_EXIT` via WebSocket.
      *
-     * @return List of currently containing active geofences (used by ColdChainAnomalyService for theft checks).
+     * @return List of currently containing active geofences.
      */
     fun evaluateTelemetry(
         subjectId: String,
@@ -270,30 +274,9 @@ class GeofenceService(
         }
     }
 
-    /**
-     * Finds the nearest active geofence matching `zoneType` (e.g., `COLD_STORAGE` for thermal excursion rerouting).
-     */
-    fun findNearestActiveByType(
-        latitude: Double,
-        longitude: Double,
-        zoneType: GeofenceZoneType
-    ): NearestGeofenceRecommendation? {
-        val candidates = loadActiveGeofences().filter { it.zoneType == zoneType }
-        if (candidates.isEmpty()) return null
-
-        val nearest = candidates.minByOrNull { gf ->
-            GeoMath.haversineMeters(latitude, longitude, gf.centerLat, gf.centerLng)
-        } ?: return null
-
-        val distMeters = GeoMath.haversineMeters(latitude, longitude, nearest.centerLat, nearest.centerLng)
-        return NearestGeofenceRecommendation(
-            geofenceId = nearest.id,
-            name = nearest.name,
-            zoneType = nearest.zoneType,
-            distanceKm = ((distMeters / 100.0).roundToInt() / 10.0),
-            centerLat = nearest.centerLat,
-            centerLng = nearest.centerLng
-        )
+    /** Releases in-memory occupancy state for a completed or cancelled trip to avoid memory leaks. */
+    fun clearSubject(subjectId: String) {
+        subjectOccupancy.remove(subjectId)
     }
 
     /** Idempotent helper used by DemoDataSeeder to seed geofences and sync PostGIS geometry. */
@@ -363,7 +346,7 @@ class GeofenceService(
         val payload = GeofenceEventResponse.from(persisted)
 
         meterRegistry.counter("flow.geofence.events.total", "type", eventType.name.lowercase()).increment()
-        broadcaster.broadcast(wsType, payload)
+        runAfterCommit { broadcaster.broadcast(wsType, payload) }
 
         val dwellText = dwellSeconds?.let { " (dwell ${it}s)" } ?: ""
         runCatching {

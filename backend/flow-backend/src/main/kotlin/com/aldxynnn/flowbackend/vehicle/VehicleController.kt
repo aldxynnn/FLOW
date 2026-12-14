@@ -2,6 +2,7 @@ package com.aldxynnn.flowbackend.vehicle
 
 import com.aldxynnn.flowbackend.audit.AuditService
 import com.aldxynnn.flowbackend.common.ConflictException
+import com.aldxynnn.flowbackend.common.runAfterCommit
 import com.aldxynnn.flowbackend.trip.TripRepository
 import com.aldxynnn.flowbackend.trip.TripStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
@@ -32,6 +33,7 @@ class VehicleController(
 ) {
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER','DISPATCHER')")
     @GetMapping
+    @Transactional(readOnly = true)
     fun list(): List<VehicleResponse> = repository.findAll().map(VehicleResponse::from)
 
     @PreAuthorize("hasAnyRole('ADMIN','FLEET_MANAGER')")
@@ -65,11 +67,11 @@ class VehicleController(
         @RequestParam status: VehicleStatus,
         @RequestParam(required = false) notes: String?
     ): VehicleResponse {
-        val v = repository.findById(id).orElseThrow { NoSuchElementException("Vehicle not found") }
+        val v = lockVehicle(id)
         if (status != VehicleStatus.ON_TRIP &&
             trips.existsByVehiclePlateAndStatusIn(v.plateNumber, ACTIVE_TRIP_STATUSES)
         ) {
-            throw IllegalStateException("Cannot change status of a vehicle assigned to an active trip")
+            throw ConflictException("Cannot change status of a vehicle assigned to an active trip")
         }
         v.status = status
         if (notes != null) {
@@ -83,7 +85,7 @@ class VehicleController(
             entityId = saved.id?.toString(),
             details = "Changed vehicle ${saved.plateNumber} status to ${saved.status}"
         )
-        broadcaster.broadcast("vehicle.status", response)
+        runAfterCommit { broadcaster.broadcast("vehicle.status", response) }
         return response
     }
 
@@ -104,7 +106,7 @@ class VehicleController(
         @Valid @RequestBody request: CreateMaintenanceRequest,
         authentication: Authentication
     ): VehicleMaintenanceResponse {
-        val v = repository.findById(id).orElseThrow { NoSuchElementException("Vehicle not found") }
+        val v = lockVehicle(id)
         val requestedStatus = request.status ?: MaintenanceStatus.SCHEDULED
         if (requestedStatus == MaintenanceStatus.IN_PROGRESS &&
             trips.existsByVehiclePlateAndStatusIn(v.plateNumber, ACTIVE_TRIP_STATUSES)
@@ -144,7 +146,7 @@ class VehicleController(
             entityId = log.id?.toString(),
             details = "Scheduled maintenance '${log.title}' (${log.status}) for ${v.plateNumber}"
         )
-        broadcaster.broadcast("vehicle.maintenance", response)
+        runAfterCommit { broadcaster.broadcast("vehicle.maintenance", response) }
         return response
     }
 
@@ -156,7 +158,7 @@ class VehicleController(
         @PathVariable logId: Long,
         @Valid @RequestBody request: UpdateMaintenanceRequest
     ): VehicleMaintenanceResponse {
-        val v = repository.findById(id).orElseThrow { NoSuchElementException("Vehicle not found") }
+        val v = lockVehicle(id)
         val log = maintenanceLogs.findById(logId).orElseThrow { NoSuchElementException("Maintenance log not found") }
         if (log.vehicleId != id) {
             throw NoSuchElementException("Maintenance log not found")
@@ -198,9 +200,13 @@ class VehicleController(
             entityId = savedLog.id?.toString(),
             details = "Updated maintenance #${savedLog.id} for ${v.plateNumber} to ${savedLog.status}"
         )
-        broadcaster.broadcast("vehicle.maintenance", response)
+        runAfterCommit { broadcaster.broadcast("vehicle.maintenance", response) }
         return response
     }
+
+    private fun lockVehicle(id: Long): Vehicle =
+        repository.findForUpdateById(id)
+            ?: repository.findById(id).orElseThrow { NoSuchElementException("Vehicle not found") }
 
     companion object {
         private val ACTIVE_TRIP_STATUSES = listOf(TripStatus.ASSIGNED, TripStatus.IN_PROGRESS)

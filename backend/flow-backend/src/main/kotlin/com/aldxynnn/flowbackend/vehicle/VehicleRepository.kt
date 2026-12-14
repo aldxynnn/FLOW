@@ -11,6 +11,10 @@ interface VehicleRepository : JpaRepository<Vehicle, Long> {
     fun findByPlateNumber(plateNumber: String): Vehicle?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Vehicle v where v.id = :id")
+    fun findForUpdateById(@Param("id") id: Long): Vehicle?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from Vehicle v where v.plateNumber = :plateNumber")
     fun findForUpdateByPlateNumber(@Param("plateNumber") plateNumber: String): Vehicle?
 }

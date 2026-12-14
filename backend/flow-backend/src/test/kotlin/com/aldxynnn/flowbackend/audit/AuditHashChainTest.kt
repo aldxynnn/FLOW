@@ -9,9 +9,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.Mockito.any
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import org.springframework.data.domain.Pageable
 import java.util.concurrent.atomic.AtomicLong
 
 class AuditHashChainTest {
@@ -20,6 +22,12 @@ class AuditHashChainTest {
     private lateinit var auditService: AuditService
     private val store = mutableListOf<AuditLog>()
     private val idSeq = AtomicLong(1L)
+
+    private fun <T> anyNonNull(type: Class<T>): T {
+        any(type)
+        @Suppress("UNCHECKED_CAST")
+        return null as T
+    }
 
     @BeforeEach
     fun setUp() {
@@ -30,10 +38,14 @@ class AuditHashChainTest {
         `when`(repository.findTopByOrderByIdDesc()).thenAnswer {
             store.maxByOrNull { it.id ?: 0L }
         }
-        `when`(repository.findAllByOrderByIdAsc()).thenAnswer {
-            store.sortedBy { it.id ?: 0L }
+        `when`(repository.findByIdGreaterThanOrderByIdAsc(anyLong(), anyNonNull(Pageable::class.java))).thenAnswer { inv ->
+            val afterId = inv.getArgument<Long>(0)
+            val pageable = inv.getArgument<Pageable>(1)
+            store.filter { (it.id ?: 0L) > afterId }
+                .sortedBy { it.id ?: 0L }
+                .take(pageable.pageSize)
         }
-        `when`(repository.saveAndFlush(any(AuditLog::class.java))).thenAnswer { inv ->
+        `when`(repository.saveAndFlush(anyNonNull(AuditLog::class.java))).thenAnswer { inv ->
             val entity = inv.getArgument<AuditLog>(0)
             if (entity.id == null) {
                 entity.id = idSeq.getAndIncrement()
@@ -43,26 +55,24 @@ class AuditHashChainTest {
             entity
         }
 
-        auditService = AuditService(repository = repository, transactionManager = null)
+        auditService = AuditService(repository = repository, transactionManager = null, jdbcTemplate = null)
     }
 
     @Test
-    fun `chains all critical domain events with SHA-256 and passes verifyChain`() {
+    fun `chains all critical domain events with SHA-256 and passes paginated verifyChain`() {
         val criticalActions = listOf(
             "TRIP_ASSIGNED",
-            "HAZARD_REROUTE",
-            "RESCUE_DISPATCHED",
+            "TRIP_CANCELLED",
             "GEOFENCE_ENTER",
             "GEOFENCE_EXIT",
-            "THERMAL_EXCURSION",
-            "CARGO_THEFT_RISK",
-            "POD_AUDITED"
+            "POD_AUDITED",
+            "AUTH_REFRESH_REUSE_DETECTED"
         )
 
         criticalActions.forEachIndexed { idx, action ->
             auditService.record(
                 action = action,
-                entityType = "OPS",
+                entityType = "TRIP",
                 entityId = "EVT-${idx + 1}",
                 details = "Critical operational event #$idx: $action",
                 actorUsername = "dispatcher_1",
@@ -70,7 +80,7 @@ class AuditHashChainTest {
             )
         }
 
-        assertEquals(8, store.size)
+        assertEquals(6, store.size)
         assertEquals(AuditService.GENESIS_HASH, store.first().prevHash)
         for (i in 1 until store.size) {
             assertEquals(store[i - 1].entryHash, store[i].prevHash)
@@ -80,7 +90,7 @@ class AuditHashChainTest {
 
         val result = auditService.verifyChain()
         assertTrue(result.valid)
-        assertEquals(8, result.totalRecordsChecked)
+        assertEquals(6, result.totalRecordsChecked)
         assertNull(result.firstBrokenRecordId)
         assertEquals(store.last().entryHash, result.latestEntryHash)
         assertNotNull(result.verifiedAt)
@@ -89,18 +99,17 @@ class AuditHashChainTest {
     @Test
     fun `detects tampering when a single details field is altered`() {
         auditService.record("TRIP_ASSIGNED", "TRIP", "101", "Assigned truck B 1234 XY", "admin", Role.ADMIN)
-        auditService.record("HAZARD_REROUTE", "SIMULATOR", "HZ-1", "Flood at Cikampek KM 48", "admin", Role.ADMIN)
-        auditService.record("POD_AUDITED", "POD", "55", "VERIFIED confidence=0.96", "driver_1", Role.DRIVER)
+        auditService.record("GEOFENCE_ENTER", "GEOFENCE", "1", "Entered Jakarta Logistics Hub", "admin", Role.ADMIN)
+        auditService.record("POD_AUDITED", "TRIP", "55", "VERIFIED confidence=0.96", "driver_1", Role.DRIVER)
 
         assertTrue(auditService.verifyChain().valid)
 
-        // Tamper with a single character in record #2 details
         val target = store[1]
-        target.details = "Flood at Cikampek KM 49"
+        target.details = "Entered Bandung Logistics Hub"
 
         val result = auditService.verifyChain()
         assertFalse(result.valid)
-        assertEquals(3, result.totalRecordsChecked)
+        assertEquals(2, result.totalRecordsChecked)
         assertEquals(target.id, result.firstBrokenRecordId)
         assertNotNull(result.failureReason)
     }
@@ -108,31 +117,27 @@ class AuditHashChainTest {
     @Test
     fun `detects tampering when actor, action, timestamp, or prevHash is altered`() {
         auditService.record("GEOFENCE_ENTER", "GEOFENCE", "1", "Entered Jakarta Hub", "system", Role.ADMIN)
-        auditService.record("THERMAL_EXCURSION", "TELEMETRY", "SIM-04", "Cargo temp 11.4C", "system", Role.ADMIN)
-        auditService.record("CARGO_THEFT_RISK", "TELEMETRY", "SIM-04", "Door opened outside hub", "system", Role.ADMIN)
+        auditService.record("TRIP_ASSIGNED", "TRIP", "10", "Assigned driver_1", "dispatcher", Role.DISPATCHER)
+        auditService.record("POD_AUDITED", "TRIP", "10", "POD verified", "driver_1", Role.DRIVER)
 
-        // 1. Alter actorUsername
         val originalActor = store[1].actorUsername
         store[1].actorUsername = "spoofed_user"
         assertEquals(store[1].id, auditService.verifyChain().firstBrokenRecordId)
         store[1].actorUsername = originalActor
         assertTrue(auditService.verifyChain().valid)
 
-        // 2. Alter action
         val originalAction = store[2].action
         store[2].action = "BENIGN_EVENT"
         assertEquals(store[2].id, auditService.verifyChain().firstBrokenRecordId)
         store[2].action = originalAction
         assertTrue(auditService.verifyChain().valid)
 
-        // 3. Alter createdAt by 1 millisecond
         val originalTs = store[0].createdAt
         store[0].createdAt = originalTs.plusMillis(1)
         assertEquals(store[0].id, auditService.verifyChain().firstBrokenRecordId)
         store[0].createdAt = originalTs
         assertTrue(auditService.verifyChain().valid)
 
-        // 4. Alter prevHash on record #3
         val originalPrev = store[2].prevHash
         store[2].prevHash = "f".repeat(64)
         assertEquals(store[2].id, auditService.verifyChain().firstBrokenRecordId)

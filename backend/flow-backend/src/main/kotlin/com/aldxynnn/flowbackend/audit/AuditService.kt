@@ -7,9 +7,11 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.security.MessageDigest
@@ -21,9 +23,19 @@ import kotlin.concurrent.withLock
 @Service
 class AuditService @Autowired constructor(
     private val repository: AuditLogRepository,
-    transactionManager: PlatformTransactionManager? = null
+    transactionManager: PlatformTransactionManager? = null,
+    private val jdbcTemplate: JdbcTemplate? = null
 ) {
-    private val txTemplate: TransactionTemplate? = transactionManager?.let { TransactionTemplate(it) }
+    /**
+     * Always execute audit writes in an isolated REQUIRES_NEW transaction held strictly
+     * inside [chainLock] (plus a PostgreSQL transaction-scoped advisory lock when available)
+     * so concurrent transactions or outer rollbacks can never fork or corrupt the SHA-256 chain.
+     */
+    private val txTemplate: TransactionTemplate? = transactionManager?.let {
+        TransactionTemplate(it).apply {
+            propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        }
+    }
     private val chainLock = ReentrantLock()
 
     fun record(
@@ -36,6 +48,8 @@ class AuditService @Autowired constructor(
         ipAddress: String? = null
     ): AuditLog = chainLock.withLock {
         val writeAction = {
+            jdbcTemplate?.execute("SELECT pg_advisory_xact_lock($AUDIT_CHAIN_ADVISORY_LOCK_KEY)")
+
             val auth = SecurityContextHolder.getContext().authentication
             val resolvedActor = (actorUsername?.takeIf { it.isNotBlank() } ?: auth?.name ?: "system")
                 .trim()
@@ -85,8 +99,79 @@ class AuditService @Autowired constructor(
     @Transactional(readOnly = true)
     fun verifyChain(): AuditChainVerificationResponse {
         val verifiedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS)
-        val records = repository.findAllByOrderByIdAsc()
-        if (records.isEmpty()) {
+        var lastSeenId = 0L
+        var totalChecked = 0
+        var expectedPrevHash = GENESIS_HASH
+        var lastValidHash: String? = null
+
+        while (true) {
+            val batch = repository.findByIdGreaterThanOrderByIdAsc(
+                lastSeenId,
+                PageRequest.of(0, VERIFY_PAGE_SIZE)
+            )
+            if (batch.isEmpty()) break
+
+            for (record in batch) {
+                totalChecked++
+                val recordId = record.id ?: (lastSeenId + 1)
+                lastSeenId = recordId
+
+                val storedPrevHash = record.prevHash
+                val storedEntryHash = record.entryHash
+
+                if (storedPrevHash.isNullOrBlank() || storedEntryHash.isNullOrBlank()) {
+                    return AuditChainVerificationResponse(
+                        valid = false,
+                        totalRecordsChecked = totalChecked,
+                        verifiedAt = verifiedAt,
+                        firstBrokenRecordId = record.id,
+                        latestEntryHash = lastValidHash,
+                        failureReason = "Missing hash metadata on audit record #${record.id}"
+                    )
+                }
+
+                if (storedPrevHash != expectedPrevHash) {
+                    return AuditChainVerificationResponse(
+                        valid = false,
+                        totalRecordsChecked = totalChecked,
+                        verifiedAt = verifiedAt,
+                        firstBrokenRecordId = record.id,
+                        latestEntryHash = lastValidHash,
+                        failureReason = "Broken chain link (prev_hash mismatch) at audit record #${record.id}"
+                    )
+                }
+
+                val recomputedHash = computeEntryHash(
+                    prevHash = expectedPrevHash,
+                    createdAt = record.createdAt,
+                    actorUsername = record.actorUsername,
+                    actorRole = record.actorRole,
+                    action = record.action,
+                    entityType = record.entityType,
+                    entityId = record.entityId,
+                    details = record.details,
+                    ipAddress = record.ipAddress
+                )
+
+                if (storedEntryHash != recomputedHash) {
+                    return AuditChainVerificationResponse(
+                        valid = false,
+                        totalRecordsChecked = totalChecked,
+                        verifiedAt = verifiedAt,
+                        firstBrokenRecordId = record.id,
+                        latestEntryHash = lastValidHash,
+                        failureReason = "Payload digest mismatch (tampering detected) at audit record #${record.id}"
+                    )
+                }
+
+                expectedPrevHash = storedEntryHash
+                lastValidHash = storedEntryHash
+            }
+
+            if (batch.size < VERIFY_PAGE_SIZE) break
+        }
+
+        if (totalChecked == 0) {
             return AuditChainVerificationResponse(
                 valid = true,
                 totalRecordsChecked = 0,
@@ -97,65 +182,9 @@ class AuditService @Autowired constructor(
             )
         }
 
-        var expectedPrevHash = GENESIS_HASH
-        var lastValidHash: String? = null
-
-        for (record in records) {
-            val storedPrevHash = record.prevHash
-            val storedEntryHash = record.entryHash
-
-            if (storedPrevHash.isNullOrBlank() || storedEntryHash.isNullOrBlank()) {
-                return AuditChainVerificationResponse(
-                    valid = false,
-                    totalRecordsChecked = records.size,
-                    verifiedAt = verifiedAt,
-                    firstBrokenRecordId = record.id,
-                    latestEntryHash = lastValidHash,
-                    failureReason = "Missing hash metadata on audit record #${record.id}"
-                )
-            }
-
-            if (storedPrevHash != expectedPrevHash) {
-                return AuditChainVerificationResponse(
-                    valid = false,
-                    totalRecordsChecked = records.size,
-                    verifiedAt = verifiedAt,
-                    firstBrokenRecordId = record.id,
-                    latestEntryHash = lastValidHash,
-                    failureReason = "Broken chain link (prev_hash mismatch) at audit record #${record.id}"
-                )
-            }
-
-            val recomputedHash = computeEntryHash(
-                prevHash = expectedPrevHash,
-                createdAt = record.createdAt,
-                actorUsername = record.actorUsername,
-                actorRole = record.actorRole,
-                action = record.action,
-                entityType = record.entityType,
-                entityId = record.entityId,
-                details = record.details,
-                ipAddress = record.ipAddress
-            )
-
-            if (storedEntryHash != recomputedHash) {
-                return AuditChainVerificationResponse(
-                    valid = false,
-                    totalRecordsChecked = records.size,
-                    verifiedAt = verifiedAt,
-                    firstBrokenRecordId = record.id,
-                    latestEntryHash = lastValidHash,
-                    failureReason = "Payload digest mismatch (tampering detected) at audit record #${record.id}"
-                )
-            }
-
-            expectedPrevHash = storedEntryHash
-            lastValidHash = storedEntryHash
-        }
-
         return AuditChainVerificationResponse(
             valid = true,
-            totalRecordsChecked = records.size,
+            totalRecordsChecked = totalChecked,
             verifiedAt = verifiedAt,
             firstBrokenRecordId = null,
             latestEntryHash = lastValidHash,
@@ -213,16 +242,16 @@ class AuditService @Autowired constructor(
 
     companion object {
         const val GENESIS_HASH: String = "0000000000000000000000000000000000000000000000000000000000000000"
+        private const val AUDIT_CHAIN_ADVISORY_LOCK_KEY = 78421011L
+        private const val VERIFY_PAGE_SIZE = 500
 
         val CRITICAL_DOMAIN_EVENTS: Set<String> = setOf(
             "TRIP_ASSIGNED",
-            "HAZARD_REROUTE",
-            "RESCUE_DISPATCHED",
+            "TRIP_CANCELLED",
             "GEOFENCE_ENTER",
             "GEOFENCE_EXIT",
-            "THERMAL_EXCURSION",
-            "CARGO_THEFT_RISK",
-            "POD_AUDITED"
+            "POD_AUDITED",
+            "AUTH_REFRESH_REUSE_DETECTED"
         )
 
         fun buildCanonicalPayload(

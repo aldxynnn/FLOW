@@ -1,6 +1,7 @@
 package com.aldxynnn.flowbackend.vehicle
 
 import com.aldxynnn.flowbackend.audit.AuditService
+import com.aldxynnn.flowbackend.common.ConflictException
 import com.aldxynnn.flowbackend.trip.TripRepository
 import com.aldxynnn.flowbackend.trip.TripStatus
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
@@ -39,7 +40,7 @@ class VehicleControllerTest {
         `when`(trips.existsByVehiclePlateAndStatusIn("B 1234 FLOW", listOf(TripStatus.ASSIGNED, TripStatus.IN_PROGRESS)))
             .thenReturn(true)
 
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(ConflictException::class.java) {
             controller.setStatus(1L, VehicleStatus.AVAILABLE, null)
         }
     }

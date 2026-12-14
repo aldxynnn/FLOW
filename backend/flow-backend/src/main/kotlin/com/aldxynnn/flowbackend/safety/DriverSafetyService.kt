@@ -1,12 +1,20 @@
 package com.aldxynnn.flowbackend.safety
 
 import com.aldxynnn.flowbackend.auth.Role
+import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
+import com.aldxynnn.flowbackend.common.runAfterCommit
 import com.aldxynnn.flowbackend.websocket.DriverScopedEvent
 import com.aldxynnn.flowbackend.websocket.OpsEventBroadcaster
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.sql.Timestamp
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
@@ -63,20 +71,25 @@ data class SafetyTelemetryDelta(
 
 /**
  * Tracks idempotent edge telematics safety events per driver and computes
- * a deterministic 0–100 Driver Safety Score.
+ * a deterministic 0–100 Driver Safety Score (formula aligned 1:1 with Android DrivingSafetyEngine).
  */
 @Service
-class DriverSafetyService(
+class DriverSafetyService @Autowired constructor(
     private val safetyProfiles: DriverSafetyProfileRepository,
     private val idempotencyKeys: TelemetryIdempotencyKeyRepository,
     private val users: UserRepository,
-    private val broadcaster: OpsEventBroadcaster
+    private val broadcaster: OpsEventBroadcaster,
+    private val jdbcTemplate: JdbcTemplate? = null
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val recentKeysCache: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /**
      * Atomically claims an idempotency key. Returns `true` if this is the first time
      * the key has been seen, or `false` if it is a duplicate retry.
+     *
+     * The in-memory fast-path cache is only populated in `afterCommit` so rolled-back
+     * transactions never poison legitimate retries from Android SyncWorker.
      */
     @Transactional
     fun claimIdempotencyKey(rawKey: String?, driverUsername: String, tripId: Long, now: Instant = Instant.now()): Boolean {
@@ -84,6 +97,27 @@ class DriverSafetyService(
         if (cleanKey in recentKeysCache) {
             return false
         }
+
+        if (jdbcTemplate != null) {
+            val inserted = jdbcTemplate.update(
+                """
+                INSERT INTO telemetry_idempotency_keys (idempotency_key, driver_username, trip_id, created_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (idempotency_key) DO NOTHING
+                """.trimIndent(),
+                cleanKey,
+                driverUsername,
+                tripId,
+                Timestamp.from(now)
+            )
+            if (inserted == 0) {
+                cacheKey(cleanKey)
+                return false
+            }
+            runAfterCommit { cacheKey(cleanKey) }
+            return true
+        }
+
         if (idempotencyKeys.existsById(cleanKey)) {
             cacheKey(cleanKey)
             return false
@@ -96,7 +130,7 @@ class DriverSafetyService(
                 createdAt = now
             )
         )
-        cacheKey(cleanKey)
+        runAfterCommit { cacheKey(cleanKey) }
         return true
     }
 
@@ -110,9 +144,25 @@ class DriverSafetyService(
         val accel = delta.rapidAccelerationCount.coerceIn(0, MAX_EVENTS_PER_PING)
         val overspeed = delta.overspeedCount.coerceIn(0, MAX_EVENTS_PER_PING)
 
-        val profile = safetyProfiles.findById(driverUsername).orElseGet {
-            DriverSafetyProfile(driverUsername = driverUsername, updatedAt = now)
+        if (jdbcTemplate != null) {
+            jdbcTemplate.update(
+                """
+                INSERT INTO driver_safety_profiles (
+                    driver_username, safety_score, harsh_braking_count, rapid_acceleration_count,
+                    overspeed_count, total_telemetry_pings, updated_at
+                )
+                VALUES (?, 100, 0, 0, 0, 0, ?)
+                ON CONFLICT (driver_username) DO NOTHING
+                """.trimIndent(),
+                driverUsername,
+                Timestamp.from(now)
+            )
         }
+
+        val profile = safetyProfiles.findForUpdateByDriverUsername(driverUsername)
+            ?: safetyProfiles.findById(driverUsername).orElseGet {
+                DriverSafetyProfile(driverUsername = driverUsername, updatedAt = now)
+            }
 
         profile.totalTelemetryPings += 1L
         profile.harshBrakingCount += harsh
@@ -124,75 +174,76 @@ class DriverSafetyService(
         profile.safetyScore = computeScore(
             harshBrakingCount = profile.harshBrakingCount,
             rapidAccelerationCount = profile.rapidAccelerationCount,
-            overspeedCount = profile.overspeedCount,
-            totalPings = profile.totalTelemetryPings
+            overspeedCount = profile.overspeedCount
         )
         profile.updatedAt = now
 
         val saved = safetyProfiles.save(profile)
         val response = DriverSafetyScoreResponse.from(saved)
-        if (harsh > 0 || accel > 0 || overspeed > 0) {
-            broadcaster.broadcast("driver.safety.updated", response)
+        if (harsh > 0 || accel > 0 || overspeed > 0 || saved.totalTelemetryPings == 1L) {
+            runAfterCommit { broadcaster.broadcast("driver.safety.updated", response) }
         }
         return response
     }
 
     @Transactional(readOnly = true)
-    fun listAllDriverScores(): List<DriverSafetyScoreResponse> {
-        val existingByUser = safetyProfiles.findAllByOrderBySafetyScoreDescDriverUsernameAsc()
-            .associateBy { it.driverUsername }
-        val drivers = users.findAllByRoleOrderByUsernameAsc(Role.DRIVER)
-        val now = Instant.now()
-        val combined = LinkedHashMap<String, DriverSafetyScoreResponse>()
-
-        drivers.forEach { driver ->
-            val profile = existingByUser[driver.username]
-            combined[driver.username] = if (profile != null) {
-                DriverSafetyScoreResponse.from(profile)
-            } else {
-                DriverSafetyScoreResponse.defaultFor(driver.username, now)
-            }
-        }
-        existingByUser.forEach { (username, profile) ->
-            combined.putIfAbsent(username, DriverSafetyScoreResponse.from(profile))
-        }
-        return combined.values.sortedWith(
-            compareByDescending<DriverSafetyScoreResponse> { it.safetyScore }
-                .thenBy { it.driverUsername }
-        )
-    }
+    fun getScoreForDriver(driverUsername: String): DriverSafetyScoreResponse =
+        safetyProfiles.findById(driverUsername)
+            .map(DriverSafetyScoreResponse::from)
+            .orElseGet { DriverSafetyScoreResponse.defaultFor(driverUsername) }
 
     @Transactional(readOnly = true)
-    fun getScoreForDriver(username: String): DriverSafetyScoreResponse =
-        safetyProfiles.findById(username)
-            .map(DriverSafetyScoreResponse::from)
-            .orElseGet { DriverSafetyScoreResponse.defaultFor(username) }
+    fun listAllDriverScores(): List<DriverSafetyScoreResponse> =
+        listDriverScoresFor(users.findAllByRoleOrderByUsernameAsc(Role.DRIVER))
+
+    @Transactional(readOnly = true)
+    fun listDriverScoresFor(drivers: List<User>): List<DriverSafetyScoreResponse> {
+        val byUsername = safetyProfiles.findAllByOrderBySafetyScoreDescDriverUsernameAsc()
+            .associateBy { it.driverUsername }
+        val now = Instant.now()
+        return drivers.map { driver ->
+            byUsername[driver.username]?.let(DriverSafetyScoreResponse::from)
+                ?: DriverSafetyScoreResponse.defaultFor(driver.username, now)
+        }.sortedWith(compareByDescending<DriverSafetyScoreResponse> { it.safetyScore }.thenBy { it.driverUsername })
+    }
+
+    @Scheduled(fixedDelayString = "\${flow.telemetry.idempotency-prune-ms:3600000}")
+    @Transactional
+    fun pruneExpiredIdempotencyKeys(now: Instant = Instant.now()): Int {
+        val cutoff = now.minus(IDEMPOTENCY_TTL_DAYS, ChronoUnit.DAYS)
+        val deleted = idempotencyKeys.deleteOlderThan(cutoff)
+        if (deleted > 0) {
+            recentKeysCache.clear()
+            log.info("Pruned {} expired telemetry idempotency keys older than {}", deleted, cutoff)
+        }
+        return deleted
+    }
 
     private fun cacheKey(key: String) {
-        if (recentKeysCache.size >= MAX_KEY_CACHE_SIZE) {
+        if (recentKeysCache.size >= MAX_CACHED_KEYS) {
             recentKeysCache.clear()
         }
-        recentKeysCache.add(key)
+        recentKeysCache += key
     }
 
     companion object {
-        private const val MAX_EVENTS_PER_PING = 25
-        private const val MAX_KEY_CACHE_SIZE = 10_000
+        private const val MAX_CACHED_KEYS = 20_000
+        private const val MAX_EVENTS_PER_PING = 10
+        private const val IDEMPOTENCY_TTL_DAYS = 7L
 
         /**
-         * Pure deterministic score formula shared with Android's on-device `DrivingSafetyMonitor`.
+         * Deterministic safety score formula matching Android `DrivingSafetyEngine`:
+         * `100 - (harshBraking * 4 + rapidAcceleration * 3 + overspeed * 5)` clamped to 0..100.
          */
         fun computeScore(
             harshBrakingCount: Int,
             rapidAccelerationCount: Int,
-            overspeedCount: Int,
-            totalPings: Long = 0L
+            overspeedCount: Int
         ): Int {
-            val penalty = (harshBrakingCount.coerceAtLeast(0) * 4) +
-                (rapidAccelerationCount.coerceAtLeast(0) * 3) +
-                (overspeedCount.coerceAtLeast(0) * 5)
-            val recovery = (totalPings.coerceAtLeast(0L) / 25L).toInt().coerceAtMost(15)
-            return (100 - penalty + recovery).coerceIn(0, 100)
+            val penalty = (harshBrakingCount * 4) +
+                (rapidAccelerationCount * 3) +
+                (overspeedCount * 5)
+            return (100 - penalty).coerceIn(0, 100)
         }
     }
 }

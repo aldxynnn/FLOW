@@ -73,7 +73,9 @@ class AuthService(
     @Transactional(noRollbackFor = [UnauthorizedException::class])
     fun refresh(rawRefreshToken: String, ipAddress: String? = null): LoginResponse {
         val trimmed = rawRefreshToken.trim()
-        val stored = refreshTokens.findByTokenHash(sha256Hex(trimmed))
+        val hash = sha256Hex(trimmed)
+        val stored = refreshTokens.findForUpdateByTokenHash(hash)
+            ?: refreshTokens.findByTokenHash(hash)
             ?: throw UnauthorizedException("Invalid refresh token")
 
         val now = Instant.now()

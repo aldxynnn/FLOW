@@ -168,6 +168,7 @@ class DemoDataSeederTest {
     @Test
     fun `seedDemoData is idempotent when demo records already exist`() {
         val now = Instant.parse("2026-12-03T00:00:00Z")
+        val futureExpiry = now.plusSeconds(7 * 24 * 3600L)
 
         `when`(users.findByUsername("demo_admin")).thenReturn(User(1L, "demo_admin", "h", Role.ADMIN))
         `when`(users.findByUsername("demo_manager")).thenReturn(User(2L, "demo_manager", "h", Role.FLEET_MANAGER))
@@ -192,12 +193,24 @@ class DemoDataSeederTest {
             )
         )
 
-        `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(
-            Trip(30L, "TRP-DEMO-001", "Jakarta", "Cikarang", "B 9101 FLW", "demo_driver", TripStatus.IN_PROGRESS, trackingToken = "existing.token1")
+        val activeTrip = Trip(
+            30L, "TRP-DEMO-001", "Jakarta", "Cikarang", "B 9101 FLW", "demo_driver",
+            TripStatus.IN_PROGRESS,
+            latitude = -6.2475,
+            longitude = 106.8768,
+            lastLocationAt = now.minusSeconds(30),
+            trackingToken = "existing.token1",
+            trackingTokenExpiresAt = futureExpiry
         )
-        `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(
-            Trip(31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver", TripStatus.COMPLETED, trackingToken = "existing.token2")
+        val completedTrip = Trip(
+            31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver",
+            TripStatus.COMPLETED,
+            trackingToken = "existing.token2",
+            trackingTokenExpiresAt = futureExpiry
         )
+        `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(activeTrip)
+        `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(completedTrip)
+        `when`(trips.findAllByOrderByIdDesc()).thenReturn(listOf(activeTrip, completedTrip))
 
         `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(30L)).thenReturn(
             listOf(TripLocation(100L, 30L, -6.2, 106.8, now))
@@ -217,5 +230,44 @@ class DemoDataSeederTest {
         verify(trips, never()).save(any(Trip::class.java))
         verify(tripLocations, never()).save(any(TripLocation::class.java))
         verify(tripPods, never()).save(any(TripPod::class.java))
+    }
+
+    @Test
+    fun `seedDemoData auto-renews expiring tracking tokens on existing demo trips`() {
+        val now = Instant.parse("2026-12-14T10:00:00Z")
+        val expiringSoon = now.plusSeconds(6 * 3600L) // < 48h threshold
+
+        `when`(users.findByUsername(org.mockito.ArgumentMatchers.anyString())).thenReturn(User(1L, "u", "h", Role.ADMIN))
+        `when`(vehicles.findByPlateNumber("B 9101 FLW")).thenReturn(Vehicle(10L, "B 9101 FLW", "Isuzu", "TRUCK", VehicleStatus.ON_TRIP))
+        `when`(vehicles.findByPlateNumber("B 9102 FLW")).thenReturn(Vehicle(11L, "B 9102 FLW", "Mitsubishi", "VAN", VehicleStatus.AVAILABLE))
+        `when`(vehicles.findByPlateNumber("B 9103 FLW")).thenReturn(Vehicle(12L, "B 9103 FLW", "Hino", "TRUCK", VehicleStatus.AVAILABLE))
+        `when`(maintenanceLogs.findAllByVehicleIdOrderByScheduledAtDesc(11L)).thenReturn(
+            listOf(VehicleMaintenanceLog(20L, 11L, "Log", null, MaintenanceStatus.SCHEDULED, now, null, "demo_manager", now))
+        )
+
+        val trip1 = Trip(
+            30L, "TRP-DEMO-001", "Jakarta", "Cikarang", "B 9101 FLW", "demo_driver",
+            TripStatus.IN_PROGRESS, latitude = -6.2475, longitude = 106.8768, lastLocationAt = now,
+            trackingToken = "tok1", trackingTokenExpiresAt = expiringSoon
+        )
+        val trip2 = Trip(
+            31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver",
+            TripStatus.COMPLETED, trackingToken = "tok2", trackingTokenExpiresAt = now.minusSeconds(3600)
+        )
+        `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(trip1)
+        `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(trip2)
+        `when`(trips.findAllByOrderByIdDesc()).thenReturn(listOf(trip1, trip2))
+        `when`(trips.save(any(Trip::class.java))).thenAnswer { it.arguments[0] as Trip }
+        `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(org.mockito.ArgumentMatchers.anyLong())).thenReturn(
+            listOf(TripLocation(100L, 30L, -6.2, 106.8, now))
+        )
+        `when`(tripPods.findByTripId(31L)).thenReturn(
+            TripPod(40L, 31L, "Hendra", submittedBy = "demo_driver", submittedAt = now)
+        )
+
+        seeder.seedDemoData(now)
+
+        org.junit.jupiter.api.Assertions.assertTrue(trip1.trackingTokenExpiresAt!!.isAfter(now.plusSeconds(6 * 24 * 3600L)))
+        org.junit.jupiter.api.Assertions.assertTrue(trip2.trackingTokenExpiresAt!!.isAfter(now.plusSeconds(6 * 24 * 3600L)))
     }
 }

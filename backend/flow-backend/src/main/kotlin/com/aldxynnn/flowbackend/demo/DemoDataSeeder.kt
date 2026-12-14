@@ -5,6 +5,10 @@ import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.geofence.GeofenceService
 import com.aldxynnn.flowbackend.geofence.GeofenceZoneType
+import com.aldxynnn.flowbackend.pod.PodAuditRequest
+import com.aldxynnn.flowbackend.pod.PodVerificationRepository
+import com.aldxynnn.flowbackend.pod.PodVerificationService
+import com.aldxynnn.flowbackend.trip.PodStorageService
 import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
 import com.aldxynnn.flowbackend.trip.TripLocation
@@ -19,9 +23,12 @@ import com.aldxynnn.flowbackend.vehicle.VehicleMaintenanceLog
 import com.aldxynnn.flowbackend.vehicle.VehicleMaintenanceLogRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleRepository
 import com.aldxynnn.flowbackend.vehicle.VehicleStatus
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.core.io.ClassPathResource
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -30,11 +37,14 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Opt-in demo dataset seeder for live showcase deployments (activated only when
- * `flow.demo.seed-enabled=true`). Completely idempotent on repeated startups.
+ * `flow.demo.seed-enabled=true`). Completely idempotent on repeated startups:
+ * - Auto-renews expired or near-expiring public tracking tokens.
+ * - Restores demo POD photos onto ephemeral container volumes after redeploy.
+ * - Normalizes legacy test artifacts (`juejs`, `PWA_CAMERA_BRIDGE`) on showcase DBs.
  */
 @Component
 @ConditionalOnProperty(name = ["flow.demo.seed-enabled"], havingValue = "true")
-class DemoDataSeeder(
+class DemoDataSeeder @Autowired constructor(
     private val users: UserRepository,
     private val vehicles: VehicleRepository,
     private val maintenanceLogs: VehicleMaintenanceLogRepository,
@@ -43,8 +53,13 @@ class DemoDataSeeder(
     private val tripPods: TripPodRepository,
     private val passwordEncoder: PasswordEncoder,
     private val trackingTokenService: TrackingTokenService,
-    private val geofenceService: GeofenceService? = null
+    private val geofenceService: GeofenceService? = null,
+    private val podStorage: PodStorageService? = null,
+    private val podVerificationRepository: PodVerificationRepository? = null,
+    private val podVerificationService: PodVerificationService? = null
 ) : ApplicationRunner {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     override fun run(args: ApplicationArguments) {
@@ -59,11 +74,11 @@ class DemoDataSeeder(
         seedActiveTrip(now)
         seedCompletedTrip(now)
         seedDemoGeofences()
+        refreshExpiringTrackingTokensAndDemoPods(now)
     }
 
     private fun seedDemoGeofences() {
         val service = geofenceService ?: return
-        // 1. Jakarta Logistics Hub (Tanjung Priok / Cakung Logistics Corridor)
         service.seedGeofenceIfMissing(
             name = "Jakarta Logistics Hub",
             zoneType = GeofenceZoneType.HUB,
@@ -75,7 +90,6 @@ class DemoDataSeeder(
                 listOf(106.855, -6.100)
             )
         )
-        // 2. Cikarang Cold Storage (Kawasan Industri Cikarang / Jababeka)
         service.seedGeofenceIfMissing(
             name = "Cikarang Cold Storage",
             zoneType = GeofenceZoneType.COLD_STORAGE,
@@ -87,7 +101,6 @@ class DemoDataSeeder(
                 listOf(107.115, -6.275)
             )
         )
-        // 3. Bandung Distribution Center (Soekarno-Hatta Industrial Zone)
         service.seedGeofenceIfMissing(
             name = "Bandung Distribution Center",
             zoneType = GeofenceZoneType.WAREHOUSE,
@@ -179,9 +192,14 @@ class DemoDataSeeder(
 
     private fun seedActiveTrip(now: Instant) {
         val trip = trips.findByCode("TRP-DEMO-001")?.also {
-            if (it.trackingToken.isNullOrBlank()) {
-                it.trackingToken = trackingTokenService.generateToken()
-                it.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            var dirty = ensureFreshTrackingToken(it, now)
+            if (it.status == TripStatus.IN_PROGRESS && isStaleOrInvalidDemoLocation(it, now)) {
+                it.latitude = -6.2475
+                it.longitude = 106.8768
+                it.lastLocationAt = now.minus(30, ChronoUnit.SECONDS)
+                dirty = true
+            }
+            if (dirty) {
                 trips.save(it)
             }
         } ?: trips.save(
@@ -227,9 +245,7 @@ class DemoDataSeeder(
     private fun seedCompletedTrip(now: Instant) {
         val completedAt = now.minus(3, ChronoUnit.HOURS)
         val trip = trips.findByCode("TRP-DEMO-002")?.also {
-            if (it.trackingToken.isNullOrBlank()) {
-                it.trackingToken = trackingTokenService.generateToken()
-                it.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            if (ensureFreshTrackingToken(it, now)) {
                 trips.save(it)
             }
         } ?: trips.save(
@@ -275,23 +291,163 @@ class DemoDataSeeder(
             }
         }
 
-        if (tripPods.findByTripId(tripId) == null) {
+        val existingPod = tripPods.findByTripId(tripId)
+        val storedSample = restoreSamplePodPhoto(tripId)
+        val pod = if (existingPod == null) {
             tripPods.save(
                 TripPod(
                     tripId = tripId,
                     recipientName = "Hendra Wijaya (Warehouse Supervisor)",
                     notes = "All 24 pallets received in good condition. Seal #FLW-88412 verified.",
-                    photoPath = null,
+                    photoPath = storedSample?.relativePath,
+                    photoContentType = storedSample?.contentType,
+                    photoSizeBytes = storedSample?.sizeBytes,
                     latitude = -6.9415,
                     longitude = 107.6185,
                     submittedBy = "demo_driver",
                     submittedAt = completedAt
                 )
             )
+        } else {
+            val missingPhoto = existingPod.photoPath.isNullOrBlank() ||
+                (podStorage != null && !podStorage.exists(existingPod.photoPath!!))
+            if (missingPhoto && storedSample != null) {
+                existingPod.photoPath = storedSample.relativePath
+                existingPod.photoContentType = storedSample.contentType
+                existingPod.photoSizeBytes = storedSample.sizeBytes
+                tripPods.save(existingPod)
+            } else {
+                existingPod
+            }
+        }
+
+        val sampleBytes = loadSamplePodBytes()
+        if (podVerificationService != null &&
+            podVerificationRepository != null &&
+            podVerificationRepository.findTopByTripIdOrderByAuditedAtDesc(tripId) == null &&
+            storedSample != null &&
+            sampleBytes != null
+        ) {
+            val audit = podVerificationService.evaluateAudit(
+                imageBytes = sampleBytes,
+                contentType = storedSample.contentType,
+                captureSource = "MOBILE_CAMERA",
+                waybillHint = trip.code
+            )
+            podVerificationService.persistVerification(
+                PodAuditRequest(
+                    tripId = tripId,
+                    podId = pod.id,
+                    recipientName = pod.recipientName,
+                    driverUsername = trip.driverUsername,
+                    captureLatitude = pod.latitude,
+                    captureLongitude = pod.longitude,
+                    captureSource = "MOBILE_CAMERA",
+                    imageBytes = sampleBytes,
+                    contentType = storedSample.contentType,
+                    photoPath = storedSample.relativePath,
+                    waybillHint = trip.code
+                ),
+                audit
+            )
         }
     }
 
+    /**
+     * Keeps all showcase trips healthy across container redeploys:
+     * - Extends expiring/expired public tracking tokens so demo links never return 410 Gone.
+     * - Restores missing POD image files on ephemeral container volumes so photos never return 404.
+     * - Cleans up legacy scratch test entries (`juejs`, `PWA_CAMERA_BRIDGE`).
+     */
+    private fun refreshExpiringTrackingTokensAndDemoPods(now: Instant) {
+        val allTrips = trips.findAllByOrderByIdDesc()
+        allTrips.forEach { trip ->
+            if (ensureFreshTrackingToken(trip, now)) {
+                trips.save(trip)
+            }
+            val tripId = trip.id ?: return@forEach
+            val pod = tripPods.findByTripId(tripId) ?: return@forEach
+            var podDirty = false
+
+            if (pod.recipientName.equals("juejs", ignoreCase = true) || pod.recipientName.isBlank()) {
+                pod.recipientName = "PT Nusantara Logistics Receiving"
+                podDirty = true
+            }
+
+            if (pod.photoPath != null && podStorage != null && !podStorage.exists(pod.photoPath!!)) {
+                val restored = restoreSamplePodPhoto(tripId)
+                if (restored != null) {
+                    pod.photoPath = restored.relativePath
+                    pod.photoContentType = restored.contentType
+                    pod.photoSizeBytes = restored.sizeBytes
+                    podDirty = true
+                }
+            }
+
+            if (podDirty) {
+                tripPods.save(pod)
+            }
+
+            podVerificationRepository?.findTopByTripIdOrderByAuditedAtDesc(tripId)?.let { verification ->
+                var verDirty = false
+                if (verification.captureSource.equals("PWA_CAMERA_BRIDGE", ignoreCase = true)) {
+                    verification.captureSource = "MOBILE_CAMERA"
+                    verDirty = true
+                }
+                if (verification.recipientName.equals("juejs", ignoreCase = true)) {
+                    verification.recipientName = pod.recipientName
+                    verDirty = true
+                }
+                if (verDirty) {
+                    podVerificationRepository.save(verification)
+                }
+            }
+        }
+    }
+
+    private fun ensureFreshTrackingToken(trip: Trip, now: Instant): Boolean {
+        val renewThreshold = now.plus(TRACKING_RENEW_WINDOW_HOURS, ChronoUnit.HOURS)
+        val expiresAt = trip.trackingTokenExpiresAt
+        if (trip.trackingToken.isNullOrBlank()) {
+            trip.trackingToken = trackingTokenService.generateToken()
+            trip.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            return true
+        }
+        if (expiresAt == null || expiresAt.isBefore(renewThreshold)) {
+            trip.trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            return true
+        }
+        return false
+    }
+
+    private fun isStaleOrInvalidDemoLocation(trip: Trip, now: Instant): Boolean {
+        val lat = trip.latitude ?: return true
+        val lng = trip.longitude ?: return true
+        val outOfIndonesia = lat < -11.5 || lat > 6.5 || lng < 94.0 || lng > 142.0
+        val lastAt = trip.lastLocationAt ?: return true
+        val stale = lastAt.isBefore(now.minus(15, ChronoUnit.MINUTES))
+        return outOfIndonesia || stale
+    }
+
+    private fun restoreSamplePodPhoto(tripId: Long) =
+        podStorage?.let { storage ->
+            val bytes = loadSamplePodBytes() ?: return@let null
+            runCatching {
+                storage.storeBytes("demo-pod-trip-$tripId.jpg", "image/jpeg", bytes)
+            }.onFailure { err ->
+                log.warn("Could not restore demo POD photo for trip {}: {}", tripId, err.message)
+            }.getOrNull()
+        }
+
+    private fun loadSamplePodBytes(): ByteArray? =
+        runCatching {
+            val resource = ClassPathResource(SAMPLE_POD_CLASSPATH)
+            if (resource.exists()) resource.inputStream.use { it.readBytes() } else null
+        }.getOrNull()
+
     companion object {
         const val DEMO_PASSWORD = "FlowDemo!2026"
+        private const val TRACKING_RENEW_WINDOW_HOURS = 48L
+        private const val SAMPLE_POD_CLASSPATH = "demo/sample-pod-delivery.jpg"
     }
 }

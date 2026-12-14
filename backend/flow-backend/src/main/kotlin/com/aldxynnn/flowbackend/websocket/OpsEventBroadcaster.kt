@@ -37,9 +37,6 @@ class OpsEventBroadcaster(
         sessions.remove(session.id)
     }
 
-    fun activeSessionCount(): Int =
-        sessions.values.count { it.isOpen }
-
     fun disconnectUser(username: String) {
         sessions.entries.forEach { (id, session) ->
             val sessionUser = session.attributes["username"] as? String

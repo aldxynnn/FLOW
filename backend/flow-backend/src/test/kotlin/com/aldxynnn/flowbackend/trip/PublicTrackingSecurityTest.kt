@@ -129,6 +129,7 @@ class PublicTrackingSecurityTest {
             listOf(TripLocation(1L, 77L, -6.2, 106.8, now.minus(5, ChronoUnit.HOURS)))
         )
         `when`(pods.findByTripId(77L)).thenReturn(pod)
+        `when`(podStorage.exists("trip-77/pod.jpg")).thenReturn(true)
 
         val response = publicTrackingService.getPublicTracking(token, now)
         val serialized = objectMapper.writeValueAsString(response)
