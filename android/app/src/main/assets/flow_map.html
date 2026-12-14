@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.11.2/dist/maplibre-gl.css" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.20.0/dist/maplibre-gl.css" />
   <style>
     html, body, #map { width:100%; height:100%; margin:0; padding:0; }
     body { overflow:hidden; background:#f3f6f4; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
@@ -42,6 +43,7 @@
   };
 </script>
 <script type="module">
+(async function initFlowMap() {
   const statusEl = document.getElementById('map-status');
   const mapEl = document.getElementById('map');
 
@@ -95,9 +97,24 @@
     }
   }
 
+  function loadMapLibreScript(url) {
+    return new Promise((resolve, reject) => {
+      if (window.maplibregl) {
+        resolve(window.maplibregl);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = url;
+      script.async = true;
+      script.onload = () => (window.maplibregl ? resolve(window.maplibregl) : reject(new Error('maplibregl global missing')));
+      script.onerror = () => reject(new Error('Failed to load ' + url));
+      document.head.appendChild(script);
+    });
+  }
+
   let maplibregl;
   try {
-    maplibregl = await import('https://unpkg.com/maplibre-gl@6.11.2/dist/maplibre-gl.mjs');
+    maplibregl = await loadMapLibreScript('https://unpkg.com/maplibre-gl@5.20.0/dist/maplibre-gl.js');
   } catch (err) {
     console.warn('MapLibre CDN unreachable, switching to offline coordinate fallback:', err);
     window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map tiles unavailable offline — GPS tracking continues locally.');
@@ -112,7 +129,7 @@
     return;
   }
 
-  const VECTOR_STYLE_URL = 'https://vector.openstreetmap.org/styles/shortbread/graybeard.json';
+  const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
   const OSM_RASTER_STYLE = {
     version: 8,
     sources: {
@@ -138,19 +155,21 @@
 
   let usingFallbackStyle = false;
   let vectorStyleLoaded = false;
+  let styleReady = false;
   let autoFollow = true;
   let marker = null;
   let pending = null;
   let lastPoint = null;
   let currentPoint = null;
-  let fitted = false;
+  let fittedSingle = false;
+  let fittedRoute = false;
 
   const map = new maplibregl.Map({
     container: 'map',
     style: VECTOR_STYLE_URL,
     center: DEFAULT_CENTER,
     zoom: 12,
-    attributionControl: true,
+    attributionControl: { compact: true },
     dragRotate: false,
     pitchWithRotate: false,
     maxPitch: 0
@@ -174,6 +193,7 @@
       }
     }, 3500);
     try {
+      styleReady = false;
       map.setStyle(OSM_RASTER_STYLE);
     } catch (err) {
       console.error('Failed to apply OSM raster fallback:', err);
@@ -292,7 +312,7 @@
 
   function applyData(payload) {
     pending = payload || {};
-    if (!map.isStyleLoaded()) return;
+    if (!styleReady && !map.isStyleLoaded()) return;
 
     ensureRouteLayers();
 
@@ -315,14 +335,15 @@
       marker.remove(); marker=null;
     }
 
-    if (!fitted && points.length > 1) {
+    if (!fittedRoute && points.length > 1) {
       const bounds = new maplibregl.LngLatBounds();
       points.forEach(p=>bounds.extend([Number(p.longitude),Number(p.latitude)]));
       map.fitBounds(bounds,{padding:42,maxZoom:15,duration:0});
-      fitted = true;
-    } else if (!fitted && currentPoint) {
+      fittedRoute = true;
+      fittedSingle = true;
+    } else if (!fittedSingle && currentPoint) {
       centerOnCurrent(false);
-      fitted = true;
+      fittedSingle = true;
     } else if (currentPoint && lastPoint && autoFollow) {
       const moved = Math.abs(Number(currentPoint.latitude)-Number(lastPoint.latitude)) > 0.00005
         || Math.abs(Number(currentPoint.longitude)-Number(lastPoint.longitude)) > 0.00005;
@@ -335,7 +356,8 @@
     lastPoint = currentPoint ? {...currentPoint} : null;
   }
 
-  map.on('style.load', () => {
+  function onMapStyleReady() {
+    styleReady = true;
     if (!usingFallbackStyle) {
       vectorStyleLoaded = true;
       clearTimeout(styleFallbackTimer);
@@ -343,12 +365,16 @@
     ensureRouteLayers();
     setFollowState();
     if (pending) applyData(pending);
-  });
+  }
+
+  map.on('style.load', onMapStyleReady);
+  map.on('load', onMapStyleReady);
 
   window.updateFlowMap = applyData;
   if (window.__flowPendingPayload) {
     applyData(window.__flowPendingPayload);
   }
+})();
 </script>
 </body>
 </html>

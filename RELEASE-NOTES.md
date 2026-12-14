@@ -1,5 +1,13 @@
 # FLOW — Release Notes
 
+## v2.2.2 — Android live map fix, driver UX polish & fresh visuals
+
+- **Fixed Android live map rendering (`flow_map.html`):** Fixed a top-level `return` syntax error inside the `<script type="module">` block that stopped MapLibre from initializing on Android WebView, switched to `maplibre-gl@5.20.0` (matching the web console) with OpenFreeMap Positron vector tiles and compact attribution, and unified all fallback messages to English.
+- **Driver-focused Android copy (`versionCode = 6`, `versionName = 2.2.2`):** Driver trips screen now shows *"Assigned trips"* with driver-specific copy instead of dispatcher *"Trip planning"*, hides redundant driver-name columns on driver screens, displays *"Delivered"* / *"Cancelled"* instead of *"0 min"* on finished trips, and removes internal library jargon from the offline sync card.
+- **Richer live demo seed data:** Added `TRP-DEMO-003` (`ASSIGNED`) so recruiters can immediately test starting a trip on Android, added baseline driver safety profiles (`demo_driver` 96 / `demo_driver2` 88) so the safety leaderboard looks realistic out of the box, and kept the showcase live trip timestamp fresh on startup.
+- **Refreshed screenshots & offline-sync GIF:** Replaced all 6 Android & Web screenshots (eliminating the old 28,012 km and mixed-language screenshots) and added an offline-sync demo GIF captured on Pixel 9 emulator.
+- Added [`DESIGN.md`](DESIGN.md) documenting FLOW's design tokens and UX rules.
+
 ## v2.2.1 — Live demo cleanup & shorter README
 
 - **Fixed inflated trip distance.** Route distance now skips GPS jumps longer than 2 km that would need a speed above 200 km/h. On the live demo, mixed test devices had turned a 150 km Jakarta–Bandung trip into 28,000 km.

@@ -1,4 +1,4 @@
-# FLOW — System Architecture (`v2.2.0`)
+# FLOW — System Architecture (`v2.2.2`)
 
 FLOW is a full-stack fleet dispatch and driver telemetry platform centered on an **offline-first native Android Driver App** (`Kotlin` + `Jetpack Compose`), backed by a **Spring Boot 4 / Kotlin** API (`PostgreSQL 17` + `PostGIS 3.5`) and a **React 19 + MapLibre GL** Web Operations Console.
 

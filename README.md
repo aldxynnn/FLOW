@@ -5,7 +5,7 @@
 Drivers use a native Android app to start trips, share GPS, and submit proof of delivery. If the phone goes offline in a tunnel or a rural area, every action is saved on the phone and sent in the original order once the connection is back. Dispatchers follow every trip live on a web console.
 
 [![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v2.2.1-112F25)](RELEASE-NOTES.md)
+[![Release](https://img.shields.io/badge/Release-v2.2.2-112F25)](RELEASE-NOTES.md)
 [![License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
 **Stack:** Android (Kotlin, Jetpack Compose, Hilt, Room, WorkManager) · Backend (Kotlin, Spring Boot 4, PostgreSQL 17 + PostGIS) · Web (React 19, TypeScript, MapLibre GL)
@@ -24,6 +24,12 @@ Drivers use a native Android app to start trips, share GPS, and submit proof of 
 > The backend runs on a free tier. The first request after a quiet period can take ~30 seconds while it wakes up. Demo data is reset automatically every night.
 
 **Suggested walkthrough:** open the web console as dispatcher → watch the live trip on the map → open the trip to see its route and the customer tracking link → install the APK, log in as the driver, and turn on airplane mode while a trip is running to see the offline queue.
+
+### Offline sync in action
+
+<p align="center">
+  <img src="docs/screenshots/android-offline-sync.gif" width="320" alt="Android driver app queuing GPS updates in Room while in airplane mode and syncing automatically once back online" />
+</p>
 
 ---
 
@@ -47,6 +53,7 @@ Drivers use a native Android app to start trips, share GPS, and submit proof of 
 - **Background GPS.** A foreground location service keeps tracking while the app is in the background and drops stale or inaccurate fixes.
 - **Secure login.** Tokens are encrypted with the Android Keystore. When many requests get `401` at the same time, only one token refresh is made.
 - **Proof of delivery.** Photos are resized and compressed to ≤ 1 MB before upload.
+- **Role-aware screens.** Built around the driver workflow, while automatically adapting navigation and tools if a dispatcher, fleet manager, or admin signs in.
 
 ### Backend
 - Trip lifecycle (create → assign → start → track → complete or cancel) with **role-based access**: admin, fleet manager, dispatcher, driver.
@@ -95,7 +102,7 @@ GitHub Actions runs every push on all three apps: [`ci.yml`](.github/workflows/c
 | App | What is tested | Tests |
 | :--- | :--- | :---: |
 | Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 41 |
-| Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 67 |
+| Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
 | Web | Unit/component tests (Vitest) and end-to-end smoke tests (Playwright) | 34 |
 
 ---
