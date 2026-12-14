@@ -94,3 +94,53 @@ flowchart TB
 - Built with React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, Zustand, and native **MapLibre GL JS** GeoJSON sources/layers (OpenFreeMap Positron vector tiles with automatic OSM raster fallback and a WebGL-free 2D SVG fallback via `MapFallback2D`).
 - Single stable WebSocket connection (`useOpsWebSocket` + `OpsWebSocketClient`), non-thrashing `RoutePlaybackMap`, automatic tracking-token renewal before opening `/track/:token`, CSP & hardened headers (`vercel.json`, `nginx.conf`), `VITE_DEMO_MODE`-gated demo login buttons, and explicit loading/empty/error states across every console view.
 - Public customer tracking (`/track/:token`) uses expiring tokens, handles missing/broken POD image fallbacks gracefully, and exposes only sanitized shipment progress without driver PII.
+
+## 5. Implementation Reference
+
+> Moved from the README in v2.2.1 so the README stays short. File links are relative to the repository root.
+
+### 5.1 Android Driver App
+
+| Concern | Implementation | Key Files |
+| :--- | :--- | :--- |
+| **UI & State Management** | Jetpack Compose Material 3 with centralized design tokens (`ui/Theme.kt`), modular screen components, MVVM + Unidirectional Data Flow (`StateFlow`), Hilt DI (`@HiltAndroidApp`, `@HiltViewModel`, `@HiltWorker`) | [`FlowViewModel.kt`](../android/app/src/main/java/com/aldxynnn/flow/FlowViewModel.kt), [`ui/Theme.kt`](../android/app/src/main/java/com/aldxynnn/flow/ui/Theme.kt), [`core/di/`](../android/app/src/main/java/com/aldxynnn/flow/core/di) |
+| **Offline-First Queue & Sync** | Room (`OfflineActionEntity` / `OfflineActionDao`, tested `MIGRATION_1_2`) + WorkManager (`SyncWorker`). Checks pending queue per-`tripId` before direct API calls, replays `START`, `LOCATION` (with `recordedAt` & `Idempotency-Key`), and `COMPLETE` under a `Mutex` with per-trip FIFO blocking and a retry circuit breaker (`MAX_RETRY_ATTEMPTS = 10`) | [`TripRepository.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/data/TripRepository.kt), [`OfflineSyncProcessor.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/work/OfflineSyncProcessor.kt), [`OfflineQueueStore.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/local/OfflineQueueStore.kt) |
+| **Auth, Keystore & Token Rotation** | Android Keystore AES-256-GCM encrypted token storage (`TokenCrypto` + `SessionStore`), isolated trip cache cleared on logout/account switch, and OkHttp `TokenAuthenticator` with double-checked locking (`refreshLock`) so concurrent `401` responses trigger only one refresh call | [`TokenCrypto.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/session/TokenCrypto.kt), [`SessionStore.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/session/SessionStore.kt), [`TokenAuthenticator.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/network/TokenAuthenticator.kt) |
+| **Foreground GPS Service** | Foreground `LocationService` (`FusedLocationProviderClient`) with stale/inaccurate fix filtering (`<= 60s` age, `<= 100m` accuracy), safe delta re-crediting on failure, and Android 13–15 notification/location rationale flow | [`LocationService.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/location/LocationService.kt), [`LocationPermissionHelper.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/permissions/LocationPermissionHelper.kt) |
+| **On-Device Safety Telemetry** | `DrivingSafetyMonitor` subscribes to `Sensor.TYPE_LINEAR_ACCELERATION` and feeds accelerometer magnitudes + realistic 5–20s GPS speed deltas into a pure-JVM `DrivingSafetyEngine` (formula aligned 1:1 with backend `DriverSafetyService`) | [`DrivingSafetyMonitor.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/location/DrivingSafetyMonitor.kt) |
+| **POD Image Compression** | Hilt-injected `PodImageCompressor` decodes via `ImageDecoder` (API 28+) or `BitmapFactory` + `ExifInterface` orientation correction (API 26–27), caps dimensions at `1280px`, iteratively compresses JPEG output to `<= 1 MB`, and cleans up temporary camera files | [`PodImageCompressor.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/media/PodImageCompressor.kt) |
+| **Release Build Hardening** | Gradle `verifyReleaseApiBaseUrl` fails release builds if `FLOW_RELEASE_API_BASE_URL` is non-HTTPS or left at the placeholder; `BuildConfig.DEMO_MODE` defaults to `false` in release; R8 minification, resource shrinking, and `dataExtractionRules` enabled | [`android/app/build.gradle.kts`](../android/app/build.gradle.kts), [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) |
+
+### 5.2 Backend Capabilities
+
+- **Trip & Dispatch Lifecycle (`TripService`, `VehicleController`):** Create, assign, start, track, complete, or cancel trips with pessimistic row locks (`findForUpdateById`, `findForUpdateByPlateNumber`) so vehicles cannot be double-booked and concurrent transitions stay consistent. WebSocket broadcasts and cache invalidations fire in `afterCommit`.
+- **Real JDBC Batched Telemetry (`TelemetryBatchWriter`):** Incoming GPS pings enqueue in `afterCommit` into a bounded `ArrayBlockingQueue` (`10,000` capacity) and flush to PostgreSQL every 3 seconds via **`JdbcTemplate.batchUpdate()`** (batch size 200) with per-row poison-pill isolation. Reads on `/api/trips/{id}/locations`, `/route`, and `/api/public/track/{token}` merge both queued and `inFlight` points with persisted rows so there is no read-your-writes gap.
+- **PostGIS Geofencing (`GeofenceService`, `PostGisGeofenceSpatialDao`):** SRID 4326 polygon geofences (`HUB`, `WAREHOUSE`, `COLD_STORAGE`, `RESTRICTED`) evaluated via real PostGIS `ST_Contains` (with GIST spatial index and pure-JVM ray-casting fallback on plain PostgreSQL). Tracks enter/exit transitions, dwell seconds, and automatically clears occupancy on trip completion/cancellation.
+- **Honest 2-Layer POD Verification (`PodVerificationService`, `PodVisionAuditService`):** Validates file MIME type/magic bytes and size limits, then runs optional Gemini Vision inspection **outside** `@Transactional` with a documented deterministic local fallback when `GEMINI_API_KEY` is unset. Old photos are deleted only after DB commit.
+- **Web Operations Console (`web/`):** Native MapLibre GL GeoJSON fleet map (with automatic OSM raster and WebGL-free 2D SVG fallback, zero `@deck.gl` bloat — main app bundle ~149 kB), geofence polygon manager, non-thrashing trip route playback, POD viewer, driver safety leaderboard, vehicle maintenance logs, formula-safe CSV export aligned with preview filters, RBAC user management, and read-only customer tracking links (`/track/:token`, zero driver PII).
+
+### 5.3 Security Details
+
+- **JWT Access + Refresh Rotation with Reuse Detection:** Short-lived access tokens (`15m`) paired with pessimistically locked (`PESSIMISTIC_WRITE`), rotated refresh tokens (`7d`). Replaying an already-rotated refresh token revokes the entire token family and records an `AUTH_REFRESH_REUSE_DETECTED` audit entry.
+- **Role-Based Access Control (`ADMIN`, `FLEET_MANAGER`, `DISPATCHER`, `DRIVER`):** Enforced via `@PreAuthorize` on controllers and driver ownership checks in `TripService`.
+- **Single-Use WebSocket Tickets:** Browser sessions exchange their Bearer token for a 30-second single-use ticket (`POST /api/auth/ws-ticket`) before upgrading `/ws/ops`, avoiding long-lived JWTs in URLs or proxy logs.
+- **Tamper-Evident SHA-256 Audit Ledger (`V7`):** Audit records execute inside `PROPAGATION_REQUIRES_NEW` with a PostgreSQL transaction advisory lock (`pg_advisory_xact_lock`) so concurrent transactions or rollbacks cannot fork the hash chain. `GET /api/audit/verify-chain` scans via keyset pagination (500 rows/page) and reports `firstBrokenRecordId` on tampering.
+- **Rate Limiting & Hardened Headers:** Bounded TTL/LRU `InMemoryRateLimiter` protects auth (`IP + username` keyed login buckets to prevent single-user DoS lockout), public tracking, WS ticket issuance, telemetry ingestion, POD uploads, and audit verification. Swagger/OpenAPI is **disabled by default** (`OPENAPI_ENABLED=false`). Web builds enforce `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy`, and gate demo login buttons behind `VITE_DEMO_MODE=true`.
+- **Fail-Fast Production Configuration (`ProductionConfigValidator`):** Under `SPRING_PROFILES_ACTIVE=prod`, boot fails if `DB_*`, `JWT_SECRET` (`>= 32` bytes, non-placeholder), or explicit non-wildcard CORS/WS allowlists are missing, or if static `FLOW_BOOTSTRAP_ADMIN_*` credentials are configured. `spring.jpa.hibernate.ddl-auto=validate` is enforced across `V1`–`V9`.
+
+### 5.4 Architecture Decisions & Trade-offs
+
+1. **Room + WorkManager queue with per-trip FIFO blocking instead of direct Retrofit retries:**
+   - *Why:* Mobile drivers lose signal inside basements, toll tunnels, and rural corridors. Dropping requests loses route history or breaks `START -> LOCATION -> COMPLETE` state transitions.
+   - *Trade-off:* Adds local schema/migration maintenance (`FlowDatabase`, verified via Robolectric `MIGRATION_1_2` test) and requires idempotency keys on the backend (`V8`) so retries never double-count driving safety events.
+2. **Pure-JVM `DrivingSafetyEngine` separated from Android `SensorManager`:**
+   - *Why:* Enables deterministic unit testing of harsh-braking, rapid-acceleration, overspeed, and cooldown rules on the JVM without physical hardware.
+   - *Trade-off:* Assumes phone mount orientation roughly aligns longitudinal braking/acceleration with the Y axis; free-moving phones in pockets can produce noisy readings.
+3. **In-memory `ArrayBlockingQueue` + `JdbcTemplate.batchUpdate()` instead of Kafka/Redis Streams:**
+   - *Why:* Keeps deployment runnable on a single Railway container + PostgreSQL database while executing true JDBC batch inserts every 3 seconds.
+   - *Trade-off:* Buffered pings not yet flushed (up to 3 seconds) are lost on an unclean JVM crash (`SIGKILL`), though graceful `SIGTERM` triggers `@PreDestroy` flush.
+4. **In-memory `RateLimitFilter` and WebSocket broadcaster instead of Redis:**
+   - *Why:* Avoids an extra infrastructure dependency for a single-instance deployment.
+   - *Trade-off:* Rate-limit buckets and `/ws/ops` broadcasts are instance-local; horizontal scaling beyond 1 backend replica requires moving both to Redis/PubSub.
+5. **Additive Flyway migrations (`V1`–`V9`) across releases:**
+   - *Why:* Live databases validate Flyway checksums on startup; keeping `V1`–`V8` immutable and adding `V9` (vehicle plate index + orphan-safe foreign keys on driver safety tables) preserves zero-downtime upgrade safety.

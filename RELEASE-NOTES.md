@@ -1,5 +1,12 @@
 # FLOW — Release Notes
 
+## v2.2.1 — Live demo cleanup & shorter README
+
+- **Fixed inflated trip distance.** Route distance now skips GPS jumps longer than 2 km that would need a speed above 200 km/h. On the live demo, mixed test devices had turned a 150 km Jakarta–Bandung trip into 28,000 km.
+- **Self-cleaning demo.** New `DemoShowcaseMaintenance` job (demo deployments only) runs on startup and every night at 03:00 WIB: it cancels in-progress trips with no driver activity for 20 hours through the normal cancel flow, and starts one fresh demo trip if the map would otherwise be empty.
+- **README rewritten for first-time readers.** Added a "Try it in 1 minute" table and a "Problems I ran into" section. Detailed tables moved to [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#5-implementation-reference).
+- Android app is unchanged from v2.2.0.
+
 ## v2.2.0 — Production Hardening, Native MapLibre & Full-Stack Audit Remediation
 
 `v2.2.0` resolves every P0 blocker, P1 architecture/concurrency/test gap, and P2 polish item identified in our full 10-pillar engineering audit across Android, Backend, Web, Database, and CI/CD.
