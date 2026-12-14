@@ -209,6 +209,11 @@ class DriverSafetyService @Autowired constructor(
 
     @Scheduled(fixedDelayString = "\${flow.telemetry.idempotency-prune-ms:3600000}")
     @Transactional
+    fun pruneExpiredIdempotencyKeysScheduled() {
+        pruneExpiredIdempotencyKeys(Instant.now())
+    }
+
+    @Transactional
     fun pruneExpiredIdempotencyKeys(now: Instant = Instant.now()): Int {
         val cutoff = now.minus(IDEMPOTENCY_TTL_DAYS, ChronoUnit.DAYS)
         val deleted = idempotencyKeys.deleteOlderThan(cutoff)
