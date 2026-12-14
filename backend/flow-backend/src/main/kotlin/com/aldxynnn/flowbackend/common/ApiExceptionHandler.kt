@@ -11,6 +11,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
+import org.springframework.web.HttpMediaTypeNotSupportedException
+import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
+import org.springframework.web.servlet.NoHandlerFoundException
+import org.springframework.web.servlet.resource.NoResourceFoundException
 import java.time.Instant
 
 data class FieldValidationError(
@@ -105,6 +109,18 @@ class ApiExceptionHandler {
     @ExceptionHandler(NoSuchElementException::class)
     fun notFound(ex: NoSuchElementException, request: HttpServletRequest): ResponseEntity<ApiError> =
         build(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.message ?: "Not found", request)
+
+    @ExceptionHandler(NoResourceFoundException::class, NoHandlerFoundException::class)
+    fun routeNotFound(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.NOT_FOUND, "NOT_FOUND", "Endpoint not found", request)
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
+    fun methodNotAllowed(ex: HttpRequestMethodNotSupportedException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "HTTP method not allowed", request)
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException::class)
+    fun mediaTypeNotSupported(ex: HttpMediaTypeNotSupportedException, request: HttpServletRequest): ResponseEntity<ApiError> =
+        build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Unsupported media type", request)
 
     @ExceptionHandler(GoneException::class)
     fun gone(ex: GoneException, request: HttpServletRequest): ResponseEntity<ApiError> =
