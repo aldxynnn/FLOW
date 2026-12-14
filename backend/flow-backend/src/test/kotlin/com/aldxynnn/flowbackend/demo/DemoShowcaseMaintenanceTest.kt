@@ -112,4 +112,18 @@ class DemoShowcaseMaintenanceTest {
         verify(tripLocations, times(8)).save(any(TripLocation::class.java))
         verifyNoInteractions(tripService)
     }
+
+    @Test
+    fun `queues one assigned demo trip only when at least two demo vehicles are free`() {
+        val v3 = Vehicle(id = 8L, plateNumber = "B 9103 FLW", model = "Hino", type = "TRUCK", status = VehicleStatus.AVAILABLE)
+        val v2 = Vehicle(id = 9L, plateNumber = "B 9102 FLW", model = "Mitsubishi", type = "VAN", status = VehicleStatus.AVAILABLE)
+        `when`(trips.countByStatus(TripStatus.ASSIGNED)).thenReturn(0L)
+        `when`(vehicles.findForUpdateByPlateNumber("B 9103 FLW")).thenReturn(v3)
+        `when`(vehicles.findForUpdateByPlateNumber("B 9102 FLW")).thenReturn(v2)
+        `when`(trips.save(any(Trip::class.java))).thenAnswer { (it.arguments[0] as Trip).apply { id = 100L } }
+
+        assertTrue(maintenance.ensureOneAssignedTrip(now))
+        assertEquals(VehicleStatus.ON_TRIP, v3.status)
+        assertEquals(VehicleStatus.AVAILABLE, v2.status)
+    }
 }

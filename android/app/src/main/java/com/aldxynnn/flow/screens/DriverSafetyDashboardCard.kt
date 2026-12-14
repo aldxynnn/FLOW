@@ -45,7 +45,7 @@ internal fun DriverOfflineSyncAndSafetyCard(
     }
     val syncColor = if (pendingOfflineCount == 0) FlowGreen else FlowAmber
     val syncLabel = if (pendingOfflineCount == 0) {
-        "Synced · Idempotent"
+        "All synced"
     } else {
         "$pendingOfflineCount queued offline"
     }
@@ -131,7 +131,7 @@ internal fun DriverOfflineSyncAndSafetyCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Offline Room Queue",
+                    text = "Offline sync queue",
                     color = FlowInkSoft,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium

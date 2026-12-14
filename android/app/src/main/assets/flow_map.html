@@ -158,7 +158,7 @@
 
   const styleFallbackTimer = setTimeout(() => {
     if (!vectorStyleLoaded && !usingFallbackStyle) {
-      switchToRasterFallback('Timeout memuat vector style Shortbread (8s)');
+      switchToRasterFallback('Shortbread vector style timed out (8s)');
     }
   }, 8000);
 
@@ -166,8 +166,8 @@
     if (usingFallbackStyle) return;
     usingFallbackStyle = true;
     clearTimeout(styleFallbackTimer);
-    console.warn('Beralih ke OSM raster fallback:', reason);
-    showStatus('Menggunakan peta standar OSM (fallback).', false);
+    console.warn('Switching to OSM raster fallback:', reason);
+    showStatus('Using standard OpenStreetMap tiles.', false);
     setTimeout(() => {
       if (statusEl && !statusEl.classList.contains('is-error')) {
         showStatus('', false);
@@ -176,8 +176,8 @@
     try {
       map.setStyle(OSM_RASTER_STYLE);
     } catch (err) {
-      console.error('Gagal menerapkan OSM raster fallback:', err);
-      showStatus('Gagal memuat layer peta fallback.', true);
+      console.error('Failed to apply OSM raster fallback:', err);
+      showStatus('Unable to load fallback map layer.', true);
     }
   }
 
@@ -213,12 +213,12 @@
 
   map.on('webglcontextlost', (e) => {
     e.preventDefault();
-    console.error('WebGL context lost pada peta MapLibre.');
-    showStatus('Konteks grafis peta terputus. Memuat ulang...', true);
+    console.error('WebGL context lost on MapLibre map.');
+    showStatus('Map graphics context lost. Reloading...', true);
   });
 
   map.on('webglcontextrestored', () => {
-    console.info('WebGL context dipulihkan.');
+    console.info('WebGL context restored.');
     showStatus('', false);
   });
 
@@ -229,7 +229,7 @@
     if (!usingFallbackStyle && !vectorStyleLoaded) {
       switchToRasterFallback(message);
     } else if (usingFallbackStyle && message.toLowerCase().includes('tile')) {
-      showStatus('Sebagian tile peta gagal dimuat. Periksa koneksi internet.', true);
+      showStatus('Some map tiles failed to load. Check your connection.', true);
     }
   });
 

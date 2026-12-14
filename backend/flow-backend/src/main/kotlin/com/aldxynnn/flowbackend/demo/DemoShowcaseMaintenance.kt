@@ -63,8 +63,27 @@ class DemoShowcaseMaintenance(
 
     fun refresh(now: Instant) {
         val cancelled = cancelAbandonedTrips(now)
+        val refreshed = refreshLiveDemoTimestamp(now)
         val started = ensureOneLiveTrip(now)
-        log.info("Demo showcase maintenance: cancelled={} startedLiveTrip={}", cancelled, started)
+        val assigned = ensureOneAssignedTrip(now)
+        log.info(
+            "Demo showcase maintenance: cancelled={} refreshedLive={} startedLiveTrip={} createdAssignedTrip={}",
+            cancelled, refreshed, started, assigned
+        )
+    }
+
+    internal fun refreshLiveDemoTimestamp(now: Instant): Boolean {
+        val staleBefore = now.minus(LIVE_DEMO_STALE_MINUTES, ChronoUnit.MINUTES)
+        return tx.execute {
+            val liveDemo = trips.findAllByOrderByIdDesc().firstOrNull { trip ->
+                trip.status == TripStatus.IN_PROGRESS &&
+                    trip.code.startsWith("TRP-DEMO-LIVE-") &&
+                    (trip.lastLocationAt == null || trip.lastLocationAt!!.isBefore(staleBefore))
+            } ?: return@execute false
+            liveDemo.lastLocationAt = now.minusSeconds(25)
+            trips.save(liveDemo)
+            true
+        } ?: false
     }
 
     internal fun cancelAbandonedTrips(now: Instant): Int {
@@ -132,11 +151,51 @@ class DemoShowcaseMaintenance(
         } ?: false
     }
 
+    internal fun ensureOneAssignedTrip(now: Instant): Boolean {
+        if (trips.countByStatus(TripStatus.ASSIGNED) > 0) return false
+        return tx.execute {
+            val freeDemoVehicles = ASSIGNED_PLATE_ORDER.mapNotNull { plate ->
+                vehicles.findForUpdateByPlateNumber(plate)?.takeIf { v ->
+                    v.status == VehicleStatus.AVAILABLE &&
+                        !trips.existsByVehiclePlateAndStatusIn(v.plateNumber, ACTIVE_STATUSES)
+                }
+            }
+            // Leave at least one vehicle AVAILABLE so dispatchers can still test Create Trip.
+            if (freeDemoVehicles.size < 2) return@execute false
+            val vehicle = freeDemoVehicles.first()
+            val trip = trips.save(
+                Trip(
+                    code = "TRP-DEMO-NEXT-" + CODE_FORMAT.format(now),
+                    origin = "Cikarang Dry Port, Bekasi",
+                    destination = "Pelabuhan Tanjung Priok, Jakarta Utara",
+                    vehiclePlate = vehicle.plateNumber,
+                    driverUsername = DEMO_DRIVER,
+                    status = TripStatus.ASSIGNED,
+                    etaMinutes = 55,
+                    trackingToken = trackingTokenService.generateToken(),
+                    trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+                )
+            )
+            vehicle.status = VehicleStatus.ON_TRIP
+            vehicles.save(vehicle)
+            auditService.record(
+                action = "TRIP_CREATED",
+                entityType = "TRIP",
+                entityId = trip.id?.toString(),
+                details = "Demo maintenance queued assigned trip ${trip.code}",
+                actorUsername = "demo-maintenance"
+            )
+            true
+        } ?: false
+    }
+
     companion object {
         const val ABANDONED_AFTER_HOURS = 20L
+        private const val LIVE_DEMO_STALE_MINUTES = 10L
         private const val DEMO_DRIVER = "demo_driver"
         private const val ROUTE_STEP_MINUTES = 5L
         private val DEMO_PLATES = listOf("B 9101 FLW", "B 9102 FLW", "B 9103 FLW")
+        private val ASSIGNED_PLATE_ORDER = listOf("B 9103 FLW", "B 9101 FLW", "B 9102 FLW")
         private val ACTIVE_STATUSES = listOf(TripStatus.ASSIGNED, TripStatus.IN_PROGRESS)
         private val CODE_FORMAT = DateTimeFormatter.ofPattern("yyMMdd-HHmm").withZone(ZoneOffset.UTC)
 

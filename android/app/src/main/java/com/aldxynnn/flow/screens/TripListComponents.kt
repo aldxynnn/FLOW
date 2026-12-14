@@ -114,24 +114,32 @@ internal fun TripListCard(
 
             HorizontalDivider(color = Border)
 
+            val etaDisplay = when (trip.status) {
+                "COMPLETED" -> "Delivered"
+                "CANCELLED" -> "Cancelled"
+                else -> "${trip.etaMinutes} min"
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TripMeta(
-                    label = "DRIVER",
-                    value = trip.driverUsername,
-                    modifier = Modifier.weight(1f)
-                )
+                if (role != "DRIVER") {
+                    TripMeta(
+                        label = "DRIVER",
+                        value = trip.driverUsername,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 TripMeta(
                     label = "VEHICLE",
                     value = trip.vehiclePlate,
                     modifier = Modifier.weight(1f)
                 )
                 TripMeta(
-                    label = "ETA",
-                    value = "${trip.etaMinutes} min",
-                    modifier = Modifier.weight(0.7f)
+                    label = if (trip.status == "COMPLETED" || trip.status == "CANCELLED") "OUTCOME" else "ETA",
+                    value = etaDisplay,
+                    modifier = Modifier.weight(if (role == "DRIVER") 0.85f else 0.7f)
                 )
             }
 
@@ -213,7 +221,9 @@ internal fun TripListStatusPill(status: String) {
 }
 
 @Composable
-fun EmptyState(role: String) {
+fun EmptyState(role: String, filter: String = "ALL") {
+    val filtered = filter != "ALL"
+    val filterLabel = filter.lowercase().replace('_', ' ')
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = FlowSurface,
@@ -232,7 +242,7 @@ fun EmptyState(role: String) {
                 )
                 Spacer(modifier = Modifier.width(7.dp))
                 Text(
-                    text = "TRIP BOARD",
+                    text = if (role == "DRIVER") "MY TRIPS" else "TRIP BOARD",
                     color = FlowGreenDark,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -241,17 +251,17 @@ fun EmptyState(role: String) {
             }
 
             Text(
-                text = "Nothing here yet",
+                text = if (filtered) "No $filterLabel trips" else "No trips yet",
                 color = FlowInk,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                text = if (role == "DRIVER") {
-                    "Wait for dispatch to assign your next trip."
-                } else {
-                    "Create your first operational record to start seeing live data."
+                text = when {
+                    filtered -> "Switch to another status tab or pull to refresh."
+                    role == "DRIVER" -> "Wait for dispatch to assign your next route."
+                    else -> "Create a trip to start dispatching vehicles."
                 },
                 color = Muted,
                 fontSize = 12.sp,

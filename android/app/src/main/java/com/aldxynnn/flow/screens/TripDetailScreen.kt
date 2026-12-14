@@ -178,7 +178,7 @@ fun TripDetailScreen(
             onBack = onBack
         )
 
-        TripDetailHeaderCard(trip = trip)
+        TripDetailHeaderCard(trip = trip, role = role)
 
         TripMapCard(
             trip = trip,
@@ -188,6 +188,7 @@ fun TripDetailScreen(
 
         TripStatusDetailsCard(
             trip = trip,
+            role = role,
             route = route,
             pendingOfflineCount = pendingOfflineCount
         )
@@ -347,7 +348,7 @@ private fun TripDetailTopBar(
 }
 
 @Composable
-private fun TripDetailHeaderCard(trip: Trip) {
+private fun TripDetailHeaderCard(trip: Trip, role: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = FlowSurface,
@@ -373,7 +374,11 @@ private fun TripDetailHeaderCard(trip: Trip) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "${trip.vehiclePlate}  •  ${trip.driverUsername}",
+                text = if (role == "DRIVER") {
+                    "Vehicle ${trip.vehiclePlate}"
+                } else {
+                    "${trip.vehiclePlate}  •  ${trip.driverUsername}"
+                },
                 color = Muted,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
@@ -385,6 +390,7 @@ private fun TripDetailHeaderCard(trip: Trip) {
 @Composable
 private fun TripStatusDetailsCard(
     trip: Trip,
+    role: String,
     route: TripRoute?,
     pendingOfflineCount: Int
 ) {
@@ -427,10 +433,19 @@ private fun TripStatusDetailsCard(
             TripDetailInfoLine(label = "Destination", value = trip.destination)
             TripDetailInfoDivider()
             TripDetailInfoLine(label = "Vehicle", value = trip.vehiclePlate)
+            if (role != "DRIVER") {
+                TripDetailInfoDivider()
+                TripDetailInfoLine(label = "Driver", value = trip.driverUsername)
+            }
             TripDetailInfoDivider()
-            TripDetailInfoLine(label = "Driver", value = trip.driverUsername)
-            TripDetailInfoDivider()
-            TripDetailInfoLine(label = "ETA", value = "${trip.etaMinutes} minutes")
+            TripDetailInfoLine(
+                label = "ETA",
+                value = if (trip.status == "COMPLETED" || trip.status == "CANCELLED") {
+                    "—"
+                } else {
+                    "${trip.etaMinutes} minutes"
+                }
+            )
             TripDetailInfoDivider()
             TripDetailInfoLine(
                 label = "Distance",

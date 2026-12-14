@@ -79,7 +79,7 @@ fun TripListScreen(
 
         if (visibleTrips.isEmpty()) {
             item {
-                EmptyState(role)
+                EmptyState(role = role, filter = filter)
             }
         } else {
             items(visibleTrips, key = { it.id }) { trip ->
@@ -158,7 +158,11 @@ private fun TripListHeaderCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (role == "DISPATCHER") "OPERATIONS" else "TRIPS",
+                            text = when (role) {
+                                "DRIVER" -> "MY TRIPS"
+                                "DISPATCHER" -> "OPERATIONS"
+                                else -> "TRIPS"
+                            },
                             color = FlowGreenDark,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -167,7 +171,11 @@ private fun TripListHeaderCard(
                     }
 
                     Text(
-                        text = if (role == "DISPATCHER") "Assignment board" else "Trip planning",
+                        text = when (role) {
+                            "DRIVER" -> "Assigned trips"
+                            "DISPATCHER" -> "Assignment board"
+                            else -> "Trip planning"
+                        },
                         color = FlowInk,
                         fontSize = 25.sp,
                         lineHeight = 30.sp,
@@ -175,7 +183,11 @@ private fun TripListHeaderCard(
                     )
 
                     Text(
-                        text = "Monitor every job with clear status and ownership.",
+                        text = when (role) {
+                            "DRIVER" -> "Start your route, share live GPS, and submit proof of delivery."
+                            "DISPATCHER" -> "Assign drivers and monitor active deliveries."
+                            else -> "Schedule routes and track fleet delivery progress."
+                        },
                         color = Muted,
                         fontSize = 12.sp,
                         lineHeight = 17.sp

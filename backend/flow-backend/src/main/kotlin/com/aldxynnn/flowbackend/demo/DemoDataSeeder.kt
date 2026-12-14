@@ -8,6 +8,9 @@ import com.aldxynnn.flowbackend.geofence.GeofenceZoneType
 import com.aldxynnn.flowbackend.pod.PodAuditRequest
 import com.aldxynnn.flowbackend.pod.PodVerificationRepository
 import com.aldxynnn.flowbackend.pod.PodVerificationService
+import com.aldxynnn.flowbackend.safety.DriverSafetyProfile
+import com.aldxynnn.flowbackend.safety.DriverSafetyProfileRepository
+import com.aldxynnn.flowbackend.safety.DriverSafetyService
 import com.aldxynnn.flowbackend.trip.PodStorageService
 import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
@@ -56,7 +59,8 @@ class DemoDataSeeder @Autowired constructor(
     private val geofenceService: GeofenceService? = null,
     private val podStorage: PodStorageService? = null,
     private val podVerificationRepository: PodVerificationRepository? = null,
-    private val podVerificationService: PodVerificationService? = null
+    private val podVerificationService: PodVerificationService? = null,
+    private val safetyProfiles: DriverSafetyProfileRepository? = null
 ) : ApplicationRunner {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -73,7 +77,9 @@ class DemoDataSeeder @Autowired constructor(
         seedDemoMaintenanceLog(seededVehicles.getValue("B 9102 FLW"), now)
         seedActiveTrip(now)
         seedCompletedTrip(now)
+        seedAssignedTrip(seededVehicles.getValue("B 9103 FLW"), now)
         seedDemoGeofences()
+        seedDemoSafetyProfiles(now)
         refreshExpiringTrackingTokensAndDemoPods(now)
     }
 
@@ -119,7 +125,8 @@ class DemoDataSeeder @Autowired constructor(
             "demo_admin" to Role.ADMIN,
             "demo_manager" to Role.FLEET_MANAGER,
             "demo_dispatcher" to Role.DISPATCHER,
-            "demo_driver" to Role.DRIVER
+            "demo_driver" to Role.DRIVER,
+            "demo_driver2" to Role.DRIVER
         )
         demoAccounts.forEach { (username, role) ->
             if (users.findByUsername(username) == null) {
@@ -353,6 +360,80 @@ class DemoDataSeeder @Autowired constructor(
         }
     }
 
+    private fun seedAssignedTrip(vehicle: Vehicle, now: Instant) {
+        val existing = trips.findByCode("TRP-DEMO-003")
+        if (existing != null) {
+            if (ensureFreshTrackingToken(existing, now)) {
+                trips.save(existing)
+            }
+            return
+        }
+        if (vehicle.status != VehicleStatus.AVAILABLE) {
+            return
+        }
+        trips.save(
+            Trip(
+                code = "TRP-DEMO-003",
+                origin = "Cikarang Dry Port, Bekasi",
+                destination = "Pelabuhan Tanjung Priok, Jakarta Utara",
+                vehiclePlate = vehicle.plateNumber,
+                driverUsername = "demo_driver",
+                status = TripStatus.ASSIGNED,
+                etaMinutes = 55,
+                trackingToken = trackingTokenService.generateToken(),
+                trackingTokenExpiresAt = trackingTokenService.defaultExpiry(now)
+            )
+        )
+        vehicle.status = VehicleStatus.ON_TRIP
+        vehicles.save(vehicle)
+    }
+
+    private fun seedDemoSafetyProfiles(now: Instant) {
+        val repo = safetyProfiles ?: return
+        val baselines = listOf(
+            DriverSafetyProfile(
+                driverUsername = "demo_driver",
+                safetyScore = DriverSafetyService.computeScore(1, 0, 0),
+                harshBrakingCount = 1,
+                rapidAccelerationCount = 0,
+                overspeedCount = 0,
+                totalTelemetryPings = 48L,
+                lastEventAt = now.minus(2, ChronoUnit.HOURS),
+                updatedAt = now.minus(5, ChronoUnit.MINUTES)
+            ),
+            DriverSafetyProfile(
+                driverUsername = "demo_driver2",
+                safetyScore = DriverSafetyService.computeScore(1, 1, 1),
+                harshBrakingCount = 1,
+                rapidAccelerationCount = 1,
+                overspeedCount = 1,
+                totalTelemetryPings = 34L,
+                lastEventAt = now.minus(5, ChronoUnit.HOURS),
+                updatedAt = now.minus(12, ChronoUnit.MINUTES)
+            )
+        )
+        baselines.forEach { baseline ->
+            val existing = repo.findById(baseline.driverUsername).orElse(null)
+            if (existing == null) {
+                repo.save(baseline)
+            } else if (
+                existing.totalTelemetryPings < DEMO_SAFETY_MIN_PINGS &&
+                existing.harshBrakingCount == 0 &&
+                existing.rapidAccelerationCount == 0 &&
+                existing.overspeedCount == 0
+            ) {
+                existing.safetyScore = baseline.safetyScore
+                existing.harshBrakingCount = baseline.harshBrakingCount
+                existing.rapidAccelerationCount = baseline.rapidAccelerationCount
+                existing.overspeedCount = baseline.overspeedCount
+                existing.totalTelemetryPings = baseline.totalTelemetryPings
+                existing.lastEventAt = baseline.lastEventAt
+                existing.updatedAt = baseline.updatedAt
+                repo.save(existing)
+            }
+        }
+    }
+
     /**
      * Keeps all showcase trips healthy across container redeploys:
      * - Extends expiring/expired public tracking tokens so demo links never return 410 Gone.
@@ -448,6 +529,7 @@ class DemoDataSeeder @Autowired constructor(
     companion object {
         const val DEMO_PASSWORD = "FlowDemo!2026"
         private const val TRACKING_RENEW_WINDOW_HOURS = 48L
+        private const val DEMO_SAFETY_MIN_PINGS = 10L
         private const val SAMPLE_POD_CLASSPATH = "demo/sample-pod-delivery.jpg"
     }
 }

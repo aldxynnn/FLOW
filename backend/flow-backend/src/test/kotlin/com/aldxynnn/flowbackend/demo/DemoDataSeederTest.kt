@@ -5,6 +5,8 @@ import com.aldxynnn.flowbackend.auth.User
 import com.aldxynnn.flowbackend.auth.UserRepository
 import com.aldxynnn.flowbackend.geofence.GeofenceService
 import com.aldxynnn.flowbackend.geofence.GeofenceZoneType
+import com.aldxynnn.flowbackend.safety.DriverSafetyProfile
+import com.aldxynnn.flowbackend.safety.DriverSafetyProfileRepository
 import com.aldxynnn.flowbackend.trip.TrackingTokenService
 import com.aldxynnn.flowbackend.trip.Trip
 import com.aldxynnn.flowbackend.trip.TripLocation
@@ -34,6 +36,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.security.crypto.password.PasswordEncoder
 import java.time.Instant
+import java.util.Optional
 import java.util.concurrent.atomic.AtomicLong
 
 @ExtendWith(MockitoExtension::class)
@@ -63,6 +66,9 @@ class DemoDataSeederTest {
     @Mock
     lateinit var geofenceService: GeofenceService
 
+    @Mock
+    lateinit var safetyProfiles: DriverSafetyProfileRepository
+
     private lateinit var seeder: DemoDataSeeder
 
     @BeforeEach
@@ -76,7 +82,8 @@ class DemoDataSeederTest {
             tripPods = tripPods,
             passwordEncoder = passwordEncoder,
             trackingTokenService = TrackingTokenService("test-jwt-secret-key-at-least-32-bytes-long-for-hmac"),
-            geofenceService = geofenceService
+            geofenceService = geofenceService,
+            safetyProfiles = safetyProfiles
         )
     }
 
@@ -119,14 +126,18 @@ class DemoDataSeederTest {
         `when`(tripPods.findByTripId(org.mockito.ArgumentMatchers.anyLong())).thenReturn(null)
         `when`(tripPods.save(any(TripPod::class.java))).thenAnswer { it.arguments[0] as TripPod }
 
+        `when`(safetyProfiles.findById(org.mockito.ArgumentMatchers.anyString())).thenReturn(Optional.empty())
+        `when`(safetyProfiles.save(any(DriverSafetyProfile::class.java))).thenAnswer { it.arguments[0] as DriverSafetyProfile }
+
         seeder.seedDemoData(Instant.parse("2026-12-03T00:00:00Z"))
 
-        verify(users, times(4)).save(any(User::class.java))
-        verify(vehicles, times(3)).save(any(Vehicle::class.java))
+        verify(users, times(5)).save(any(User::class.java))
+        verify(vehicles, times(4)).save(any(Vehicle::class.java)) // 3 seeded + B 9103 FLW marked ON_TRIP for TRP-DEMO-003
         verify(maintenanceLogs, times(1)).save(any(VehicleMaintenanceLog::class.java))
-        verify(trips, times(2)).save(any(Trip::class.java))
+        verify(trips, times(3)).save(any(Trip::class.java))
         verify(tripLocations, times(13)).save(any(TripLocation::class.java))
         verify(tripPods, times(1)).save(any(TripPod::class.java))
+        verify(safetyProfiles, times(2)).save(any(DriverSafetyProfile::class.java))
         verify(geofenceService, times(1)).seedGeofenceIfMissing(
             "Jakarta Logistics Hub",
             GeofenceZoneType.HUB,
@@ -174,10 +185,11 @@ class DemoDataSeederTest {
         `when`(users.findByUsername("demo_manager")).thenReturn(User(2L, "demo_manager", "h", Role.FLEET_MANAGER))
         `when`(users.findByUsername("demo_dispatcher")).thenReturn(User(3L, "demo_dispatcher", "h", Role.DISPATCHER))
         `when`(users.findByUsername("demo_driver")).thenReturn(User(4L, "demo_driver", "h", Role.DRIVER))
+        `when`(users.findByUsername("demo_driver2")).thenReturn(User(5L, "demo_driver2", "h", Role.DRIVER))
 
         `when`(vehicles.findByPlateNumber("B 9101 FLW")).thenReturn(Vehicle(10L, "B 9101 FLW", "Isuzu", "TRUCK", VehicleStatus.ON_TRIP))
         `when`(vehicles.findByPlateNumber("B 9102 FLW")).thenReturn(Vehicle(11L, "B 9102 FLW", "Mitsubishi", "VAN", VehicleStatus.AVAILABLE))
-        `when`(vehicles.findByPlateNumber("B 9103 FLW")).thenReturn(Vehicle(12L, "B 9103 FLW", "Hino", "TRUCK", VehicleStatus.AVAILABLE))
+        `when`(vehicles.findByPlateNumber("B 9103 FLW")).thenReturn(Vehicle(12L, "B 9103 FLW", "Hino", "TRUCK", VehicleStatus.ON_TRIP))
 
         `when`(maintenanceLogs.findAllByVehicleIdOrderByScheduledAtDesc(11L)).thenReturn(
             listOf(
@@ -208,9 +220,16 @@ class DemoDataSeederTest {
             trackingToken = "existing.token2",
             trackingTokenExpiresAt = futureExpiry
         )
+        val assignedTrip = Trip(
+            32L, "TRP-DEMO-003", "Cikarang", "Tanjung Priok", "B 9103 FLW", "demo_driver",
+            TripStatus.ASSIGNED,
+            trackingToken = "existing.token3",
+            trackingTokenExpiresAt = futureExpiry
+        )
         `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(activeTrip)
         `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(completedTrip)
-        `when`(trips.findAllByOrderByIdDesc()).thenReturn(listOf(activeTrip, completedTrip))
+        `when`(trips.findByCode("TRP-DEMO-003")).thenReturn(assignedTrip)
+        `when`(trips.findAllByOrderByIdDesc()).thenReturn(listOf(activeTrip, completedTrip, assignedTrip))
 
         `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(30L)).thenReturn(
             listOf(TripLocation(100L, 30L, -6.2, 106.8, now))
@@ -221,6 +240,12 @@ class DemoDataSeederTest {
         `when`(tripPods.findByTripId(31L)).thenReturn(
             TripPod(id = 40L, tripId = 31L, recipientName = "Hendra", submittedBy = "demo_driver", submittedAt = now)
         )
+        `when`(safetyProfiles.findById("demo_driver")).thenReturn(
+            Optional.of(DriverSafetyProfile("demo_driver", safetyScore = 96, harshBrakingCount = 1, totalTelemetryPings = 48L, updatedAt = now))
+        )
+        `when`(safetyProfiles.findById("demo_driver2")).thenReturn(
+            Optional.of(DriverSafetyProfile("demo_driver2", safetyScore = 88, harshBrakingCount = 1, rapidAccelerationCount = 1, overspeedCount = 1, totalTelemetryPings = 34L, updatedAt = now))
+        )
 
         seeder.seedDemoData(now)
 
@@ -230,6 +255,7 @@ class DemoDataSeederTest {
         verify(trips, never()).save(any(Trip::class.java))
         verify(tripLocations, never()).save(any(TripLocation::class.java))
         verify(tripPods, never()).save(any(TripPod::class.java))
+        verify(safetyProfiles, never()).save(any(DriverSafetyProfile::class.java))
     }
 
     @Test
@@ -254,9 +280,14 @@ class DemoDataSeederTest {
             31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver",
             TripStatus.COMPLETED, trackingToken = "tok2", trackingTokenExpiresAt = now.minusSeconds(3600)
         )
+        val trip3 = Trip(
+            32L, "TRP-DEMO-003", "Cikarang", "Tanjung Priok", "B 9103 FLW", "demo_driver",
+            TripStatus.ASSIGNED, trackingToken = "tok3", trackingTokenExpiresAt = expiringSoon
+        )
         `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(trip1)
         `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(trip2)
-        `when`(trips.findAllByOrderByIdDesc()).thenReturn(listOf(trip1, trip2))
+        `when`(trips.findByCode("TRP-DEMO-003")).thenReturn(trip3)
+        `when`(trips.findAllByOrderByIdDesc()).thenReturn(listOf(trip1, trip2, trip3))
         `when`(trips.save(any(Trip::class.java))).thenAnswer { it.arguments[0] as Trip }
         `when`(tripLocations.findAllByTripIdOrderByRecordedAtAsc(org.mockito.ArgumentMatchers.anyLong())).thenReturn(
             listOf(TripLocation(100L, 30L, -6.2, 106.8, now))
@@ -264,10 +295,14 @@ class DemoDataSeederTest {
         `when`(tripPods.findByTripId(31L)).thenReturn(
             TripPod(40L, 31L, "Hendra", submittedBy = "demo_driver", submittedAt = now)
         )
+        `when`(safetyProfiles.findById(org.mockito.ArgumentMatchers.anyString())).thenReturn(
+            Optional.of(DriverSafetyProfile("demo_driver", safetyScore = 96, harshBrakingCount = 1, totalTelemetryPings = 48L, updatedAt = now))
+        )
 
         seeder.seedDemoData(now)
 
         org.junit.jupiter.api.Assertions.assertTrue(trip1.trackingTokenExpiresAt!!.isAfter(now.plusSeconds(6 * 24 * 3600L)))
         org.junit.jupiter.api.Assertions.assertTrue(trip2.trackingTokenExpiresAt!!.isAfter(now.plusSeconds(6 * 24 * 3600L)))
+        org.junit.jupiter.api.Assertions.assertTrue(trip3.trackingTokenExpiresAt!!.isAfter(now.plusSeconds(6 * 24 * 3600L)))
     }
 }

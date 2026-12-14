@@ -33,7 +33,7 @@ fun DashboardScreen(
     val title = when (role) {
         "DRIVER" -> "Good to go, ${session?.username.orEmpty()}"
         "DISPATCHER" -> "Operations at a glance"
-        "FLEET_MANAGER" -> "Fleet command center"
+        "FLEET_MANAGER" -> "Fleet operations"
         "ADMIN" -> "Workspace overview"
         else -> "Overview"
     }
