@@ -708,16 +708,25 @@ class TripService @Autowired constructor(
         }
     }
 
-    private fun calculateTotalDistanceMeters(points: List<TripLocationResponse>): Double {
+    /**
+     * Sums haversine segments but skips physically impossible GPS jumps (multi-km
+     * teleports at an implied speed above [MAX_PLAUSIBLE_SPEED_KMH]). Such jumps come from
+     * cold GPS fixes, mock locations, or replayed pings from another device; counting them
+     * once turned a 150 km Jakarta–Bandung route into 28,000 km on the live demo.
+     */
+    internal fun calculateTotalDistanceMeters(points: List<TripLocationResponse>): Double {
         if (points.size < 2) return 0.0
         var total = 0.0
         for (i in 1 until points.size) {
-            total += GeoMath.haversineMeters(
-                points[i - 1].latitude,
-                points[i - 1].longitude,
-                points[i].latitude,
-                points[i].longitude
-            )
+            val prev = points[i - 1]
+            val curr = points[i]
+            val meters = GeoMath.haversineMeters(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
+            if (meters > JUMP_MIN_METERS) {
+                val seconds = (curr.recordedAt.toEpochMilli() - prev.recordedAt.toEpochMilli()) / 1000.0
+                val impliedKmh = if (seconds <= 0.0) Double.POSITIVE_INFINITY else (meters / 1000.0) / (seconds / 3600.0)
+                if (impliedKmh > MAX_PLAUSIBLE_SPEED_KMH) continue
+            }
+            total += meters
         }
         return total
     }
@@ -745,5 +754,11 @@ class TripService @Autowired constructor(
         private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
         private const val TRACKING_RENEW_WINDOW_HOURS = 24L
         const val MAX_POD_NOTES_LENGTH = 1000
+
+        /** Jumps shorter than this are treated as normal GPS jitter and always counted. */
+        private const val JUMP_MIN_METERS = 2_000.0
+
+        /** Highest believable ground speed for a delivery truck, with headroom for GPS error. */
+        private const val MAX_PLAUSIBLE_SPEED_KMH = 200.0
     }
 }

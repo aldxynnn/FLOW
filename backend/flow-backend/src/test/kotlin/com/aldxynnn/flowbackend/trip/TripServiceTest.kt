@@ -290,4 +290,24 @@ class TripServiceTest {
         assertEquals(listOf(106.8, -6.2), route.coordinates[0])
         assertTrue(route.totalDistanceMeters > 1000.0)
     }
+
+    @Test
+    fun `route distance ignores impossible GPS teleports but keeps long offline gaps`() {
+        val t0 = Instant.parse("2026-12-01T06:00:00Z")
+        val points = listOf(
+            // Jakarta, normal ~1.5 km hop in 2 minutes
+            TripLocationResponse(-6.2000, 106.8000, t0),
+            TripLocationResponse(-6.2100, 106.8100, t0.plusSeconds(120)),
+            // Teleport to Bandung 1 second later (~115 km) -> must be ignored
+            TripLocationResponse(-6.9175, 107.6191, t0.plusSeconds(121)),
+            // Teleport back to Jakarta 1 second later -> must be ignored
+            TripLocationResponse(-6.2110, 106.8110, t0.plusSeconds(122)),
+            // Legit offline gap: ~60 km after 2 hours (30 km/h) -> must be counted
+            TripLocationResponse(-6.3500, 107.3000, t0.plusSeconds(122 + 7200))
+        )
+
+        val meters = service.calculateTotalDistanceMeters(points)
+
+        assertTrue(meters in 50_000.0..70_000.0, "Expected ~57 km, got ${meters / 1000} km")
+    }
 }
