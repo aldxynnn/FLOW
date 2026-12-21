@@ -101,82 +101,121 @@ export function TripsPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-flow-muted" />
-            <input
-              type="text"
-              placeholder="Search code, driver, plate..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="rounded-xl border border-flow-border bg-white py-2 pl-9 pr-3 text-xs text-flow-ink focus:border-flow-green focus:outline-none"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-1 rounded-xl border border-flow-border bg-white p-1">
-            {(['ALL', 'IN_PROGRESS', 'ASSIGNED', 'COMPLETED', 'CANCELLED'] as const).map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    statusFilter === st
-                      ? 'bg-flow-green-soft text-flow-green-dark'
-                      : 'text-flow-muted hover:text-flow-ink'
-                  }`}
-                >
-                  {st.replace('_', ' ')}
-                </button>
-              )
-            )}
-          </div>
+    <div className="space-y-5">
+      {/* Header & Filter Bar */}
+      <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+            Dispatch &amp; Trips
+          </h1>
+          <p className="mt-0.5 text-xs text-diorama-muted">
+            Inspect active corridors, replay GPS trajectories with harsh-brake detection, and share customer tracking
+          </p>
         </div>
 
         {canCreateTrip(user?.role) && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-flow-green-dark"
+            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft"
           >
-            <Plus className="h-4 w-4" />
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-diorama-coral text-diorama-surface">
+              <Plus className="h-3 w-3" />
+            </span>
             New Trip
           </button>
         )}
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-diorama-muted" />
+          <input
+            type="text"
+            aria-label="Search trips"
+            placeholder="Search code, driver, plate..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-full border border-diorama-border bg-diorama-surface py-2 pl-10 pr-4 text-xs text-diorama-ink"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1 rounded-full border border-diorama-border bg-diorama-surface p-1">
+          {(['ALL', 'IN_PROGRESS', 'ASSIGNED', 'COMPLETED', 'CANCELLED'] as const).map(
+            (st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`rounded-full px-3 py-1 text-xs font-bold ${
+                  statusFilter === st
+                    ? 'bg-diorama-ink text-diorama-surface'
+                    : 'text-diorama-muted hover:text-diorama-ink'
+                }`}
+              >
+                {st.replace('_', ' ')}
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {tripsQuery.isError && (
+        <div
+          role="alert"
+          className="diorama-tile flex flex-wrap items-center justify-between gap-2 border border-diorama-danger/30 bg-diorama-danger-soft px-4 py-3 text-xs text-diorama-danger"
+        >
+          <span className="font-semibold">Unable to load trips list.</span>
+          <button
+            type="button"
+            onClick={() => void tripsQuery.refetch()}
+            className="rounded-full bg-diorama-danger px-3 py-1 font-bold text-diorama-surface"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div className="diorama-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
+            <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
                 <th className="px-4 py-3">Trip</th>
-                <th className="px-4 py-3">Route</th>
+                <th className="px-4 py-3">Corridor Route</th>
                 <th className="px-4 py-3">Driver &amp; Vehicle</th>
                 <th className="px-4 py-3">Status &amp; GPS</th>
                 <th className="px-4 py-3">Updated</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-flow-border-soft">
-              {filtered.length === 0 ? (
+            <tbody className="divide-y divide-diorama-divider">
+              {tripsQuery.isLoading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-flow-muted">
+                  <td colSpan={6} className="px-4 py-8 text-center text-diorama-muted">
+                    Loading trips…
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-diorama-muted">
                     No trips match the current filter.
                   </td>
                 </tr>
               ) : (
                 filtered.map((trip) => (
-                  <tr key={trip.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
+                  <tr key={trip.id} className="hover:bg-diorama-canvas">
+                    <td className="diorama-mono whitespace-nowrap px-4 py-3 font-extrabold text-diorama-ink">
+                      {trip.code}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-diorama-ink-soft">
                       {trip.origin} → {trip.destination}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-flow-ink">{trip.driverUsername}</div>
-                      <div className="text-[11px] text-flow-muted">{trip.vehiclePlate}</div>
+                      <div className="font-bold text-diorama-ink">{trip.driverUsername}</div>
+                      <span className="diorama-mono mt-0.5 inline-block rounded-full bg-diorama-apricot px-2 py-0.5 text-xs font-semibold text-diorama-coral-ink">
+                        {trip.vehiclePlate}
+                      </span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -184,7 +223,7 @@ export function TripsPage() {
                         <GpsSignalBadge trip={trip} nowMs={nowMs} />
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                    <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
                       {formatTimestamp(trip.lastLocationAt ?? trip.completedAt ?? trip.startedAt)}
                     </td>
                     <td className="px-4 py-3">
@@ -192,7 +231,7 @@ export function TripsPage() {
                         <button
                           type="button"
                           onClick={() => openTripDrawer(trip.id, 'route')}
-                          className="rounded-lg border border-flow-border bg-white px-2.5 py-1 font-semibold text-flow-ink hover:bg-flow-surface"
+                          className="rounded-full bg-diorama-ink px-3 py-1 font-bold text-diorama-surface hover:bg-diorama-ink-soft"
                         >
                           Inspect
                         </button>
@@ -200,7 +239,7 @@ export function TripsPage() {
                         <button
                           type="button"
                           onClick={() => void handleOpenCustomerView(trip)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1 font-semibold text-flow-green-dark hover:border-flow-green"
+                          className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-canvas px-3 py-1 font-bold text-diorama-coral-ink hover:bg-diorama-apricot"
                         >
                           <ExternalLink className="h-3 w-3" />
                           Open Customer View
@@ -217,7 +256,7 @@ export function TripsPage() {
                                   driverUsername: e.target.value
                                 })
                               }
-                              className="rounded-lg border border-flow-border bg-flow-surface px-2 py-1 text-xs"
+                              className="diorama-control border border-diorama-border bg-diorama-canvas px-2 py-1 text-xs font-semibold text-diorama-ink"
                             >
                               {drivers
                                 .filter((d) => d.enabled)
@@ -235,7 +274,7 @@ export function TripsPage() {
                                   reason: 'Cancelled from Web Console'
                                 })
                               }
-                              className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-100"
+                              className="rounded-full border border-diorama-danger/30 bg-diorama-danger-soft px-3 py-1 font-bold text-diorama-danger hover:opacity-90"
                             >
                               Cancel
                             </button>

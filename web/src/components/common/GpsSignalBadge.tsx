@@ -16,14 +16,14 @@ export function GpsSignalBadge({ trip, nowMs }: GpsSignalBadgeProps) {
 
   const badgeStyle =
     signal.state === 'fresh'
-      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      ? 'bg-diorama-mint-soft text-diorama-mint-ink border-diorama-mint/30'
       : signal.state === 'stale'
-        ? 'bg-amber-50 text-amber-800 border-amber-200'
-        : 'bg-red-50 text-red-800 border-red-200';
+        ? 'bg-diorama-amber-soft text-diorama-amber border-diorama-amber/30'
+        : 'bg-diorama-danger-soft text-diorama-danger border-diorama-danger/30';
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${badgeStyle}`}
+      className={`diorama-mono inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeStyle}`}
       data-testid="gps-signal-badge"
       data-signal-state={signal.state}
     >

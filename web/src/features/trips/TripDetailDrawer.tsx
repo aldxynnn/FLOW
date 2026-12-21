@@ -67,26 +67,27 @@ export function TripDetailDrawer() {
       onClick={(e) => {
         if (e.target === e.currentTarget) closeTripDrawer();
       }}
-      className="fixed inset-0 z-40 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
+      className="fixed inset-0 z-40 flex justify-end bg-diorama-ink/35 backdrop-blur-xs"
     >
-      <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-flow-border px-5 py-4">
+      <div className="flex h-full w-full max-w-2xl flex-col border-l border-diorama-border bg-diorama-surface shadow-lg">
+        <div className="flex items-start justify-between gap-3 border-b border-diorama-border px-5 py-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-bold text-flow-ink">
+              <h2 className="diorama-mono text-lg font-extrabold text-diorama-ink">
                 {trip ? trip.code : `Trip #${selectedTripId}`}
               </h2>
               {trip && <TripStatusBadge status={trip.status} />}
               {trip && <GpsSignalBadge trip={trip} />}
             </div>
             {trip && (
-              <p className="mt-1 text-xs text-flow-muted">
-                {trip.origin} → {trip.destination} • {trip.driverUsername} ({trip.vehiclePlate})
+              <p className="mt-1 text-xs text-diorama-muted">
+                {trip.origin} → {trip.destination} · {trip.driverUsername}{' '}
+                <span className="diorama-mono whitespace-nowrap">({trip.vehiclePlate})</span>
               </p>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {trip && (
               <button
                 type="button"
@@ -113,7 +114,7 @@ export function TripDetailDrawer() {
                     );
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs font-semibold text-flow-green-dark hover:border-flow-green"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-diorama-border bg-diorama-apricot px-3 py-1.5 text-xs font-bold text-diorama-coral-ink hover:bg-diorama-apricot-deep"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Open Customer View
@@ -123,14 +124,14 @@ export function TripDetailDrawer() {
               type="button"
               onClick={closeTripDrawer}
               aria-label="Close trip details"
-              className="rounded-lg p-1.5 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
+              className="rounded-full p-2 text-diorama-muted hover:bg-diorama-canvas hover:text-diorama-ink"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        <div className="flex gap-1 border-b border-flow-border bg-flow-surface px-5 pt-2">
+        <div className="flex gap-2 border-b border-diorama-border bg-diorama-canvas px-5 py-2.5">
           {tabs.map((tab) => {
             const active = selectedTripTab === tab.id;
             return (
@@ -138,10 +139,10 @@ export function TripDetailDrawer() {
                 key={tab.id}
                 type="button"
                 onClick={() => openTripDrawer(selectedTripId, tab.id)}
-                className={`rounded-t-lg px-3.5 py-2 text-xs font-semibold transition ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
                   active
-                    ? 'border border-b-white border-flow-border bg-white text-flow-green-dark'
-                    : 'text-flow-muted hover:text-flow-ink'
+                    ? 'bg-diorama-ink text-diorama-surface'
+                    : 'text-diorama-muted hover:bg-diorama-surface hover:text-diorama-ink'
                 }`}
               >
                 {tab.label}
@@ -154,23 +155,25 @@ export function TripDetailDrawer() {
           {selectedTripTab === 'route' && (
             <div className="space-y-4">
               {trip && (
-                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
-                  <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
-                    <div className="text-flow-muted">Started</div>
-                    <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
+                <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
+                  <div className="diorama-tile bg-diorama-canvas p-3">
+                    <div className="text-diorama-muted">Started</div>
+                    <div className="diorama-mono mt-0.5 font-bold text-diorama-ink">
                       {formatTimestamp(trip.startedAt)}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
-                    <div className="text-flow-muted">Completed</div>
-                    <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
+                  <div className="diorama-tile bg-diorama-canvas p-3">
+                    <div className="text-diorama-muted">Completed</div>
+                    <div className="diorama-mono mt-0.5 font-bold text-diorama-ink">
                       {formatTimestamp(trip.completedAt)}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
-                    <div className="text-flow-muted">ETA</div>
-                    <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
-                      {trip.etaMinutes} min
+                  <div className="diorama-tile bg-diorama-apricot p-3">
+                    <div className="text-diorama-muted">ETA</div>
+                    <div className="diorama-mono mt-0.5 font-extrabold text-diorama-coral-ink">
+                      {trip.status === 'COMPLETED'
+                        ? 'Delivered'
+                        : `${trip.etaMinutes} min`}
                     </div>
                   </div>
                 </div>
@@ -178,32 +181,33 @@ export function TripDetailDrawer() {
 
               {trip?.status === 'IN_PROGRESS' && (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-diorama-muted">
                     Live Position
                   </h3>
                   <LiveTrackingMap
                     trips={[trip]}
                     selectedTripId={trip.id}
                     heightClassName="h-[240px]"
+                    showTopControls={false}
                   />
                 </div>
               )}
 
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-diorama-muted">
                   Route History Playback
                 </h3>
                 {routeQuery.isLoading ? (
-                  <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
-                    Loading route history...
+                  <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
+                    Loading route history…
                   </div>
                 ) : routeQuery.isError ? (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-xs text-red-700">
-                    <div>Unable to load route history.</div>
+                  <div className="diorama-tile border border-diorama-danger/30 bg-diorama-danger-soft p-5 text-center text-xs text-diorama-danger">
+                    <div className="font-semibold">Unable to load route history.</div>
                     <button
                       type="button"
                       onClick={() => void routeQuery.refetch()}
-                      className="mt-2 rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-800 hover:bg-red-100"
+                      className="mt-2 rounded-full bg-diorama-danger px-3 py-1 font-bold text-diorama-surface"
                     >
                       Retry
                     </button>
@@ -211,7 +215,7 @@ export function TripDetailDrawer() {
                 ) : routeQuery.data ? (
                   <RoutePlaybackMap route={routeQuery.data} />
                 ) : (
-                  <div className="rounded-xl border border-dashed border-flow-border p-6 text-center text-xs text-flow-muted">
+                  <div className="diorama-tile border border-dashed border-diorama-border p-6 text-center text-xs text-diorama-muted">
                     Route data unavailable.
                   </div>
                 )}

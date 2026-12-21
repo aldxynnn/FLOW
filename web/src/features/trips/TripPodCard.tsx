@@ -67,8 +67,8 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
 
   if (podQuery.isLoading) {
     return (
-      <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
-        Loading Proof of Delivery...
+      <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
+        Loading Proof of Delivery…
       </div>
     );
   }
@@ -77,7 +77,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
     const isNotFound = podQuery.error instanceof ApiClientError && podQuery.error.status === 404;
     if (isNotFound) {
       return (
-        <div className="rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-sm text-flow-muted">
+        <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-sm text-diorama-muted">
           No Proof of Delivery has been submitted for this trip yet.
         </div>
       );
@@ -85,13 +85,13 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
     return (
       <div
         role="alert"
-        className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-xs text-red-800"
+        className="diorama-tile border border-diorama-danger/30 bg-diorama-danger-soft p-5 text-center text-xs text-diorama-danger"
       >
-        <div className="inline-flex items-center gap-1.5 font-semibold">
-          <AlertCircle className="h-4 w-4 text-red-600" />
+        <div className="inline-flex items-center gap-1.5 font-bold">
+          <AlertCircle className="h-4 w-4" />
           Unable to load Proof of Delivery
         </div>
-        <p className="mt-1 text-red-700">
+        <p className="mt-1">
           {podQuery.error instanceof Error
             ? podQuery.error.message
             : 'Unexpected error while loading delivery proof.'}
@@ -99,7 +99,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
         <button
           type="button"
           onClick={() => void podQuery.refetch()}
-          className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-800 hover:bg-red-100"
+          className="mt-3 rounded-full bg-diorama-danger px-3.5 py-1.5 font-bold text-diorama-surface"
         >
           Retry
         </button>
@@ -109,7 +109,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
 
   if (!podQuery.data) {
     return (
-      <div className="rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-sm text-flow-muted">
+      <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-sm text-diorama-muted">
         No Proof of Delivery has been submitted for this trip yet.
       </div>
     );
@@ -119,39 +119,39 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-flow-border bg-flow-surface p-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-flow-ink">
-          <PackageCheck className="h-4 w-4 text-flow-green" />
+      <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-4">
+        <div className="flex items-center gap-2 text-sm font-extrabold text-diorama-ink">
+          <PackageCheck className="h-4 w-4 text-diorama-mint-ink" />
           Delivery Confirmed
         </div>
 
         <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div>
-            <dt className="text-flow-muted">Recipient</dt>
-            <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-flow-ink">
-              <UserCheck className="h-3.5 w-3.5 text-flow-green" />
+            <dt className="text-diorama-muted">Recipient</dt>
+            <dd className="mt-0.5 flex items-center gap-1.5 font-bold text-diorama-ink">
+              <UserCheck className="h-3.5 w-3.5 text-diorama-mint-ink" />
               {pod.recipientName}
             </dd>
           </div>
           <div>
-            <dt className="text-flow-muted">Submitted By / At</dt>
-            <dd className="mt-0.5 font-medium text-flow-ink tabular-nums">
-              {pod.submittedBy} • {formatTimestamp(pod.submittedAt)}
+            <dt className="text-diorama-muted">Submitted By / At</dt>
+            <dd className="diorama-mono mt-0.5 font-semibold text-diorama-ink">
+              {pod.submittedBy} · {formatTimestamp(pod.submittedAt)}
             </dd>
           </div>
           {pod.latitude !== null && pod.longitude !== null && (
             <div>
-              <dt className="text-flow-muted">POD Coordinates</dt>
-              <dd className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-medium text-flow-ink tabular-nums">
-                <MapPin className="h-3.5 w-3.5 text-flow-green" />
+              <dt className="text-diorama-muted">POD Coordinates</dt>
+              <dd className="diorama-mono mt-0.5 flex items-center gap-1 font-semibold text-diorama-ink">
+                <MapPin className="h-3.5 w-3.5 text-diorama-coral" />
                 {pod.latitude.toFixed(5)}, {pod.longitude.toFixed(5)}
               </dd>
             </div>
           )}
           {pod.notes && (
             <div className="sm:col-span-2">
-              <dt className="text-flow-muted">Delivery Notes</dt>
-              <dd className="mt-0.5 rounded-lg border border-flow-border-soft bg-white p-2.5 text-flow-ink">
+              <dt className="text-diorama-muted">Delivery Notes</dt>
+              <dd className="diorama-control mt-1 border border-diorama-border bg-diorama-surface p-2.5 text-diorama-ink">
                 {pod.notes}
               </dd>
             </div>
@@ -164,25 +164,25 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
       )}
 
       {pod.hasPhoto && (
-        <div className="space-y-2 rounded-xl border border-flow-border bg-white p-3">
+        <div className="diorama-tile space-y-2 border border-diorama-border bg-diorama-surface p-3.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-flow-ink">
-              <Camera className="h-3.5 w-3.5 text-flow-green" />
+            <span className="inline-flex items-center gap-1.5 font-bold text-diorama-ink">
+              <Camera className="h-3.5 w-3.5 text-diorama-coral-ink" />
               POD Photo
             </span>
-            <span className="text-flow-muted tabular-nums">
-              {pod.photoContentType ?? 'image'} • {formatBytes(pod.photoSizeBytes)}
+            <span className="diorama-mono text-diorama-muted">
+              {pod.photoContentType ?? 'image'} · {formatBytes(pod.photoSizeBytes)}
             </span>
           </div>
 
           {photoLoading && (
-            <div className="rounded-lg bg-flow-surface p-8 text-center text-xs text-flow-muted">
-              Loading photo...
+            <div className="diorama-control bg-diorama-canvas p-8 text-center text-xs text-diorama-muted">
+              Loading photo…
             </div>
           )}
 
           {photoError && (
-            <div className="rounded-lg bg-red-50 p-4 text-center text-xs text-red-700">
+            <div className="diorama-control bg-diorama-danger-soft p-4 text-center text-xs text-diorama-danger">
               {photoError}
             </div>
           )}
@@ -191,7 +191,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
             <img
               src={photoUrl}
               alt={`Proof of delivery for trip #${tripId}`}
-              className="max-h-80 w-full rounded-lg border border-flow-border-soft bg-flow-surface object-contain"
+              className="diorama-control max-h-80 w-full border border-diorama-divider bg-diorama-canvas object-contain"
             />
           )}
         </div>

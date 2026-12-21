@@ -13,15 +13,15 @@ export function ConnectionBadge({
   onReconnect
 }: ConnectionBadgeProps) {
   const styles: Record<WsConnectionStatus, string> = {
-    online: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    reconnecting: 'border-amber-200 bg-amber-50 text-amber-800',
-    offline: 'border-red-200 bg-red-50 text-red-800'
+    online: 'border-diorama-mint/30 bg-diorama-mint-soft text-diorama-mint-ink',
+    reconnecting: 'border-diorama-amber/30 bg-diorama-amber-soft text-diorama-amber',
+    offline: 'border-diorama-danger/30 bg-diorama-danger-soft text-diorama-danger'
   };
 
   const dotStyles: Record<WsConnectionStatus, string> = {
-    online: 'bg-emerald-500 animate-pulse',
-    reconnecting: 'bg-amber-500 animate-pulse',
-    offline: 'bg-red-500'
+    online: 'bg-diorama-mint',
+    reconnecting: 'bg-diorama-amber',
+    offline: 'bg-diorama-danger'
   };
 
   const label =
@@ -33,7 +33,7 @@ export function ConnectionBadge({
 
   return (
     <div
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums ${styles[status]}`}
+      className={`diorama-mono inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${styles[status]}`}
       data-testid="connection-badge"
     >
       <span className={`h-2 w-2 rounded-full ${dotStyles[status]}`} />
@@ -43,7 +43,8 @@ export function ConnectionBadge({
           type="button"
           onClick={onReconnect}
           title="Reconnect WebSocket"
-          className="ml-0.5 rounded-full p-0.5 hover:bg-black/5"
+          aria-label="Reconnect WebSocket"
+          className="ml-0.5 rounded-full p-0.5 hover:bg-diorama-ink/10"
         >
           <RefreshCw className="h-3 w-3" />
         </button>

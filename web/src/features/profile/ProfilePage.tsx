@@ -24,26 +24,29 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="max-w-lg rounded-2xl border border-flow-border bg-white p-6 shadow-xs">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-flow-green-soft text-flow-green-dark">
+    <div className="diorama-card max-w-lg p-6">
+      <div className="flex items-center gap-3.5">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-diorama-apricot text-diorama-coral-ink">
           <ShieldCheck className="h-6 w-6" />
         </div>
         <div>
-          <h2 className="text-base font-bold text-flow-ink">{user?.username}</h2>
-          <p className="text-xs font-semibold text-flow-green">{user?.role}</p>
+          <h1 className="text-lg font-extrabold text-diorama-ink">{user?.username}</h1>
+          <p className="diorama-mono text-xs font-bold text-diorama-coral-ink">
+            {user?.role}
+          </p>
         </div>
       </div>
 
-      <p className="mt-4 text-xs text-flow-muted">
-        Your session uses short-lived JWT access tokens with automatic refresh token rotation.
+      <p className="diorama-tile mt-5 border border-diorama-divider bg-diorama-canvas p-3.5 text-xs text-diorama-ink-soft">
+        Your session uses short-lived JWT access tokens with automatic refresh token rotation
+        and WebSocket ticket exchange.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2.5">
         <button
           type="button"
           onClick={() => void handleLogout(false)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-flow-border bg-white px-4 py-2 text-xs font-semibold text-flow-ink hover:bg-flow-surface"
+          className="inline-flex items-center gap-1.5 rounded-full border border-diorama-border bg-diorama-surface px-4 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-canvas"
         >
           <LogOut className="h-3.5 w-3.5" />
           Sign out this device
@@ -52,7 +55,7 @@ export function ProfilePage() {
         <button
           type="button"
           onClick={() => void handleLogout(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+          className="inline-flex items-center gap-1.5 rounded-full bg-diorama-danger px-4 py-2 text-xs font-bold text-diorama-surface hover:opacity-90"
         >
           <LogOut className="h-3.5 w-3.5" />
           Sign out all devices

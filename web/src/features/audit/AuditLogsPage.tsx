@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ChevronLeft,
   ChevronRight,
+  Link2,
   Lock,
   RefreshCw,
   ShieldAlert,
@@ -27,7 +28,8 @@ export function AuditLogsPage() {
   const [entityType, setEntityType] = useState('');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(25);
-  const [verification, setVerification] = useState<AuditChainVerificationResponse | null>(null);
+  const [verification, setVerification] =
+    useState<AuditChainVerificationResponse | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const allowed = canViewAuditLogs(user?.role);
@@ -53,17 +55,21 @@ export function AuditLogsPage() {
     },
     onError: (err) => {
       setVerifyError(
-        err instanceof Error ? err.message : 'Unable to verify cryptographic audit chain'
+        err instanceof Error
+          ? err.message
+          : 'Unable to verify cryptographic audit chain'
       );
     }
   });
 
   if (!allowed) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
-        <ShieldAlert className="h-8 w-8 text-red-600" />
-        <h2 className="mt-2 text-sm font-bold text-red-900">Access Restricted</h2>
-        <p className="mt-1 text-xs text-red-700">
+      <div className="diorama-card flex flex-col items-center justify-center border-diorama-danger/30 bg-diorama-danger-soft p-8 text-center">
+        <ShieldAlert className="h-8 w-8 text-diorama-danger" />
+        <h2 className="mt-2 text-base font-extrabold text-diorama-ink">
+          Access Restricted
+        </h2>
+        <p className="mt-1 text-xs text-diorama-danger">
           Audit logs are restricted to ADMIN and FLEET_MANAGER roles.
         </p>
       </div>
@@ -74,21 +80,22 @@ export function AuditLogsPage() {
   const items = data?.items ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* Cryptographic Ledger Command Card */}
+      <div className="diorama-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-flow-ink">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
                 Security &amp; Operations Audit Ledger
-              </h2>
-              <span className="inline-flex items-center gap-1 rounded-full border border-flow-border bg-flow-surface px-2 py-0.5 text-[10px] font-semibold text-flow-muted">
-                <Lock className="h-3 w-3 text-flow-green" />
+              </h1>
+              <span className="diorama-mono inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-apricot px-3 py-0.5 text-xs font-bold text-diorama-coral-ink">
+                <Lock className="h-3 w-3" />
                 SHA-256 Hash-Chained
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-flow-muted">
-              Tamper-evident ledger chaining every critical dispatch, geofence, and POD audit event.
+            <p className="mt-1 text-xs text-diorama-muted">
+              Tamper-evident ledger cryptographically chaining every dispatch, geofence, and POD audit event.
             </p>
           </div>
 
@@ -96,12 +103,12 @@ export function AuditLogsPage() {
             type="button"
             onClick={() => verifyMutation.mutate()}
             disabled={verifyMutation.isPending}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-flow-green bg-flow-green px-3 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-flow-green-dark disabled:opacity-60"
+            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-60"
           >
             {verifyMutation.isPending ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-diorama-coral" />
             ) : (
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <ShieldCheck className="h-3.5 w-3.5 text-diorama-mint" />
             )}
             {verifyMutation.isPending ? 'Verifying Chain...' : 'Verify Ledger Integrity'}
           </button>
@@ -110,10 +117,10 @@ export function AuditLogsPage() {
         {verifyError && (
           <div
             role="alert"
-            className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+            className="diorama-tile mt-4 flex items-center gap-2 border border-diorama-danger/30 bg-diorama-danger-soft px-3.5 py-2.5 text-xs text-diorama-danger"
           >
-            <ShieldX className="h-4 w-4 shrink-0 text-red-600" />
-            <span>{verifyError}</span>
+            <ShieldX className="h-4 w-4 shrink-0" />
+            <span className="font-semibold">{verifyError}</span>
           </div>
         )}
 
@@ -121,36 +128,36 @@ export function AuditLogsPage() {
           <div
             role="status"
             data-testid="audit-chain-verification-badge"
-            className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+            className={`diorama-tile mt-4 flex flex-wrap items-center justify-between gap-3 border px-4 py-3 text-xs ${
               verification.valid
-                ? 'border-emerald-200 bg-emerald-50/80 text-emerald-950'
-                : 'border-red-200 bg-red-50 text-red-950'
+                ? 'border-diorama-mint/40 bg-diorama-mint-soft text-diorama-mint-ink'
+                : 'border-diorama-danger/40 bg-diorama-danger-soft text-diorama-danger'
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               {verification.valid ? (
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
+                <ShieldCheck className="h-5 w-5 shrink-0" />
               ) : (
-                <ShieldX className="h-4 w-4 shrink-0 text-red-600" />
+                <ShieldX className="h-5 w-5 shrink-0" />
               )}
               <div>
-                <div className="font-bold">
+                <div className="text-sm font-extrabold">
                   {verification.valid
                     ? 'Cryptographic Chain Verified — Zero Tampering Detected'
                     : `Integrity Breach Detected at Record #${verification.firstBrokenRecordId ?? 'unknown'}`}
                 </div>
-                <div className="mt-0.5 text-[11px] opacity-85 tabular-nums">
+                <div className="diorama-mono mt-0.5 text-xs opacity-90">
                   {verification.totalRecordsChecked} record
-                  {verification.totalRecordsChecked === 1 ? '' : 's'} checked • Verified{' '}
+                  {verification.totalRecordsChecked === 1 ? '' : 's'} checked · Verified{' '}
                   {formatTimestamp(verification.verifiedAt)}
-                  {verification.failureReason ? ` • ${verification.failureReason}` : ''}
+                  {verification.failureReason ? ` · ${verification.failureReason}` : ''}
                 </div>
               </div>
             </div>
             {verification.latestEntryHash && (
               <div
                 title={verification.latestEntryHash}
-                className="rounded-lg border border-current/15 bg-white/80 px-2.5 py-1 font-mono text-[11px] font-semibold"
+                className="diorama-mono rounded-full bg-diorama-ink px-3 py-1 text-xs font-bold text-diorama-surface"
               >
                 HEAD {shortHash(verification.latestEntryHash)}
               </div>
@@ -158,36 +165,39 @@ export function AuditLogsPage() {
           </div>
         )}
 
-        <div className="mt-3 grid gap-3 text-xs sm:grid-cols-4">
+        <div className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
           <input
             type="text"
+            aria-label="Filter actor username"
             placeholder="Filter actor username..."
             value={actorUsername}
             onChange={(e) => {
               setActorUsername(e.target.value);
               setPage(0);
             }}
-            className="rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
           />
           <input
             type="text"
+            aria-label="Filter action"
             placeholder="Action (e.g. TRIP_ASSIGNED)"
             value={action}
             onChange={(e) => {
               setAction(e.target.value);
               setPage(0);
             }}
-            className="rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
           />
           <input
             type="text"
+            aria-label="Filter entity type"
             placeholder="Entity (e.g. TRIP, VEHICLE)"
             value={entityType}
             onChange={(e) => {
               setEntityType(e.target.value);
               setPage(0);
             }}
-            className="rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
           />
           <select
             value={size}
@@ -196,7 +206,7 @@ export function AuditLogsPage() {
               setPage(0);
             }}
             aria-label="Page size"
-            className="rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 font-semibold text-diorama-ink"
           >
             <option value={25}>25 per page</option>
             <option value={50}>50 per page</option>
@@ -208,9 +218,9 @@ export function AuditLogsPage() {
       {auditQuery.isError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800"
+          className="diorama-tile flex flex-wrap items-center justify-between gap-2 border border-diorama-danger/30 bg-diorama-danger-soft px-4 py-3 text-xs text-diorama-danger"
         >
-          <span>
+          <span className="font-semibold">
             {auditQuery.error instanceof Error
               ? auditQuery.error.message
               : 'Unable to load audit logs.'}
@@ -218,44 +228,45 @@ export function AuditLogsPage() {
           <button
             type="button"
             onClick={() => void auditQuery.refetch()}
-            className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-900 hover:bg-red-100"
+            className="rounded-full bg-diorama-danger px-3 py-1 font-bold text-diorama-surface"
           >
             Retry
           </button>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
+      {/* SHA-256 Chain Table */}
+      <div className="diorama-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
+            <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
                 <th className="px-4 py-3">Timestamp</th>
                 <th className="px-4 py-3">Actor</th>
                 <th className="px-4 py-3">Action</th>
                 <th className="px-4 py-3">Entity</th>
                 <th className="px-4 py-3">Details</th>
-                <th className="px-4 py-3">SHA-256 Digest</th>
+                <th className="px-4 py-3">SHA-256 Chain Link</th>
                 <th className="px-4 py-3">IP</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-flow-border-soft">
+            <tbody className="divide-y divide-diorama-divider">
               {auditQuery.isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-flow-muted">
-                    Loading audit logs...
+                  <td colSpan={7} className="px-4 py-8 text-center text-diorama-muted">
+                    Loading cryptographic audit ledger…
                   </td>
                 </tr>
               ) : auditQuery.isError ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-red-700">
+                  <td colSpan={7} className="px-4 py-8 text-center text-diorama-danger">
                     Failed to load audit records.
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-flow-muted">
-                    No audit records found.
+                  <td colSpan={7} className="px-4 py-8 text-center text-diorama-muted">
+                    No audit records match your filter.
                   </td>
                 </tr>
               ) : (
@@ -269,46 +280,52 @@ export function AuditLogsPage() {
                       key={log.id}
                       className={
                         isBrokenRow
-                          ? 'bg-red-50/90 hover:bg-red-100/70'
-                          : 'hover:bg-flow-surface/70'
+                          ? 'bg-diorama-danger-soft'
+                          : 'hover:bg-diorama-canvas'
                       }
                     >
-                      <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                      <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
                         {formatTimestamp(log.createdAt)}
                       </td>
                       <td className="px-4 py-3">
-                        <span className="font-semibold text-flow-ink">{log.actorUsername}</span>
+                        <span className="font-bold text-diorama-ink">
+                          {log.actorUsername}
+                        </span>
                         {log.actorRole && (
-                          <span className="ml-1.5 rounded bg-flow-surface px-1.5 py-0.5 text-[10px] font-medium text-flow-muted">
+                          <span className="ml-1.5 rounded-full bg-diorama-canvas px-2 py-0.5 text-xs font-semibold text-diorama-muted">
                             {log.actorRole}
                           </span>
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-semibold text-flow-green-dark">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="diorama-mono font-bold text-diorama-coral-ink">
                             {log.action}
                           </span>
                           {log.criticalEvent && (
-                            <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-800">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-diorama-mint-soft px-2 py-0.5 text-xs font-bold text-diorama-mint-ink">
+                              <Link2 className="h-3 w-3" />
                               Chained
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-flow-ink-soft">
+                      <td className="diorama-mono px-4 py-3 text-diorama-ink-soft">
                         {log.entityType}
                         {log.entityId ? ` #${log.entityId}` : ''}
                       </td>
-                      <td className="max-w-md px-4 py-3 text-flow-ink-soft">
+                      <td className="max-w-md px-4 py-3 text-diorama-ink-soft">
                         {log.details ?? '—'}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-flow-muted">
-                        <span title={log.entryHash ?? undefined}>
+                      <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-ink-soft">
+                        <span
+                          title={log.entryHash ?? undefined}
+                          className="rounded-full border border-diorama-border bg-diorama-canvas px-2.5 py-0.5 text-xs"
+                        >
                           {shortHash(log.entryHash)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-flow-muted">
+                      <td className="diorama-mono px-4 py-3 text-diorama-muted">
                         {log.ipAddress ?? '—'}
                       </td>
                     </tr>
@@ -320,16 +337,17 @@ export function AuditLogsPage() {
         </div>
 
         {data && (
-          <div className="flex items-center justify-between border-t border-flow-border-soft bg-flow-surface px-4 py-3 text-xs text-flow-muted">
-            <span className="tabular-nums">
-              Page {data.page + 1} of {Math.max(1, data.totalPages)} ({data.totalElements} records)
+          <div className="flex items-center justify-between border-t border-diorama-divider bg-diorama-canvas px-4 py-3 text-xs text-diorama-muted">
+            <span className="diorama-mono">
+              Page {data.page + 1} of {Math.max(1, data.totalPages)} ({data.totalElements}{' '}
+              records)
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={page <= 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-white px-2.5 py-1 font-medium text-flow-ink disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-surface px-3 py-1 font-bold text-diorama-ink disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 Prev
@@ -338,7 +356,7 @@ export function AuditLogsPage() {
                 type="button"
                 disabled={page + 1 >= data.totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-white px-2.5 py-1 font-medium text-flow-ink disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-surface px-3 py-1 font-bold text-diorama-ink disabled:opacity-40"
               >
                 Next
                 <ChevronRight className="h-3.5 w-3.5" />

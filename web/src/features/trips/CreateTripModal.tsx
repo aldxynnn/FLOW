@@ -33,7 +33,7 @@ export function CreateTripModal({
       void queryClient.invalidateQueries({ queryKey: ['trips'] });
       void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
-      addToast(`Trip ${created.code} created`, 'success');
+      addToast(`Trip ${created.code} dispatched`, 'success');
       setOrigin('');
       setDestination('');
       onClose();
@@ -76,54 +76,56 @@ export function CreateTripModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-diorama-ink/40 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-md rounded-2xl border border-flow-border bg-white p-5 shadow-xl">
-        <div className="flex items-center justify-between border-b border-flow-border-soft pb-3">
-          <h3 className="text-base font-bold text-flow-ink">Create New Trip</h3>
+      <div className="diorama-float w-full max-w-md p-6">
+        <div className="flex items-center justify-between border-b border-diorama-divider pb-3">
+          <h3 className="text-base font-extrabold text-diorama-ink">
+            Dispatch New Corridor
+          </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
+            className="rounded-full p-1.5 text-diorama-muted hover:bg-diorama-canvas hover:text-diorama-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5 text-xs">
-          <label className="block font-semibold text-flow-ink-soft">
-            Origin
+          <label className="block font-bold text-diorama-ink-soft">
+            Origin Port / Hub
             <input
               type="text"
               required
               value={origin}
               onChange={(e) => setOrigin(e.target.value)}
-              placeholder="Warehouse A, Jakarta"
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2 text-sm text-flow-ink"
+              placeholder="Tanjung Priok Port, Jakarta Utara"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
             />
           </label>
 
-          <label className="block font-semibold text-flow-ink-soft">
-            Destination
+          <label className="block font-bold text-diorama-ink-soft">
+            Destination Warehouse
             <input
               type="text"
               required
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
-              placeholder="Hub Bandung"
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2 text-sm text-flow-ink"
+              placeholder="Cikarang Industrial Hub, Dock B4"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
             />
           </label>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="block font-semibold text-flow-ink-soft">
+            <label className="block font-bold text-diorama-ink-soft">
               Vehicle
               <select
                 required
                 value={vehiclePlate || availableVehicles[0]?.plateNumber || ''}
                 onChange={(e) => setVehiclePlate(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2 text-sm text-flow-ink"
+                className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
               >
                 {availableVehicles.length === 0 ? (
                   <option value="">No available vehicles</option>
@@ -137,13 +139,13 @@ export function CreateTripModal({
               </select>
             </label>
 
-            <label className="block font-semibold text-flow-ink-soft">
+            <label className="block font-bold text-diorama-ink-soft">
               Driver
               <select
                 required
                 value={driverUsername || activeDrivers[0]?.username || ''}
                 onChange={(e) => setDriverUsername(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2 text-sm text-flow-ink"
+                className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
               >
                 {activeDrivers.length === 0 ? (
                   <option value="">No active drivers</option>
@@ -158,14 +160,14 @@ export function CreateTripModal({
             </label>
           </div>
 
-          <label className="block font-semibold text-flow-ink-soft">
+          <label className="block font-bold text-diorama-ink-soft">
             ETA (minutes)
             <input
               type="number"
               min={0}
               value={etaMinutes}
               onChange={(e) => setEtaMinutes(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2 text-sm text-flow-ink"
+              className="diorama-control diorama-mono mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
             />
           </label>
 
@@ -173,16 +175,20 @@ export function CreateTripModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-flow-border px-4 py-2 text-xs font-semibold text-flow-ink-soft hover:bg-flow-surface"
+              className="rounded-full border border-diorama-border px-4 py-2 text-xs font-bold text-diorama-ink-soft hover:bg-diorama-canvas"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={mutation.isPending || availableVehicles.length === 0 || activeDrivers.length === 0}
-              className="rounded-xl bg-flow-green px-4 py-2 text-xs font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
+              disabled={
+                mutation.isPending ||
+                availableVehicles.length === 0 ||
+                activeDrivers.length === 0
+              }
+              className="diorama-dark-pill px-5 py-2 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
             >
-              {mutation.isPending ? 'Creating...' : 'Create Trip'}
+              {mutation.isPending ? 'Dispatching...' : 'Create Trip'}
             </button>
           </div>
         </form>

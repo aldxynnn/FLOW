@@ -2,23 +2,55 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme {
-  --color-flow-green: #0b7a55;
-  --color-flow-green-dark: #07583e;
-  --color-flow-green-soft: #e3f2ec;
-  --color-flow-green-pale: #f0f7f3;
-  --color-flow-ink: #112f25;
-  --color-flow-ink-soft: #385149;
-  --color-flow-muted: #66756e;
-  --color-flow-quiet: #87958e;
-  --color-flow-bg: #f4f7f5;
-  --color-flow-surface: #f8faf9;
-  --color-flow-border: #d9e3de;
-  --color-flow-border-soft: #e8eeeb;
-  --color-flow-danger: #b42318;
-  --color-flow-danger-soft: #feefeb;
-  --color-flow-warning: #8b6200;
-  --color-flow-warning-soft: #fff4db;
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Cargo Diorama v3.0 Semantic Palette */
+  --color-diorama-canvas: #f7f3ee;
+  --color-diorama-surface: #fffdfb;
+  --color-diorama-apricot: #fff2e8;
+  --color-diorama-apricot-deep: #ffe3d0;
+  --color-diorama-coral: #f94119;
+  --color-diorama-coral-ink: #c72e0c;
+  --color-diorama-ink: #141210;
+  --color-diorama-ink-soft: #463f3a;
+  --color-diorama-muted: #6b625b;
+  --color-diorama-border: #e9e1d8;
+  --color-diorama-divider: #f1eae2;
+  --color-diorama-mint: #00c27c;
+  --color-diorama-mint-ink: #007a4e;
+  --color-diorama-mint-soft: #e8faf2;
+  --color-diorama-amber: #9a5b00;
+  --color-diorama-amber-soft: #fef4e2;
+  --color-diorama-danger: #b42318;
+  --color-diorama-danger-soft: #feeceb;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii tokens (4-step Cargo Diorama shape language) */
+  --radius-control: 10px;
+  --radius-tile: 16px;
+  --radius-card: 24px;
+  --radius-pill: 9999px;
+
+  /* Warm Espresso Ambient Shadows */
+  --shadow-diorama-sm: 0 2px 10px -2px rgba(20, 18, 16, 0.06), 0 1px 2px rgba(20, 18, 16, 0.04);
+  --shadow-diorama-float: 0 14px 34px -10px rgba(20, 18, 16, 0.14), 0 4px 12px -4px rgba(20, 18, 16, 0.08);
+  --shadow-diorama-dark: 0 12px 28px -8px rgba(20, 18, 16, 0.34);
+
+  /* Motion */
+  --ease-diorama: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root {
+  --diorama-canvas: var(--color-diorama-canvas);
+  --diorama-surface: var(--color-diorama-surface);
+  --diorama-apricot: var(--color-diorama-apricot);
+  --diorama-coral: var(--color-diorama-coral);
+  --diorama-coral-ink: var(--color-diorama-coral-ink);
+  --diorama-ink: var(--color-diorama-ink);
+  --diorama-mint: var(--color-diorama-mint);
+  --diorama-mint-ink: var(--color-diorama-mint-ink);
+  --diorama-border: var(--color-diorama-border);
 }
 
 @layer base {
@@ -26,7 +58,109 @@
   body {
     min-height: 100%;
     font-family: var(--font-sans);
-    background-color: var(--color-flow-bg);
-    color: var(--color-flow-ink);
+    background-color: var(--color-diorama-canvas);
+    color: var(--color-diorama-ink);
+    font-feature-settings: "cv02", "cv03", "cv04";
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-diorama);
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-diorama-coral);
+    outline-offset: 2px;
+  }
+}
+
+/* Cargo Diorama reusable surface primitives (single source of shape & depth) */
+.diorama-card {
+  background-color: var(--color-diorama-surface);
+  border: 1px solid var(--color-diorama-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-diorama-sm);
+}
+
+.diorama-float {
+  background-color: var(--color-diorama-surface);
+  border: 1px solid var(--color-diorama-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-diorama-float);
+}
+
+.diorama-pill {
+  background-color: var(--color-diorama-surface);
+  border: 1px solid var(--color-diorama-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-diorama-float);
+}
+
+.diorama-dark-pill {
+  background-color: var(--color-diorama-ink);
+  color: var(--color-diorama-surface);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-diorama-dark);
+}
+
+.diorama-tile {
+  border-radius: var(--radius-tile);
+}
+
+.diorama-control {
+  border-radius: var(--radius-control);
+}
+
+.diorama-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* MapLibre warm ceramic control polish */
+.maplibregl-map .maplibregl-ctrl-group {
+  background: var(--color-diorama-surface);
+  border: 1px solid var(--color-diorama-border);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-diorama-float);
+  overflow: hidden;
+}
+
+.maplibregl-map .maplibregl-ctrl-group button {
+  color: var(--color-diorama-ink);
+}
+
+.maplibregl-map .maplibregl-popup-content {
+  background: var(--color-diorama-ink);
+  color: var(--color-diorama-surface);
+  border-radius: var(--radius-tile);
+  padding: 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  box-shadow: var(--shadow-diorama-dark);
+}
+
+.maplibregl-map .maplibregl-popup-tip {
+  border-top-color: var(--color-diorama-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

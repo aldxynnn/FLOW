@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMe } from './api/auth';
 import { ApiClientError } from './api/client';
+import { listDrivers } from './api/drivers';
+import { listVehicles } from './api/vehicles';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastStack } from './components/common/ToastStack';
 import { AppShell } from './components/layout/AppShell';
@@ -11,9 +13,11 @@ import { OverviewPage } from './features/overview/OverviewPage';
 import { ProfilePage } from './features/profile/ProfilePage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { PublicTrackingPage } from './features/tracking/PublicTrackingPage';
+import { CreateTripModal } from './features/trips/CreateTripModal';
 import { TripsPage } from './features/trips/TripsPage';
 import { UsersPage } from './features/users/UsersPage';
 import { VehiclesPage } from './features/vehicles/VehiclesPage';
+import { canCreateTrip } from './lib/rbac';
 import { useOpsWebSocket } from './realtime/useOpsWebSocket';
 import { useAuthStore } from './stores/authStore';
 import { useOpsStore } from './stores/opsStore';
@@ -26,8 +30,24 @@ function extractPublicTrackingToken(pathname: string): string | null {
 
 function AuthenticatedWorkspace() {
   const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
   const activeView = useOpsStore((s) => s.activeView);
   const { reconnectNow } = useOpsWebSocket();
+  const [quickDispatchOpen, setQuickDispatchOpen] = useState(false);
+
+  const canQuickDispatch = canCreateTrip(user?.role);
+
+  const vehiclesQuery = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: listVehicles,
+    enabled: quickDispatchOpen && canQuickDispatch
+  });
+
+  const driversQuery = useQuery({
+    queryKey: ['drivers'],
+    queryFn: listDrivers,
+    enabled: quickDispatchOpen && canQuickDispatch
+  });
 
   const handleRefreshAll = () => {
     void queryClient.invalidateQueries();
@@ -39,7 +59,13 @@ function AuthenticatedWorkspace() {
       fallbackMessage="Reload the workspace to restore live telemetry and dispatch controls."
       onReset={handleRefreshAll}
     >
-      <AppShell onRefreshAll={handleRefreshAll} onReconnectWs={reconnectNow}>
+      <AppShell
+        onRefreshAll={handleRefreshAll}
+        onReconnectWs={reconnectNow}
+        onOpenQuickDispatch={
+          canQuickDispatch ? () => setQuickDispatchOpen(true) : undefined
+        }
+      >
         <ErrorBoundary key={activeView} onReset={handleRefreshAll}>
           {activeView === 'overview' && <OverviewPage />}
           {activeView === 'trips' && <TripsPage />}
@@ -50,6 +76,15 @@ function AuthenticatedWorkspace() {
           {activeView === 'profile' && <ProfilePage />}
         </ErrorBoundary>
       </AppShell>
+
+      {canQuickDispatch && (
+        <CreateTripModal
+          open={quickDispatchOpen}
+          onClose={() => setQuickDispatchOpen(false)}
+          vehicles={vehiclesQuery.data ?? []}
+          drivers={driversQuery.data ?? []}
+        />
+      )}
     </ErrorBoundary>
   );
 }
@@ -81,7 +116,11 @@ export function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled && err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        if (
+          !cancelled &&
+          err instanceof ApiClientError &&
+          (err.status === 401 || err.status === 403)
+        ) {
           clearSession();
         }
       });

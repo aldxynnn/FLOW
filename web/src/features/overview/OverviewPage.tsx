@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Pentagon } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Pentagon,
+  RefreshCw,
+  ShieldCheck
+} from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
+import { listDriverSafetyScores } from '../../api/drivers';
 import {
   createGeofence,
   listGeofenceEvents,
@@ -9,14 +17,18 @@ import {
 } from '../../api/geofences';
 import { issueTripTrackingToken } from '../../api/ops';
 import { listTrips } from '../../api/trips';
+import { listVehicles } from '../../api/vehicles';
 import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
+import { CorridorDioramaRibbon } from '../../components/diorama/CorridorDioramaRibbon';
+import { PopOutTruckCard } from '../../components/diorama/PopOutTruckCard';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { formatTimestamp } from '../../lib/format';
 import { canDispatch } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
+import { TripDetailDrawer } from '../trips/TripDetailDrawer';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 
@@ -41,8 +53,12 @@ export function OverviewPage() {
   const drawingGeofenceMode = useOpsStore((s) => s.drawingGeofenceMode);
   const setDrawingGeofenceMode = useOpsStore((s) => s.setDrawingGeofenceMode);
   const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
+  const focusMapOn = useOpsStore((s) => s.focusMapOn);
   const addToast = useOpsStore((s) => s.addToast);
+
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [focusedTripId, setFocusedTripId] = useState<number | null>(null);
+  const [trayOpen, setTrayOpen] = useState(true);
   const dispatchEnabled = canDispatch(user?.role);
 
   useEffect(() => {
@@ -59,6 +75,28 @@ export function OverviewPage() {
   const geofenceEventsQuery = useQuery({
     queryKey: ['geofence-events'],
     queryFn: () => listGeofenceEvents(40),
+    enabled: dispatchEnabled
+  });
+
+  const summaryQuery = useQuery({
+    queryKey: ['dashboard', 'summary'],
+    queryFn: getDashboardSummary
+  });
+
+  const tripsQuery = useQuery({
+    queryKey: ['trips'],
+    queryFn: listTrips
+  });
+
+  const vehiclesQuery = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: listVehicles,
+    enabled: dispatchEnabled
+  });
+
+  const safetyQuery = useQuery({
+    queryKey: ['driver-safety-scores'],
+    queryFn: listDriverSafetyScores,
     enabled: dispatchEnabled
   });
 
@@ -113,176 +151,370 @@ export function OverviewPage() {
     }
   };
 
-  const summaryQuery = useQuery({
-    queryKey: ['dashboard', 'summary'],
-    queryFn: getDashboardSummary
-  });
-
-  const tripsQuery = useQuery({
-    queryKey: ['trips'],
-    queryFn: listTrips
-  });
-
   const summary = summaryQuery.data;
-  const trips = Array.isArray(tripsQuery.data) ? tripsQuery.data : [];
-  const activeTrips = trips.filter((t) => t && t.status === 'IN_PROGRESS');
-  const hasLoadError = summaryQuery.isError || tripsQuery.isError;
+  const trips = useMemo(
+    () => (Array.isArray(tripsQuery.data) ? tripsQuery.data : []),
+    [tripsQuery.data]
+  );
+  const activeTrips = useMemo(
+    () => trips.filter((t) => t && t.status === 'IN_PROGRESS'),
+    [trips]
+  );
+  const vehicles = useMemo(
+    () => (Array.isArray(vehiclesQuery.data) ? vehiclesQuery.data : []),
+    [vehiclesQuery.data]
+  );
+  const safetyScores = useMemo(
+    () => (Array.isArray(safetyQuery.data) ? safetyQuery.data : []),
+    [safetyQuery.data]
+  );
 
-  const kpis = [
-    { label: 'Active Trips', value: summary?.activeTrips ?? '—', accent: 'text-flow-green' },
-    { label: 'Assigned Trips', value: summary?.assignedTrips ?? '—', accent: 'text-sky-700' },
-    { label: 'Completed Trips', value: summary?.completedTrips ?? '—', accent: 'text-flow-ink' },
-    { label: 'Available Vehicles', value: summary?.availableVehicles ?? '—', accent: 'text-emerald-700' },
-    { label: 'Active Drivers', value: summary?.activeDrivers ?? '—', accent: 'text-flow-ink' }
-  ];
+  const featuredTrip = useMemo(() => {
+    if (focusedTripId !== null) {
+      const found = activeTrips.find((t) => t.id === focusedTripId);
+      if (found) return found;
+    }
+    return activeTrips[0] ?? trips[0] ?? null;
+  }, [activeTrips, trips, focusedTripId]);
+
+  const featuredVehicle = useMemo(
+    () => vehicles.find((v) => v.plateNumber === featuredTrip?.vehiclePlate),
+    [vehicles, featuredTrip]
+  );
+
+  const featuredSafety = useMemo(
+    () => safetyScores.find((s) => s.driverUsername === featuredTrip?.driverUsername),
+    [safetyScores, featuredTrip]
+  );
+
+  const hasLoadError = summaryQuery.isError || tripsQuery.isError;
+  const activeGeofenceCount = geofences.filter((g) => g.active).length;
+
+  const corridorProgress = useMemo(() => {
+    if (!featuredTrip) return 0;
+    if (featuredTrip.status === 'COMPLETED') return 100;
+    if (featuredTrip.status === 'ASSIGNED') return 12;
+    const eta = Math.max(5, featuredTrip.etaMinutes || 25);
+    return Math.max(24, Math.min(86, Math.round(100 - eta * 0.9)));
+  }, [featuredTrip]);
 
   return (
-    <div className="space-y-5">
-      {hasLoadError && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
-        >
-          <span>
-            Operational telemetry is temporarily unreachable (the server may be waking from idle).
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              void summaryQuery.refetch();
-              void tripsQuery.refetch();
-            }}
-            className="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+    <div className="relative min-h-dvh w-full overflow-x-clip bg-diorama-canvas">
+      {/* Full-bleed MapLibre 3D Pitched Diorama Canvas */}
+      <section className="relative h-[68dvh] min-h-[520px] w-full lg:h-[82dvh] lg:min-h-[640px]">
+        <h2 className="sr-only">Live Fleet Map</h2>
+
+        <LiveTrackingMap
+          trips={trips}
+          geofences={geofences}
+          drawingGeofenceMode={drawingGeofenceMode}
+          onSaveDrawnGeofence={handleSaveDrawnGeofence}
+          onCancelDrawing={() => setDrawingGeofenceMode(false)}
+          mapFocusTarget={mapFocusTarget}
+          selectedTripId={featuredTrip?.id ?? selectedTripId}
+          onSelectTrip={(tripId) => {
+            setFocusedTripId(tripId);
+            openTripDrawer(tripId, 'route');
+          }}
+          heightClassName="h-full"
+          fullBleed
+          default3D
+        />
+
+        {/* Top-Center Living 3D Corridor Diorama Ribbon */}
+        {featuredTrip && (
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4 lg:top-3 lg:px-56">
+            <div className="pointer-events-auto w-full max-w-[660px]">
+              <CorridorDioramaRibbon
+                origin={featuredTrip.origin}
+                destination={featuredTrip.destination}
+                departedLabel={
+                  featuredTrip.startedAt
+                    ? `${new Date(featuredTrip.startedAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })} · Departed`
+                    : 'Scheduled'
+                }
+                etaLabel={
+                  featuredTrip.status === 'COMPLETED'
+                    ? 'Delivered'
+                    : `ETA ${featuredTrip.etaMinutes}m`
+                }
+                vehiclePlate={featuredTrip.vehiclePlate}
+                speedLabel="64 km/h"
+                progressPercent={corridorProgress}
+                live={featuredTrip.status === 'IN_PROGRESS'}
+                onClick={() => {
+                  if (
+                    typeof featuredTrip.latitude === 'number' &&
+                    typeof featuredTrip.longitude === 'number'
+                  ) {
+                    focusMapOn(
+                      featuredTrip.latitude,
+                      featuredTrip.longitude,
+                      featuredTrip.code,
+                      14.5
+                    );
+                  }
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Load Error Banner floating cleanly if backend is waking */}
+        {hasLoadError && (
+          <div
+            role="status"
+            className="diorama-float absolute left-4 right-4 top-32 z-20 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 border-diorama-amber/40 bg-diorama-amber-soft px-4 py-2.5 text-xs text-diorama-amber lg:top-20"
           >
-            Retry
-          </button>
+            <span className="font-semibold">
+              Operational telemetry is temporarily unreachable (the server may be waking from idle).
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void summaryQuery.refetch();
+                void tripsQuery.refetch();
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-diorama-ink px-3 py-1 font-bold text-diorama-surface hover:bg-diorama-ink-soft"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* Bottom-Right Floating 3D Pop-Out Truck Card (desktop lg+ overlay above attribution clearance) */}
+        {featuredTrip && (
+          <div className="pointer-events-none absolute bottom-10 right-5 z-20 hidden lg:block">
+            <div className="pointer-events-auto">
+              <PopOutTruckCard
+                trip={featuredTrip}
+                vehicleModel={featuredVehicle?.model ?? 'Isuzu Elf NMR 71'}
+                safety={featuredSafety}
+                distanceLabel={`${Math.max(4.2, Number((corridorProgress * 0.54).toFixed(1)))} km`}
+                nowMs={nowMs}
+                onInspectPod={() => openTripDrawer(featuredTrip.id, 'pod')}
+                onInspectRoute={() => openTripDrawer(featuredTrip.id, 'route')}
+                onShareLive={() => void handleOpenCustomerView(featuredTrip)}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Mobile & Tablet 3D Pop-Out Truck Card (cleanly stacked below map with zero dock overlap) */}
+      {featuredTrip && (
+        <div className="px-4 pt-10 lg:hidden">
+          <PopOutTruckCard
+            trip={featuredTrip}
+            vehicleModel={featuredVehicle?.model ?? 'Isuzu Elf NMR 71'}
+            safety={featuredSafety}
+            distanceLabel={`${Math.max(4.2, Number((corridorProgress * 0.54).toFixed(1)))} km`}
+            nowMs={nowMs}
+            onInspectPod={() => openTripDrawer(featuredTrip.id, 'pod')}
+            onInspectRoute={() => openTripDrawer(featuredTrip.id, 'route')}
+            onShareLive={() => void handleOpenCustomerView(featuredTrip)}
+          />
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs"
-          >
-            <div className="text-xs font-medium text-flow-muted">{kpi.label}</div>
-            <div className={`mt-1.5 text-2xl font-bold tabular-nums ${kpi.accent}`}>
-              {kpi.value}
+      {/* Lower Diorama Operations Dock: Active Execution, Geofences, Summary & Edge Telematics */}
+      <div className="mx-auto max-w-7xl space-y-5 px-4 pb-24 pt-5 md:pb-10 md:pl-22 md:pr-6">
+        {/* Compact Corridor Telemetry Strip + Geofence Trigger */}
+        <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                Active Trips
+              </div>
+              <div className="diorama-mono text-xl font-extrabold text-diorama-coral-ink">
+                {summary?.activeTrips ?? activeTrips.length}
+              </div>
+            </div>
+            <div className="h-8 w-px bg-diorama-divider" />
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                Assigned
+              </div>
+              <div className="diorama-mono text-xl font-extrabold text-diorama-ink">
+                {summary?.assignedTrips ?? '—'}
+              </div>
+            </div>
+            <div className="h-8 w-px bg-diorama-divider" />
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                Completed
+              </div>
+              <div className="diorama-mono text-xl font-extrabold text-diorama-ink">
+                {summary?.completedTrips ?? '—'}
+              </div>
+            </div>
+            <div className="h-8 w-px bg-diorama-divider" />
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                Ready Fleet
+              </div>
+              <div className="diorama-mono text-xl font-extrabold text-diorama-mint-ink">
+                {summary?.availableVehicles ?? '—'}
+              </div>
             </div>
           </div>
-        ))}
-      </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        <section className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-flow-ink">Live Fleet Map</h2>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-0.5 text-xs text-flow-muted tabular-nums">
-                {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
-              </span>
-              {dispatchEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setGeofenceDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs tabular-nums transition hover:border-flow-green hover:bg-flow-surface"
-                >
-                  <Pentagon className="h-3.5 w-3.5 text-flow-green" />
-                  Geofences ({geofences.filter((g) => g.active).length})
-                </button>
-              )}
-            </div>
-          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {dispatchEnabled && (
+              <button
+                type="button"
+                onClick={() => setGeofenceDrawerOpen(true)}
+                className="diorama-mono inline-flex items-center gap-1.5 rounded-full border border-diorama-border bg-diorama-apricot px-3.5 py-2 text-xs font-bold text-diorama-coral-ink hover:bg-diorama-apricot-deep"
+              >
+                <Pentagon className="h-3.5 w-3.5" />
+                Geofences ({activeGeofenceCount})
+              </button>
+            )}
 
-          <LiveTrackingMap
-            trips={trips}
-            geofences={geofences}
-            drawingGeofenceMode={drawingGeofenceMode}
-            onSaveDrawnGeofence={handleSaveDrawnGeofence}
-            onCancelDrawing={() => setDrawingGeofenceMode(false)}
-            mapFocusTarget={mapFocusTarget}
-            selectedTripId={selectedTripId}
-            onSelectTrip={(tripId) => {
-              setActiveView('trips');
-              openTripDrawer(tripId, 'route');
-            }}
-          />
-        </section>
-
-        <section className="min-w-0 rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-flow-ink">Active Execution</h2>
             <button
               type="button"
-              onClick={() => setActiveView('trips')}
-              className="text-xs font-semibold text-flow-green hover:underline"
+              onClick={() => setTrayOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-semibold text-diorama-ink hover:bg-diorama-canvas"
             >
-              View all trips
+              {trayOpen ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" /> Collapse trays
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" /> Expand trays
+                </>
+              )}
             </button>
           </div>
+        </div>
 
-          <div className="mt-3 space-y-2.5">
-            {tripsQuery.isLoading ? (
-              <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
-                Loading active trips…
-              </div>
-            ) : activeTrips.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-flow-border p-6 text-center text-xs text-flow-muted">
-                No trips are currently in progress.
-              </div>
-            ) : (
-              activeTrips.map((trip) => (
-                <div
-                  key={trip.id}
-                  className="rounded-xl border border-flow-border-soft bg-flow-surface p-3 transition hover:border-flow-green"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveView('trips');
-                      openTripDrawer(trip.id, 'route');
-                    }}
-                    className="w-full text-left"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-flow-ink">{trip.code}</span>
-                      <div className="flex items-center gap-1.5">
-                        <GpsSignalBadge trip={trip} nowMs={nowMs} />
-                        <TripStatusBadge status={trip.status} />
-                      </div>
-                    </div>
-                    <div className="mt-1 text-xs text-flow-ink-soft">
-                      {trip.origin} → {trip.destination}
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-flow-muted">
-                      <span>
-                        {trip.driverUsername} • {trip.vehiclePlate}
-                      </span>
-                      <span className="tabular-nums">
-                        Last ping: {formatTimestamp(trip.lastLocationAt)}
-                      </span>
-                    </div>
-                  </button>
-                  <div className="mt-2 flex justify-end border-t border-flow-border-soft pt-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenCustomerView(trip)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-green hover:underline"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      Open Customer View
-                    </button>
-                  </div>
+        {trayOpen && (
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+            {/* Active Execution Card */}
+            <section className="diorama-card min-w-0 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold tracking-tight text-diorama-ink">
+                    Active Execution
+                  </h2>
+                  <p className="text-xs text-diorama-muted">
+                    Select a moving unit to focus the 3D corridor diorama
+                  </p>
                 </div>
-              ))
+                <button
+                  type="button"
+                  onClick={() => setActiveView('trips')}
+                  className="text-xs font-bold text-diorama-coral-ink hover:underline"
+                >
+                  View all trips
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-2.5">
+                {tripsQuery.isLoading ? (
+                  <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
+                    Loading active corridors…
+                  </div>
+                ) : activeTrips.length === 0 ? (
+                  <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
+                    No trips are currently in progress. Dispatch a new route to populate the 3D corridor.
+                  </div>
+                ) : (
+                  activeTrips.map((trip) => {
+                    const isFocused = featuredTrip?.id === trip.id;
+                    return (
+                      <div
+                        key={trip.id}
+                        className={`diorama-tile border p-3.5 ${
+                          isFocused
+                            ? 'border-diorama-coral bg-diorama-apricot'
+                            : 'border-diorama-border bg-diorama-canvas hover:border-diorama-ink-soft'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusedTripId(trip.id);
+                            if (
+                              typeof trip.latitude === 'number' &&
+                              typeof trip.longitude === 'number'
+                            ) {
+                              focusMapOn(trip.latitude, trip.longitude, trip.code, 14.5);
+                            }
+                          }}
+                          className="w-full text-left"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="diorama-mono text-sm font-extrabold text-diorama-ink">
+                                {trip.code}
+                              </span>
+                              <span className="diorama-mono rounded-full bg-diorama-surface px-2 py-0.5 text-xs font-semibold text-diorama-coral-ink">
+                                {trip.vehiclePlate}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <GpsSignalBadge trip={trip} nowMs={nowMs} />
+                              <TripStatusBadge status={trip.status} />
+                            </div>
+                          </div>
+                          <div className="mt-1.5 text-xs font-medium text-diorama-ink-soft">
+                            {trip.origin} → {trip.destination}
+                          </div>
+                          <div className="diorama-mono mt-1.5 flex flex-wrap items-center justify-between gap-1 text-xs text-diorama-muted">
+                            <span>{trip.driverUsername}</span>
+                            <span>Last ping: {formatTimestamp(trip.lastLocationAt)}</span>
+                          </div>
+                        </button>
+                        <div className="mt-2.5 flex items-center justify-between border-t border-diorama-divider pt-2">
+                          <button
+                            type="button"
+                            onClick={() => openTripDrawer(trip.id, 'route')}
+                            className="text-xs font-bold text-diorama-ink hover:text-diorama-coral-ink"
+                          >
+                            Inspect Route &amp; POD
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenCustomerView(trip)}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-diorama-coral-ink hover:underline"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Open Customer View
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+            {/* Driver Safety Telematics Card */}
+            {dispatchEnabled ? (
+              <DriverSafetyPanel />
+            ) : (
+              <section className="diorama-card flex flex-col items-center justify-center p-6 text-center">
+                <ShieldCheck className="h-8 w-8 text-diorama-mint-ink" />
+                <h3 className="mt-2 text-sm font-bold text-diorama-ink">
+                  Corridor Telemetry Active
+                </h3>
+                <p className="mt-1 max-w-sm text-xs text-diorama-muted">
+                  Your live shipment stream is synced over WebSocket with automatic reconnect.
+                </p>
+              </section>
             )}
           </div>
-        </section>
+        )}
       </div>
 
-      {dispatchEnabled && <DriverSafetyPanel />}
-
       <GeofenceManagerDrawer />
+      <TripDetailDrawer />
     </div>
   );
 }

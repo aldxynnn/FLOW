@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,18 +45,8 @@ import androidx.navigation.navArgument
 import com.aldxynnn.flow.core.location.LocationService
 import com.aldxynnn.flow.core.permissions.LocationPermissionHelper
 import com.aldxynnn.flow.screens.*
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowAmber
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowRed
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
-import com.aldxynnn.flow.ui.SoftRed
+import com.aldxynnn.flow.ui.FlowThemeTokens
+import com.aldxynnn.flow.ui.NightCabMode
 import kotlinx.coroutines.delay
 
 private data class PendingTrackingRequest(
@@ -72,6 +62,8 @@ private data class NoticeState(
 @Composable
 fun FlowApp(
     vm: FlowViewModel,
+    nightCabMode: NightCabMode = NightCabMode.AUTO,
+    onCycleNightCabMode: () -> Unit = {},
     initialTripId: Long? = null,
     onConsumedInitialTripId: () -> Unit = {}
 ) {
@@ -173,8 +165,6 @@ fun FlowApp(
         }
     }
 
-    // Wait until DataStore finishes loading the persisted session before ever stopping LocationService;
-    // otherwise cold-starts or tapping the foreground notification would kill active GPS tracking.
     LaunchedEffect(uiState.sessionLoaded, uiState.session) {
         if (uiState.sessionLoaded && uiState.session == null) {
             stopLocationTracking(context)
@@ -224,6 +214,8 @@ fun FlowApp(
                     FlowShell(
                         vm = vm,
                         uiState = uiState,
+                        nightCabMode = nightCabMode,
+                        onCycleNightCabMode = onCycleNightCabMode,
                         initialTripId = initialTripId,
                         onConsumedInitialTripId = onConsumedInitialTripId,
                         podSuccessTick = podSuccessTick,
@@ -256,6 +248,7 @@ private fun FlowNoticeBanner(
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     var visible by remember(message, isError) { mutableStateOf(true) }
 
     LaunchedEffect(message, isError) {
@@ -265,8 +258,8 @@ private fun FlowNoticeBanner(
         onDismiss()
     }
 
-    val accent = if (isError) FlowRed else FlowGreen
-    val tint = if (isError) SoftRed else SoftGreen
+    val accent = if (isError) colors.danger else colors.mint
+    val tint = if (isError) colors.dangerSoft else colors.mintSoft
 
     AnimatedVisibility(
         visible = visible,
@@ -276,10 +269,10 @@ private fun FlowNoticeBanner(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = FlowSurface,
-            shape = RoundedCornerShape(16.dp),
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+            color = colors.surface,
+            shape = RoundedCornerShape(20.dp),
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.3f))
         ) {
             Row(
                 modifier = Modifier
@@ -307,10 +300,10 @@ private fun FlowNoticeBanner(
                 Text(
                     text = message,
                     modifier = Modifier.weight(1f),
-                    color = FlowInk,
+                    color = colors.ink,
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 )
 
                 TextButton(
@@ -322,7 +315,7 @@ private fun FlowNoticeBanner(
                 ) {
                     Text(
                         text = "×",
-                        color = Muted,
+                        color = colors.muted,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -361,6 +354,8 @@ private fun stopLocationTracking(context: Context) {
 private fun FlowShell(
     vm: FlowViewModel,
     uiState: FlowUiState,
+    nightCabMode: NightCabMode,
+    onCycleNightCabMode: () -> Unit,
     initialTripId: Long?,
     onConsumedInitialTripId: () -> Unit,
     podSuccessTick: Int,
@@ -368,6 +363,7 @@ private fun FlowShell(
     onEnsureTracking: (Long, String) -> Unit,
     onStopTracking: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     val nav = rememberNavController()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentDestinationRoute = backStackEntry?.destination?.route
@@ -386,7 +382,7 @@ private fun FlowShell(
 
     val routes = when (role) {
         "DRIVER" -> listOf(
-            "home" to "Home",
+            "home" to "Cockpit",
             "trips" to "Trips",
             "profile" to "Account"
         )
@@ -421,8 +417,10 @@ private fun FlowShell(
         else -> currentDestinationRoute
     }
 
+    val isDriverCockpit = role == "DRIVER" && activeRoute == "home"
+
     Scaffold(
-        containerColor = FlowBackground,
+        containerColor = colors.canvas,
         bottomBar = {
             FlowBottomBar(
                 routes = routes,
@@ -442,13 +440,15 @@ private fun FlowShell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(bottom = padding.calculateBottomPadding())
         ) {
-            if (uiState.pendingOfflineCount > 0) {
+            if (!isDriverCockpit && uiState.pendingOfflineCount > 0) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = SoftAmber,
-                    border = BorderStroke(1.dp, FlowAmber.copy(alpha = 0.25f))
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding(),
+                    color = colors.capsuleBg,
+                    border = BorderStroke(1.dp, colors.border.copy(alpha = 0.25f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -460,15 +460,15 @@ private fun FlowShell(
                         Icon(
                             imageVector = Icons.Outlined.CloudUpload,
                             contentDescription = null,
-                            tint = FlowAmber,
+                            tint = colors.coral,
                             modifier = Modifier.size(16.dp)
                         )
                         val count = uiState.pendingOfflineCount
                         Text(
-                            text = "$count offline update${if (count == 1) "" else "s"} queued for automatic sync",
-                            color = FlowAmber,
+                            text = "$count offline FIFO update${if (count == 1) "" else "s"} queued",
+                            color = colors.capsuleInk,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -483,13 +483,19 @@ private fun FlowShell(
                         DashboardScreen(
                             session = session,
                             trips = trips,
+                            tripLocations = uiState.tripLocations,
                             summary = uiState.summary,
                             loading = uiState.refreshing,
+                            actionLoading = uiState.actionLoading,
                             message = null,
                             pendingOfflineCount = uiState.pendingOfflineCount,
                             safetyState = uiState.safetyState,
+                            nightCabMode = nightCabMode,
+                            onCycleNightCabMode = onCycleNightCabMode,
                             onRefresh = vm::refreshAll,
                             onOpenTrip = { nav.navigate("trip/${it.id}") },
+                            onStartTrip = vm::startTrip,
+                            onCompleteTrip = vm::completeTrip,
                             onDismissMessage = {}
                         )
                     }
@@ -529,6 +535,8 @@ private fun FlowShell(
                     composable("profile") {
                         ProfileScreen(
                             session = session,
+                            nightCabMode = nightCabMode,
+                            onCycleNightCabMode = onCycleNightCabMode,
                             onLogout = {
                                 onStopTracking()
                                 vm.logout()
@@ -620,19 +628,20 @@ private fun FlowBottomBar(
     active: String,
     onNavigate: (String) -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shadowElevation = 0.dp,
+        color = colors.surface,
+        shadowElevation = 6.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             routes.forEach { (route, label) ->
                 FlowBottomItem(
@@ -655,17 +664,18 @@ private fun FlowBottomItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     val icon = when (route) {
-        "home" -> if (label == "Home") Icons.Outlined.Home else Icons.Outlined.Dashboard
+        "home" -> if (label == "Cockpit") Icons.Outlined.Map else Icons.Outlined.Dashboard
         "trips" -> Icons.AutoMirrored.Outlined.ListAlt
         else -> Icons.Outlined.PersonOutline
     }
 
     Surface(
-        modifier = modifier.height(58.dp),
+        modifier = modifier.height(56.dp),
         onClick = onClick,
-        color = if (selected) SoftGreen else Color.Transparent,
-        shape = RoundedCornerShape(13.dp)
+        color = if (selected) colors.apricot else Color.Transparent,
+        shape = RoundedCornerShape(16.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -675,15 +685,15 @@ private fun FlowBottomItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) FlowGreenDark else Muted,
+                tint = if (selected) colors.coral else colors.muted,
                 modifier = Modifier.size(21.dp)
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = label,
-                color = if (selected) FlowGreenDark else Muted,
-                fontSize = 10.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                color = if (selected) colors.coralInk else colors.muted,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             )
         }
     }

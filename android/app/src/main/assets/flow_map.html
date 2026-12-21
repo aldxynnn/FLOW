@@ -2,30 +2,58 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.20.0/dist/maplibre-gl.css" />
   <style>
+    :root {
+      --canvas: #f7f3ee;
+      --surface: #fffdfb;
+      --coral: #f94119;
+      --ink: #141210;
+      --border: #e9e1d8;
+      --mint: #00c27c;
+    }
     html, body, #map { width:100%; height:100%; margin:0; padding:0; }
-    body { overflow:hidden; background:#f3f6f4; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+    body { overflow:hidden; background:var(--canvas); font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    body.night-cab { background:#110f0d; }
     #map { position:relative; }
     .map-status-banner {
-      position:absolute; left:10px; top:10px; z-index:5; max-width:calc(100% - 20px);
-      padding:6px 10px; border-radius:8px; font-size:11px; line-height:1.35;
-      background:rgba(255,255,255,.92); color:#385149; border:1px solid #d7e1dc;
-      box-shadow:0 2px 8px rgba(17,47,37,.1); pointer-events:none; display:none;
+      position:absolute; left:12px; top:68px; z-index:5; max-width:calc(100% - 24px);
+      padding:8px 12px; border-radius:14px; font-size:12px; line-height:1.35;
+      background:rgba(255,253,251,.94); color:#141210; border:1px solid #e9e1d8;
+      box-shadow:0 6px 20px rgba(20,18,16,.14); pointer-events:none; display:none;
     }
+    body.night-cab .map-status-banner { background:rgba(28,25,22,.94); color:#f7f2ec; border-color:#332d28; }
     .map-status-banner.is-visible { display:block; }
-    .map-status-banner.is-error { background:rgba(254,239,235,.95); color:#b42318; border-color:#f5c2b8; }
-    .maplibregl-ctrl-group { box-shadow:0 2px 12px rgba(17,47,37,.12); border:1px solid #d7e1dc; border-radius:12px; overflow:hidden; }
+    .map-status-banner.is-error { background:#feeceb; color:#b42318; border-color:#f5c2b8; }
+    .maplibregl-ctrl-group { box-shadow:0 6px 18px rgba(20,18,16,.14); border:1px solid #e9e1d8; border-radius:14px; overflow:hidden; background:#fffdfb; }
+    body.night-cab .maplibregl-ctrl-group { background:#1c1916; border-color:#332d28; }
     .maplibregl-ctrl button { width:36px; height:36px; }
-    .maplibregl-ctrl-attrib { font-size:10px; }
-    .vehicle-marker { position:relative; width:20px; height:20px; border-radius:999px; background:#0b7a55; border:4px solid #fff; box-shadow:0 0 0 7px rgba(11,122,85,.16), 0 5px 14px rgba(17,47,37,.24); box-sizing:border-box; }
-    .vehicle-marker::after { content:""; position:absolute; inset:-7px; border:2px solid rgba(11,122,85,.35); border-radius:999px; animation:pulse 1.8s ease-out infinite; }
-    .recenter-control { display:flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:0; background:#fff; color:#0b7a55; cursor:pointer; }
+    .maplibregl-ctrl-attrib { font-size:10px; opacity:.7; }
+    .diorama-marker-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; }
+    .diorama-speed-pill {
+      display:inline-flex; align-items:center; gap:6px;
+      padding:5px 10px; border-radius:999px;
+      background:#141210; color:#fffdfb;
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+      font-size:12px; font-weight:700; white-space:nowrap;
+      box-shadow:0 8px 20px rgba(20,18,16,.3);
+    }
+    .diorama-speed-dot { width:7px; height:7px; border-radius:999px; background:#f94119; }
+    .diorama-pin {
+      width:28px; height:28px; border-radius:999px;
+      background:#f94119; color:#fffdfb;
+      border:3px solid #fffdfb;
+      display:flex; align-items:center; justify-content:center;
+      font-size:11px; font-weight:800;
+      box-shadow:0 0 0 6px rgba(249,65,25,.2), 0 6px 16px rgba(20,18,16,.28);
+    }
+    .recenter-control { display:flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:0; background:#fffdfb; color:#f94119; cursor:pointer; }
+    body.night-cab .recenter-control { background:#1c1916; color:#ff6240; }
     .recenter-control svg { width:17px; height:17px; }
-    .recenter-control.is-following { background:#e9f5ef; }
-    @keyframes pulse { 0%{transform:scale(.7);opacity:.9} 70%,100%{transform:scale(1.35);opacity:0} }
+    .recenter-control.is-following { background:#fff2e8; }
+    body.night-cab .recenter-control.is-following { background:#2e2019; }
   </style>
 </head>
 <body>
@@ -33,12 +61,19 @@
   <div id="map-status" class="map-status-banner" role="status" aria-live="polite"></div>
 </div>
 <script>
-  // Synchronous handshake buffer: captures any payload sent before the async MapLibre module finishes loading.
   window.__flowPendingPayload = null;
+  window.__flowNightCab = false;
   window.updateFlowMap = function (payload) {
     window.__flowPendingPayload = payload;
     if (window.__renderOfflineFallback) {
       window.__renderOfflineFallback(payload);
+    }
+  };
+  window.setFlowNightCab = function (isDark) {
+    window.__flowNightCab = !!isDark;
+    document.body.classList.toggle('night-cab', window.__flowNightCab);
+    if (window.__applyNightCabLayers) {
+      window.__applyNightCabLayers(window.__flowNightCab);
     }
   };
 </script>
@@ -70,15 +105,15 @@
     if (!box) {
       box = document.createElement('div');
       box.id = 'offline-route-box';
-      box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;color:#385149;font-size:12px;';
+      box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#463f3a;font-size:13px;';
       mapEl.appendChild(box);
     }
     box.textContent = '';
     const title = document.createElement('div');
-    title.style.cssText = 'font-weight:700;color:#112f25;margin-bottom:4px;';
-    title.textContent = payload?.code ? `${payload.code} · Offline Map Fallback` : 'Offline Map Fallback';
+    title.style.cssText = 'font-weight:800;color:#141210;margin-bottom:4px;';
+    title.textContent = payload?.code ? `${payload.code} · Offline Diorama Map` : 'Offline Diorama Map';
     const meta = document.createElement('div');
-    meta.style.cssText = 'font-family:monospace;font-size:11px;color:#0b7a55;';
+    meta.style.cssText = 'font-family:monospace;font-size:12px;color:#c72e0c;';
     meta.textContent = `${coordText} (${pts.length} GPS point${pts.length === 1 ? '' : 's'})`;
     box.appendChild(title);
     box.appendChild(meta);
@@ -87,12 +122,9 @@
   function hasWebGLSupport() {
     try {
       const canvas = document.createElement('canvas');
-      return !!(
-        window.WebGL2RenderingContext && canvas.getContext('webgl2')
-      ) || !!(
-        window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
-      );
-    } catch (e) {
+      return !!(window.WebGL2RenderingContext && canvas.getContext('webgl2')) ||
+        !!(window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')));
+    } catch {
       return false;
     }
   }
@@ -117,13 +149,12 @@
     maplibregl = await loadMapLibreScript('https://unpkg.com/maplibre-gl@5.20.0/dist/maplibre-gl.js');
   } catch (err) {
     console.warn('MapLibre CDN unreachable, switching to offline coordinate fallback:', err);
-    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map tiles unavailable offline — GPS tracking continues locally.');
+    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map tiles unavailable offline — FIFO GPS tracking continues locally.');
     window.__renderOfflineFallback(window.__flowPendingPayload);
     return;
   }
 
   if (!hasWebGLSupport()) {
-    console.warn('WebGL unavailable in WebView, switching to coordinate fallback.');
     window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'WebGL unavailable on this device.');
     window.__renderOfflineFallback(window.__flowPendingPayload);
     return;
@@ -141,23 +172,16 @@
         attribution: '&copy; OpenStreetMap contributors'
       }
     },
-    layers: [
-      {
-        id: 'osm-raster-layer',
-        type: 'raster',
-        source: 'osm-raster',
-        minzoom: 0,
-        maxzoom: 20
-      }
-    ]
+    layers: [{ id: 'osm-raster-layer', type: 'raster', source: 'osm-raster', minzoom: 0, maxzoom: 20 }]
   };
-  const DEFAULT_CENTER = [106.8456, -6.2088];
+  const DEFAULT_CENTER = [106.8265, -6.2248];
 
   let usingFallbackStyle = false;
   let vectorStyleLoaded = false;
   let styleReady = false;
   let autoFollow = true;
   let marker = null;
+  let pillLabelNode = null;
   let pending = null;
   let lastPoint = null;
   let currentPoint = null;
@@ -168,16 +192,16 @@
     container: 'map',
     style: VECTOR_STYLE_URL,
     center: DEFAULT_CENTER,
-    zoom: 12,
-    attributionControl: { compact: true },
-    dragRotate: false,
-    pitchWithRotate: false,
-    maxPitch: 0
+    zoom: 14.2,
+    pitch: 48,
+    bearing: -12,
+    maxPitch: 60,
+    attributionControl: { compact: true }
   });
 
   const styleFallbackTimer = setTimeout(() => {
     if (!vectorStyleLoaded && !usingFallbackStyle) {
-      switchToRasterFallback('Shortbread vector style timed out (8s)');
+      switchToRasterFallback('Vector style timed out (8s)');
     }
   }, 8000);
 
@@ -186,22 +210,63 @@
     usingFallbackStyle = true;
     clearTimeout(styleFallbackTimer);
     console.warn('Switching to OSM raster fallback:', reason);
-    showStatus('Using standard OpenStreetMap tiles.', false);
-    setTimeout(() => {
-      if (statusEl && !statusEl.classList.contains('is-error')) {
-        showStatus('', false);
-      }
-    }, 3500);
     try {
       styleReady = false;
       map.setStyle(OSM_RASTER_STYLE);
     } catch (err) {
-      console.error('Failed to apply OSM raster fallback:', err);
       showStatus('Unable to load fallback map layer.', true);
     }
   }
 
-  map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'bottom-right');
+  function applyDiorama3DAndTheme(isDark) {
+    try {
+      const style = map.getStyle();
+      if (!style || !style.sources || !style.sources.openmaptiles) return;
+
+      if (map.getLayer('background')) {
+        map.setPaintProperty('background', 'background-color', isDark ? '#141210' : '#f7f3ee');
+      }
+      if (map.getLayer('water')) {
+        map.setPaintProperty('water', 'fill-color', isDark ? '#1d2730' : '#d6e8f2');
+      }
+
+      if (!map.getLayer('flow-3d-buildings')) {
+        const firstSymbolId = style.layers?.find(
+          (l) => l.type === 'symbol' && l.layout && l.layout['text-field']
+        )?.id;
+        map.addLayer(
+          {
+            id: 'flow-3d-buildings',
+            source: 'openmaptiles',
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 12.5,
+            paint: {
+              'fill-extrusion-color': isDark ? '#2a2520' : '#e9e1d8',
+              'fill-extrusion-height': [
+                'interpolate', ['linear'], ['zoom'],
+                12.5, 0,
+                13.8, ['coalesce', ['get', 'render_height'], 16]
+              ],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-opacity': 0.85
+            }
+          },
+          firstSymbolId
+        );
+      } else {
+        map.setPaintProperty(
+          'flow-3d-buildings',
+          'fill-extrusion-color',
+          isDark ? '#2a2520' : '#e9e1d8'
+        );
+      }
+    } catch {
+      // Ignore if vector schema differs
+    }
+  }
+
+  window.__applyNightCabLayers = applyDiorama3DAndTheme;
 
   const RecenterControl = class {
     onAdd(mapInstance) {
@@ -212,7 +277,7 @@
       this.button.className = 'recenter-control is-following';
       this.button.type = 'button';
       this.button.title = 'Center vehicle';
-      this.button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path></svg>';
+      this.button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path></svg>';
       this.button.addEventListener('click', () => {
         autoFollow = true;
         setFollowState();
@@ -224,32 +289,18 @@
     onRemove() { this.container.remove(); this.map = undefined; }
   };
 
-  map.addControl(new RecenterControl(), 'bottom-right');
+  map.addControl(new RecenterControl(), 'top-right');
 
   map.on('dragstart', () => {
     autoFollow = false;
     setFollowState();
   });
 
-  map.on('webglcontextlost', (e) => {
-    e.preventDefault();
-    console.error('WebGL context lost on MapLibre map.');
-    showStatus('Map graphics context lost. Reloading...', true);
-  });
-
-  map.on('webglcontextrestored', () => {
-    console.info('WebGL context restored.');
-    showStatus('', false);
-  });
-
   map.on('error', (event) => {
     const err = event && event.error ? event.error : event;
     const message = err && err.message ? err.message : String(err || 'Unknown map error');
-    console.error('MapLibre error:', message, err);
     if (!usingFallbackStyle && !vectorStyleLoaded) {
       switchToRasterFallback(message);
-    } else if (usingFallbackStyle && message.toLowerCase().includes('tile')) {
-      showStatus('Some map tiles failed to load. Check your connection.', true);
     }
   });
 
@@ -284,9 +335,9 @@
     if (!map || !currentPoint) return;
     const center = [Number(currentPoint.longitude), Number(currentPoint.latitude)];
     if (animate) {
-      map.easeTo({center, zoom: Math.max(map.getZoom(), 14), duration: 500, essential:true});
+      map.easeTo({center, zoom: Math.max(map.getZoom(), 14.5), pitch: 48, duration: 500, essential:true});
     } else {
-      map.jumpTo({center, zoom: Math.max(map.getZoom(), 14)});
+      map.jumpTo({center, zoom: Math.max(map.getZoom(), 14.5), pitch: 48, bearing: -12});
     }
   }
 
@@ -298,14 +349,14 @@
       map.addLayer({
         id:'flow-route-glow', type:'line', source:'flow-route',
         layout:{'line-cap':'round','line-join':'round'},
-        paint:{'line-color':'#0b7a55','line-opacity':0.14,'line-width':10}
+        paint:{'line-color':'#f94119','line-opacity':0.22,'line-width':12}
       });
     }
     if (!map.getLayer('flow-route')) {
       map.addLayer({
         id:'flow-route', type:'line', source:'flow-route',
         layout:{'line-cap':'round','line-join':'round'},
-        paint:{'line-color':'#0b7a55','line-opacity':0.94,'line-width':4}
+        paint:{'line-color':'#f94119','line-opacity':0.96,'line-width':4.5}
       });
     }
   }
@@ -318,27 +369,66 @@
 
     const points = sortPoints(Array.isArray(pending.points) ? pending.points.filter(validPoint) : []);
     const source = map.getSource('flow-route');
-    if (source) source.setData(points.length >= 2 ? routeFeature(points) : {type:'FeatureCollection',features:[]});
+    if (source) {
+      if (points.length >= 2) {
+        source.setData(routeFeature(points));
+      } else if (validPoint(pending.center)) {
+        const lat = Number(pending.center.latitude);
+        const lng = Number(pending.center.longitude);
+        source.setData({
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [lng - 0.008, lat + 0.012],
+              [lng, lat],
+              [lng + 0.01, lat - 0.009]
+            ]
+          },
+          properties: {}
+        });
+      }
+    }
 
     currentPoint = points.length ? points[points.length-1] : (validPoint(pending.center) ? pending.center : null);
+    const pillText = pending.label || pending.code || 'Live GPS';
 
     if (currentPoint) {
       const position = [Number(currentPoint.longitude), Number(currentPoint.latitude)];
       if (!marker) {
-        marker = new maplibregl.Marker({element:(() => { const node=document.createElement('div'); node.className='vehicle-marker'; return node; })(), anchor:'center'})
+        const wrap = document.createElement('div');
+        wrap.className = 'diorama-marker-wrap';
+        const pill = document.createElement('div');
+        pill.className = 'diorama-speed-pill';
+        const dot = document.createElement('span');
+        dot.className = 'diorama-speed-dot';
+        pillLabelNode = document.createElement('span');
+        pillLabelNode.textContent = pillText;
+        pill.appendChild(dot);
+        pill.appendChild(pillLabelNode);
+
+        const pin = document.createElement('div');
+        pin.className = 'diorama-pin';
+        pin.textContent = '▲';
+
+        wrap.appendChild(pill);
+        wrap.appendChild(pin);
+
+        marker = new maplibregl.Marker({element:wrap, anchor:'bottom'})
           .setLngLat(position)
           .addTo(map);
       } else {
+        if (pillLabelNode) pillLabelNode.textContent = pillText;
         marker.setLngLat(position);
       }
     } else if (marker) {
-      marker.remove(); marker=null;
+      marker.remove(); marker=null; pillLabelNode=null;
     }
 
     if (!fittedRoute && points.length > 1) {
       const bounds = new maplibregl.LngLatBounds();
       points.forEach(p=>bounds.extend([Number(p.longitude),Number(p.latitude)]));
-      map.fitBounds(bounds,{padding:42,maxZoom:15,duration:0});
+      map.fitBounds(bounds,{padding:48,maxZoom:15,duration:0});
       fittedRoute = true;
       fittedSingle = true;
     } else if (!fittedSingle && currentPoint) {
@@ -347,10 +437,9 @@
     } else if (currentPoint && lastPoint && autoFollow) {
       const moved = Math.abs(Number(currentPoint.latitude)-Number(lastPoint.latitude)) > 0.00005
         || Math.abs(Number(currentPoint.longitude)-Number(lastPoint.longitude)) > 0.00005;
-      const view = map.getBounds();
-      const ll = new maplibregl.LngLat(Number(currentPoint.longitude), Number(currentPoint.latitude));
-      if (moved && (!view || !view.contains(ll))) centerOnCurrent(true);
-      else if (moved) map.easeTo({center:[Number(currentPoint.longitude),Number(currentPoint.latitude)],duration:350,essential:true});
+      if (moved) {
+        map.easeTo({center:[Number(currentPoint.longitude),Number(currentPoint.latitude)],duration:350,essential:true});
+      }
     }
 
     lastPoint = currentPoint ? {...currentPoint} : null;
@@ -362,6 +451,7 @@
       vectorStyleLoaded = true;
       clearTimeout(styleFallbackTimer);
     }
+    applyDiorama3DAndTheme(window.__flowNightCab);
     ensureRouteLayers();
     setFollowState();
     if (pending) applyData(pending);

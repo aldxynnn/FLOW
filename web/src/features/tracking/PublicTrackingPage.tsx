@@ -7,18 +7,22 @@ import {
   MapPin,
   PackageCheck,
   RefreshCw,
-  ShieldCheck,
-  Truck
+  ShieldCheck
 } from 'lucide-react';
 import maplibregl from 'maplibre-gl';
 import { ApiClientError } from '../../api/client';
 import { fetchPublicTracking, getPublicPodPhotoUrl } from '../../api/ops';
 import type { PublicTrackingResponse } from '../../api/types';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
+import { FlowBrandMark } from '../../components/diorama/CargoIllustrations';
+import { CorridorDioramaRibbon } from '../../components/diorama/CorridorDioramaRibbon';
 import {
+  DEFAULT_3D_BEARING,
+  DEFAULT_3D_PITCH,
   DEFAULT_MAP_CENTER,
   FLOW_3D_VECTOR_STYLE_URL,
-  FLOW_MAP_STYLE
+  FLOW_MAP_STYLE,
+  ensure3DBuildingsLayer
 } from '../../components/map/mapStyle';
 import { formatTimestamp } from '../../lib/format';
 import { detectWebGLCapability } from '../../lib/webgl';
@@ -54,7 +58,9 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
         container,
         style: FLOW_3D_VECTOR_STYLE_URL,
         center: initialCenterRef.current,
-        zoom: 10.5,
+        zoom: 12.5,
+        pitch: DEFAULT_3D_PITCH,
+        bearing: DEFAULT_3D_BEARING,
         attributionControl: { compact: true }
       });
     } catch (err) {
@@ -63,8 +69,11 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
     }
 
     let fellBackToRaster = false;
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.on('style.load', () => setMapReady(true));
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.on('style.load', () => {
+      ensure3DBuildingsLayer(map);
+      setMapReady(true);
+    });
     map.on('error', (event) => {
       const msg = event?.error?.message ?? '';
       if (/webgl/i.test(msg)) {
@@ -101,6 +110,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
 
     const coords = Array.isArray(data.routeCoordinates) ? data.routeCoordinates : [];
     const sourceId = 'public-route-source';
+    const haloId = 'public-route-halo';
     const layerId = 'public-route-line';
 
     if (coords.length >= 2) {
@@ -119,11 +129,18 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       } else {
         map.addSource(sourceId, { type: 'geojson', data: geojson });
         map.addLayer({
+          id: haloId,
+          type: 'line',
+          source: sourceId,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#f94119', 'line-width': 10, 'line-opacity': 0.2 }
+        });
+        map.addLayer({
           id: layerId,
           type: 'line',
           source: sourceId,
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#0b7a55', 'line-width': 4, 'line-opacity': 0.85 }
+          paint: { 'line-color': '#f94119', 'line-width': 4, 'line-opacity': 0.94 }
         });
       }
     }
@@ -131,15 +148,18 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
     if (typeof data.longitude === 'number' && typeof data.latitude === 'number') {
       if (!markerRef.current) {
         const el = document.createElement('div');
-        el.className =
-          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-flow-green text-white shadow-md';
-        const label = document.createElement('span');
-        label.style.fontSize = '11px';
-        label.style.fontWeight = '700';
-        label.style.letterSpacing = '-0.02em';
-        label.textContent = 'FLW';
-        el.appendChild(label);
-        markerRef.current = new maplibregl.Marker({ element: el })
+        el.className = 'flex flex-col items-center gap-1';
+        const pill = document.createElement('span');
+        pill.className =
+          'diorama-dark-pill diorama-mono px-2.5 py-1 text-xs font-bold whitespace-nowrap';
+        pill.textContent = data.tripCode;
+        const pin = document.createElement('span');
+        pin.className =
+          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-diorama-surface bg-diorama-coral text-xs font-extrabold text-diorama-surface shadow-md';
+        pin.textContent = '▲';
+        el.appendChild(pill);
+        el.appendChild(pin);
+        markerRef.current = new maplibregl.Marker({ element: el, anchor: 'bottom' })
           .setLngLat([data.longitude, data.latitude])
           .addTo(map);
       } else {
@@ -147,7 +167,8 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       }
       map.easeTo({
         center: [data.longitude, data.latitude],
-        zoom: Math.max(map.getZoom(), 11),
+        zoom: Math.max(map.getZoom(), 12.8),
+        pitch: DEFAULT_3D_PITCH,
         duration: 500
       });
     }
@@ -155,10 +176,12 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
 
   if (fallbackReason) {
     return (
-      <div className="flex h-[260px] flex-col items-center justify-center rounded-2xl border border-flow-border bg-flow-surface p-6 text-center">
-        <MapPin className="h-6 w-6 text-flow-green" />
-        <div className="mt-2 text-xs font-bold text-flow-ink">Live GPS Coordinates</div>
-        <div className="mt-1 text-xs text-flow-muted tabular-nums">
+      <div className="diorama-card flex h-[260px] flex-col items-center justify-center p-6 text-center">
+        <MapPin className="h-6 w-6 text-diorama-coral" />
+        <div className="mt-2 text-sm font-bold text-diorama-ink">
+          Live GPS Coordinates
+        </div>
+        <div className="diorama-mono mt-1 text-xs text-diorama-muted">
           {typeof data.latitude === 'number' && typeof data.longitude === 'number'
             ? `${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)}`
             : 'Awaiting first GPS ping'}
@@ -168,11 +191,11 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
   }
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-flow-border bg-white">
-      <div ref={containerRef} className="h-[280px] w-full sm:h-[340px]" />
+    <div className="diorama-card relative overflow-hidden">
+      <div ref={containerRef} className="h-[300px] w-full sm:h-[380px]" />
       {!mapReady && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/80 text-xs text-flow-muted">
-          Loading live shipment map…
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-diorama-canvas/85 text-xs font-semibold text-diorama-muted">
+          Loading 3D shipment corridor…
         </div>
       )}
     </div>
@@ -187,7 +210,10 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
     queryFn: () => fetchPublicTracking(token),
     refetchInterval: 5_000,
     retry: (failureCount, error) => {
-      if (error instanceof ApiClientError && (error.status === 404 || error.status === 410)) {
+      if (
+        error instanceof ApiClientError &&
+        (error.status === 404 || error.status === 410)
+      ) {
         return false;
       }
       return failureCount < 2;
@@ -202,21 +228,23 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
     query.error instanceof ApiClientError ? query.error.status : null;
 
   return (
-    <div className="min-h-screen bg-flow-bg text-flow-ink">
-      <header className="border-b border-flow-border bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
+    <div className="min-h-dvh bg-diorama-canvas text-diorama-ink">
+      <header className="sticky top-0 z-20 border-b border-diorama-border bg-diorama-surface/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-flow-green text-white">
-              <Truck className="h-4 w-4" />
-            </div>
+            <FlowBrandMark className="h-9 w-9 text-sm" />
             <div>
-              <div className="text-sm font-bold tracking-tight text-flow-ink">FLOW</div>
-              <div className="text-[11px] text-flow-muted">Customer Shipment Tracking</div>
+              <div className="text-sm font-extrabold tracking-tight text-diorama-ink">
+                FLOW
+              </div>
+              <div className="text-xs text-diorama-muted">
+                Customer Shipment Tracking
+              </div>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-flow-border bg-flow-surface px-2.5 py-1 text-[11px] font-medium text-flow-ink-soft">
-            <ShieldCheck className="h-3.5 w-3.5 text-flow-green" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-diorama-mint/30 bg-diorama-mint-soft px-3 py-1 text-xs font-bold text-diorama-mint-ink">
+            <ShieldCheck className="h-3.5 w-3.5" />
             Verified Read-Only Link
           </span>
         </div>
@@ -224,22 +252,22 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
         {query.isLoading && (
-          <div className="rounded-2xl border border-flow-border bg-white p-10 text-center text-sm text-flow-muted">
+          <div className="diorama-card p-10 text-center text-sm text-diorama-muted">
             Loading live shipment telemetry…
           </div>
         )}
 
         {query.isError && (
-          <div className="rounded-2xl border border-flow-border bg-white p-8 text-center">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-700">
+          <div className="diorama-card p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-diorama-danger-soft text-diorama-danger">
               <Clock className="h-5 w-5" />
             </div>
-            <h1 className="mt-3 text-base font-bold text-flow-ink">
+            <h1 className="mt-3 text-lg font-extrabold text-diorama-ink">
               {errorStatus === 410
                 ? 'Tracking Link Expired'
                 : 'Tracking Link Unavailable'}
             </h1>
-            <p className="mx-auto mt-1.5 max-w-md text-xs text-flow-muted">
+            <p className="mx-auto mt-1.5 max-w-md text-xs text-diorama-muted">
               {errorStatus === 410
                 ? 'This customer tracking link has passed its expiration window. Please contact your logistics coordinator for an updated link.'
                 : 'We could not verify this shipment tracking token. Check that you opened the complete link.'}
@@ -249,25 +277,50 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
 
         {query.data && (
           <>
+            {/* Living 3D Corridor Diorama Ribbon */}
+            <CorridorDioramaRibbon
+              origin={query.data.origin}
+              destination={query.data.destination}
+              departedLabel={
+                query.data.startedAt
+                  ? `${new Date(query.data.startedAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })} · Departed`
+                  : 'Scheduled'
+              }
+              etaLabel={
+                query.data.status === 'COMPLETED'
+                  ? 'Delivered'
+                  : `ETA ${query.data.etaMinutes}m`
+              }
+              vehiclePlate={query.data.tripCode}
+              speedLabel={query.data.status === 'COMPLETED' ? 'Arrived' : 'En Route'}
+              progressPercent={query.data.progressPercent}
+              live={query.data.status === 'IN_PROGRESS'}
+            />
+
             {/* Summary Header Card */}
-            <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+            <section className="diorama-card p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-lg font-bold tracking-tight text-flow-ink">
+                    <h1 className="diorama-mono text-xl font-extrabold tracking-tight text-diorama-ink">
                       {query.data.tripCode}
                     </h1>
                     <TripStatusBadge status={query.data.status} />
                   </div>
-                  <p className="mt-1 text-xs text-flow-ink-soft">
+                  <p className="mt-1 text-xs font-medium text-diorama-ink-soft">
                     {query.data.origin} → {query.data.destination}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-[11px] font-medium text-flow-muted">Estimated ETA</div>
-                    <div className="text-xl font-bold text-flow-green tabular-nums">
+                <div className="flex items-center gap-3">
+                  <div className="diorama-tile bg-diorama-apricot px-3.5 py-2 text-right">
+                    <div className="text-xs font-semibold text-diorama-muted">
+                      Estimated ETA
+                    </div>
+                    <div className="diorama-mono text-xl font-extrabold text-diorama-coral-ink">
                       {query.data.status === 'COMPLETED'
                         ? 'Delivered'
                         : `${query.data.etaMinutes} min`}
@@ -277,30 +330,30 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                     type="button"
                     onClick={() => void query.refetch()}
                     aria-label="Refresh tracking status"
-                    className="rounded-lg border border-flow-border bg-flow-surface p-2 text-flow-muted hover:text-flow-ink"
+                    className="rounded-full border border-diorama-border bg-diorama-canvas p-2.5 text-diorama-ink-soft hover:bg-diorama-apricot hover:text-diorama-ink"
                   >
                     <RefreshCw
-                      className={`h-4 w-4 ${query.isFetching ? 'animate-spin text-flow-green' : ''}`}
+                      className={`h-4 w-4 ${query.isFetching ? 'animate-spin text-diorama-coral' : ''}`}
                     />
                   </button>
                 </div>
               </div>
 
-              {/* Progress Bar */}
+              {/* Corridor Progress Bar */}
               <div className="mt-4">
-                <div className="flex items-center justify-between text-[11px] font-medium text-flow-muted">
+                <div className="flex items-center justify-between text-xs font-semibold text-diorama-muted">
                   <span>Delivery Progress</span>
-                  <span className="font-semibold text-flow-ink tabular-nums">
+                  <span className="diorama-mono font-extrabold text-diorama-ink">
                     {query.data.progressPercent}%
                   </span>
                 </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-flow-surface">
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-diorama-canvas">
                   <div
-                    className="h-full rounded-full bg-flow-green transition-all duration-500"
+                    className="h-full rounded-full bg-diorama-coral"
                     style={{ width: `${query.data.progressPercent}%` }}
                   />
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-flow-muted tabular-nums">
+                <div className="diorama-mono mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-diorama-muted">
                   <span>Last GPS update: {formatTimestamp(query.data.lastLocationAt)}</span>
                   {query.data.expiresAt && (
                     <span>Link valid until {formatTimestamp(query.data.expiresAt)}</span>
@@ -309,13 +362,13 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
               </div>
             </section>
 
-            {/* Live Map */}
+            {/* 3D Pitched Shipment Map */}
             <PublicShipmentMap data={query.data} />
 
             {/* Timeline & Verified POD */}
             <div className="grid gap-5 md:grid-cols-2">
-              <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
+              <section className="diorama-card p-5">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-diorama-muted">
                   Shipment Progress Timeline
                 </h2>
                 <ol className="mt-4 space-y-4">
@@ -325,21 +378,21 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                     return (
                       <li key={step.step} className="flex items-start gap-3">
                         <div
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
                             isDone
-                              ? 'border-flow-green bg-flow-green text-white'
+                              ? 'border-diorama-mint bg-diorama-mint text-diorama-surface'
                               : isCurrent
-                                ? 'border-flow-green bg-flow-green-soft text-flow-green-dark'
-                                : 'border-flow-border bg-flow-surface text-flow-muted'
+                                ? 'border-diorama-coral bg-diorama-apricot text-diorama-coral-ink'
+                                : 'border-diorama-border bg-diorama-canvas text-diorama-muted'
                           }`}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                         </div>
                         <div>
-                          <div className="text-xs font-semibold text-flow-ink">
+                          <div className="text-sm font-bold text-diorama-ink">
                             {step.label}
                           </div>
-                          <div className="text-[11px] text-flow-muted tabular-nums">
+                          <div className="diorama-mono text-xs text-diorama-muted">
                             {step.timestamp ? formatTimestamp(step.timestamp) : 'Pending'}
                           </div>
                         </div>
@@ -349,39 +402,39 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                 </ol>
               </section>
 
-              <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
+              <section className="diorama-card p-5">
                 <div className="flex items-center gap-2">
-                  <PackageCheck className="h-4 w-4 text-flow-green" />
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
+                  <PackageCheck className="h-4 w-4 text-diorama-mint-ink" />
+                  <h2 className="text-xs font-extrabold uppercase tracking-wider text-diorama-muted">
                     Verified Proof of Delivery
                   </h2>
                 </div>
 
                 {!query.data.pod ? (
-                  <div className="mt-4 rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
+                  <div className="diorama-tile mt-4 border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
                     Proof of delivery will appear here automatically once the shipment is
                     received and verified at destination.
                   </div>
                 ) : (
                   <div className="mt-4 space-y-3">
-                    <div className="rounded-xl border border-flow-border-soft bg-flow-surface p-3 text-xs">
-                      <div className="text-flow-muted">Received By</div>
-                      <div className="mt-0.5 font-semibold text-flow-ink">
+                    <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-3.5 text-xs">
+                      <div className="text-diorama-muted">Received By</div>
+                      <div className="mt-0.5 text-sm font-bold text-diorama-ink">
                         {query.data.pod.recipientName}
                       </div>
-                      <div className="mt-1 text-[11px] text-flow-muted tabular-nums">
+                      <div className="diorama-mono mt-1 text-xs text-diorama-muted">
                         Verified at {formatTimestamp(query.data.pod.submittedAt)}
                       </div>
                     </div>
 
                     {query.data.pod.hasPhoto &&
                       (podPhotoFailed ? (
-                        <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
-                          <ImageOff className="h-5 w-5 text-flow-muted" />
+                        <div className="diorama-tile flex flex-col items-center justify-center gap-1.5 border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
+                          <ImageOff className="h-5 w-5 text-diorama-muted" />
                           <span>Delivery photo is currently unavailable.</span>
                         </div>
                       ) : (
-                        <div className="overflow-hidden rounded-xl border border-flow-border bg-flow-surface">
+                        <div className="diorama-tile overflow-hidden border border-diorama-border bg-diorama-canvas">
                           <img
                             src={getPublicPodPhotoUrl(token)}
                             alt={`Proof of delivery for ${query.data.tripCode}`}

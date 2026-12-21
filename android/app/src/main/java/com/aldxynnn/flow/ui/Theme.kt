@@ -1,50 +1,183 @@
 package com.aldxynnn.flow.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import java.time.LocalTime
 
-val FlowGreen = Color(0xFF0B7A55)
-val FlowGreenDark = Color(0xFF07583E)
-val FlowGreenLight = Color(0xFF159B6D)
-val FlowInk = Color(0xFF112F25)
-val FlowInkSoft = Color(0xFF2B4B40)
-val FlowBackground = Color(0xFFF4F7F5)
-val FlowSurface = Color(0xFFFFFFFF)
-val FlowSurfaceSubtle = Color(0xFFEEF2EF)
-val FlowSurfaceSoft = Color(0xFFF7FAF8)
-val FlowRed = Color(0xFFB42318)
-val FlowAmber = Color(0xFF9A6700)
+/**
+ * FLOW v3.0 "Cargo Diorama" color tokens — Ceramic daylight palette & Auto Night-Cab dark mode.
+ */
+@Immutable
+data class FlowColorPalette(
+    val isNightCab: Boolean,
+    val canvas: Color,
+    val surface: Color,
+    val surfaceElevated: Color,
+    val apricot: Color,
+    val apricotDeep: Color,
+    val coral: Color,
+    val coralInk: Color,
+    val ink: Color,
+    val inkSoft: Color,
+    val muted: Color,
+    val border: Color,
+    val divider: Color,
+    val mint: Color,
+    val mintInk: Color,
+    val mintSoft: Color,
+    val amber: Color,
+    val amberSoft: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val capsuleBg: Color,
+    val capsuleInk: Color
+)
+
+val DayCargoDioramaPalette = FlowColorPalette(
+    isNightCab = false,
+    canvas = Color(0xFFF7F3EE),
+    surface = Color(0xFFFFFDFB),
+    surfaceElevated = Color(0xFFFFFFFF),
+    apricot = Color(0xFFFFF2E8),
+    apricotDeep = Color(0xFFFFE3D0),
+    coral = Color(0xFFF94119),
+    coralInk = Color(0xFFC72E0C),
+    ink = Color(0xFF141210),
+    inkSoft = Color(0xFF463F3A),
+    muted = Color(0xFF6B625B),
+    border = Color(0xFFE9E1D8),
+    divider = Color(0xFFF1EAE2),
+    mint = Color(0xFF00C27C),
+    mintInk = Color(0xFF007A4E),
+    mintSoft = Color(0xFFE8FAF2),
+    amber = Color(0xFF9A5B00),
+    amberSoft = Color(0xFFFEF4E2),
+    danger = Color(0xFFB42318),
+    dangerSoft = Color(0xFFFEECEB),
+    capsuleBg = Color(0xFF141210),
+    capsuleInk = Color(0xFFFFFDFB)
+)
+
+val NightCabDioramaPalette = FlowColorPalette(
+    isNightCab = true,
+    canvas = Color(0xFF110F0D),
+    surface = Color(0xFF1C1916),
+    surfaceElevated = Color(0xFF26221E),
+    apricot = Color(0xFF2E2019),
+    apricotDeep = Color(0xFF3D281D),
+    coral = Color(0xFFFF6240),
+    coralInk = Color(0xFFFF8366),
+    ink = Color(0xFFF7F2EC),
+    inkSoft = Color(0xFFCEC5BC),
+    muted = Color(0xFFA39990),
+    border = Color(0xFF332D28),
+    divider = Color(0xFF27221E),
+    mint = Color(0xFF2EDB96),
+    mintInk = Color(0xFF5EEBB4),
+    mintSoft = Color(0xFF132B22),
+    amber = Color(0xFFF5B942),
+    amberSoft = Color(0xFF2D2212),
+    danger = Color(0xFFFF7A70),
+    dangerSoft = Color(0xFF331817),
+    capsuleBg = Color(0xFF26221E),
+    capsuleInk = Color(0xFFF7F2EC)
+)
+
+enum class NightCabMode {
+    AUTO,
+    DAY,
+    NIGHT
+}
+
+fun isNightCabHour(hourOfDay: Int = LocalTime.now().hour): Boolean {
+    return hourOfDay >= 18 || hourOfDay < 6
+}
+
+@Composable
+fun resolveNightCabDark(mode: NightCabMode): Boolean {
+    val systemDark = isSystemInDarkTheme()
+    return when (mode) {
+        NightCabMode.DAY -> false
+        NightCabMode.NIGHT -> true
+        NightCabMode.AUTO -> systemDark || isNightCabHour()
+    }
+}
+
+val LocalFlowColors = staticCompositionLocalOf { DayCargoDioramaPalette }
+
+object FlowThemeTokens {
+    val colors: FlowColorPalette
+        @Composable
+        get() = LocalFlowColors.current
+}
+
+// Cargo Diorama named constants (also mapped cleanly for shared utility usage)
+val CeramicWhite = DayCargoDioramaPalette.surface
+val WarmCanvas = DayCargoDioramaPalette.canvas
+val WarmApricot = DayCargoDioramaPalette.apricot
+val ApricotDeep = DayCargoDioramaPalette.apricotDeep
+val PersimmonCoral = DayCargoDioramaPalette.coral
+val CoralInk = DayCargoDioramaPalette.coralInk
+val EspressoInk = DayCargoDioramaPalette.ink
+val EspressoSoft = DayCargoDioramaPalette.inkSoft
+val WarmMuted = DayCargoDioramaPalette.muted
+val WarmBorder = DayCargoDioramaPalette.border
+val MintLive = DayCargoDioramaPalette.mint
+val MintInk = DayCargoDioramaPalette.mintInk
+val MintSoft = DayCargoDioramaPalette.mintSoft
+
+// Backward-compatible semantic aliases updated to Cargo Diorama v3.0 tokens
+val FlowGreen = PersimmonCoral
+val FlowGreenDark = CoralInk
+val FlowGreenLight = PersimmonCoral
+val FlowInk = EspressoInk
+val FlowInkSoft = EspressoSoft
+val FlowBackground = WarmCanvas
+val FlowSurface = CeramicWhite
+val FlowSurfaceSubtle = WarmApricot
+val FlowSurfaceSoft = WarmCanvas
+val FlowRed = DayCargoDioramaPalette.danger
+val FlowAmber = DayCargoDioramaPalette.amber
 val FlowSky = Color(0xFF026AA2)
-val Muted = Color(0xFF66756E)
-val Border = Color(0xFFD9E3DE)
-val BorderSoft = Color(0xFFE7EFEC)
-val SoftGreen = Color(0xFFE3F2EC)
-val SoftAmber = Color(0xFFFFF4DB)
-val SoftRed = Color(0xFFFEEFEB)
+val Muted = WarmMuted
+val Border = WarmBorder
+val BorderSoft = DayCargoDioramaPalette.divider
+val SoftGreen = MintSoft
+val SoftAmber = DayCargoDioramaPalette.amberSoft
+val SoftRed = DayCargoDioramaPalette.dangerSoft
 val SoftSky = Color(0xFFE6F4FA)
+
+val FlowMonoFamily: FontFamily = FontFamily.Monospace
 
 val FlowTypography = Typography().run {
     copy(
         headlineLarge = headlineLarge.copy(
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 30.sp,
             lineHeight = 36.sp,
-            letterSpacing = (-0.35).sp
+            letterSpacing = (-0.5).sp
         ),
         headlineMedium = headlineMedium.copy(
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             lineHeight = 30.sp,
-            letterSpacing = (-0.2).sp
+            letterSpacing = (-0.3).sp
         ),
         titleLarge = titleLarge.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 19.sp
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            letterSpacing = (-0.2).sp
         ),
         titleMedium = titleMedium.copy(
             fontWeight = FontWeight.SemiBold,
@@ -52,39 +185,75 @@ val FlowTypography = Typography().run {
         ),
         bodyLarge = bodyLarge.copy(
             fontSize = 15.sp,
-            lineHeight = 21.sp
+            lineHeight = 22.sp
         ),
         bodyMedium = bodyMedium.copy(
             fontSize = 13.sp,
             lineHeight = 19.sp
         ),
         labelLarge = labelLarge.copy(
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSize = 14.sp
+        ),
+        labelMedium = labelMedium.copy(
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            letterSpacing = 0.4.sp
         )
     )
 }
 
 @Composable
-fun FlowTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = FlowGreen,
-            onPrimary = Color.White,
-            primaryContainer = SoftGreen,
-            onPrimaryContainer = FlowGreenDark,
-            secondary = FlowInk,
-            background = FlowBackground,
-            surface = FlowSurface,
-            surfaceVariant = FlowSurfaceSubtle,
-            onSurface = FlowInk,
-            onBackground = FlowInk,
-            outline = Border,
-            outlineVariant = Border.copy(alpha = 0.75f),
-            error = FlowRed,
-            onError = Color.White
-        ),
-        typography = FlowTypography,
-        content = content
-    )
+fun FlowTheme(
+    nightCabMode: NightCabMode = NightCabMode.AUTO,
+    content: @Composable () -> Unit
+) {
+    val dark = resolveNightCabDark(nightCabMode)
+    val palette = if (dark) NightCabDioramaPalette else DayCargoDioramaPalette
+
+    val colorScheme = if (dark) {
+        darkColorScheme(
+            primary = palette.coral,
+            onPrimary = Color(0xFF141210),
+            primaryContainer = palette.apricot,
+            onPrimaryContainer = palette.coralInk,
+            secondary = palette.mint,
+            onSecondary = Color(0xFF141210),
+            background = palette.canvas,
+            surface = palette.surface,
+            surfaceVariant = palette.surfaceElevated,
+            onSurface = palette.ink,
+            onBackground = palette.ink,
+            outline = palette.border,
+            outlineVariant = palette.divider,
+            error = palette.danger,
+            onError = Color(0xFF141210)
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.coral,
+            onPrimary = palette.surface,
+            primaryContainer = palette.apricot,
+            onPrimaryContainer = palette.coralInk,
+            secondary = palette.ink,
+            onSecondary = palette.surface,
+            background = palette.canvas,
+            surface = palette.surface,
+            surfaceVariant = palette.apricot,
+            onSurface = palette.ink,
+            onBackground = palette.ink,
+            outline = palette.border,
+            outlineVariant = palette.divider,
+            error = palette.danger,
+            onError = palette.surface
+        )
+    }
+
+    CompositionLocalProvider(LocalFlowColors provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = FlowTypography,
+            content = content
+        )
+    }
 }

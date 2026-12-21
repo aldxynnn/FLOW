@@ -22,7 +22,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // Keep diagnostics concise and non-fatal in production consoles.
     if (import.meta.env.DEV) {
       console.error('[FLOW ErrorBoundary]', error, info.componentStack);
     }
@@ -54,19 +53,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div
         role="alert"
-        className={`flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-center ${
+        className={`diorama-card flex flex-col items-center justify-center text-center ${
           this.props.compact ? 'p-5' : 'min-h-[260px] p-8'
         }`}
       >
-        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-200 bg-amber-50 text-amber-700">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-diorama-amber/30 bg-diorama-amber-soft text-diorama-amber">
           <AlertTriangle className="h-5 w-5" />
         </div>
-        <h3 className="mt-3 text-sm font-semibold text-slate-900">{title}</h3>
-        <p className="mt-1 max-w-md text-xs text-slate-600">{message}</p>
+        <h3 className="mt-3 text-sm font-bold text-diorama-ink">{title}</h3>
+        <p className="mt-1 max-w-md text-xs text-diorama-muted">{message}</p>
         <button
           type="button"
           onClick={this.handleReset}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-diorama-ink px-4 py-2 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Retry view

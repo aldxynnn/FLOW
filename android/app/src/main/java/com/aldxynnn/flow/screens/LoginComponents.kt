@@ -19,22 +19,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.Muted
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 internal fun FlowFieldLabel(text: String) {
+    val colors = FlowThemeTokens.colors
     Text(
         text = text,
-        color = FlowInkSoft,
-        fontSize = 9.sp,
+        color = colors.inkSoft,
+        fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 1.15.sp
+        letterSpacing = 0.8.sp
     )
 }
 
@@ -49,6 +44,7 @@ internal fun FlowInput(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
+    val colors = FlowThemeTokens.colors
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -57,7 +53,7 @@ internal fun FlowInput(
         placeholder = {
             Text(
                 text = placeholder,
-                color = Muted.copy(alpha = 0.72f),
+                color = colors.muted,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal
             )
@@ -67,20 +63,20 @@ internal fun FlowInput(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = FlowBackground,
-            unfocusedContainerColor = FlowBackground,
-            disabledContainerColor = FlowBackground,
-            focusedBorderColor = FlowGreen,
-            unfocusedBorderColor = Border,
-            focusedTextColor = FlowInk,
-            unfocusedTextColor = FlowInk,
-            focusedLeadingIconColor = FlowGreenDark,
-            unfocusedLeadingIconColor = Muted,
-            focusedTrailingIconColor = FlowGreenDark,
-            unfocusedTrailingIconColor = Muted,
-            cursorColor = FlowGreen
+            focusedContainerColor = colors.canvas,
+            unfocusedContainerColor = colors.canvas,
+            disabledContainerColor = colors.canvas,
+            focusedBorderColor = colors.coral,
+            unfocusedBorderColor = colors.border,
+            focusedTextColor = colors.ink,
+            unfocusedTextColor = colors.ink,
+            focusedLeadingIconColor = colors.coralInk,
+            unfocusedLeadingIconColor = colors.muted,
+            focusedTrailingIconColor = colors.coralInk,
+            unfocusedTrailingIconColor = colors.muted,
+            cursorColor = colors.coral
         )
     )
 }
@@ -90,8 +86,9 @@ internal fun DemoAccessSection(
     loading: Boolean,
     onFillDemoDriver: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Spacer(modifier = Modifier.height(18.dp))
-    HorizontalDivider(color = Border, thickness = 1.dp)
+    HorizontalDivider(color = colors.divider, thickness = 1.dp)
     Spacer(modifier = Modifier.height(14.dp))
 
     OutlinedButton(
@@ -100,14 +97,17 @@ internal fun DemoAccessSection(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(width = 1.dp, color = Border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowGreen)
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(width = 1.dp, color = colors.apricotDeep),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.apricot,
+            contentColor = colors.coralInk
+        )
     ) {
         Text(
             text = "Demo Driver",
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Bold
         )
     }
 
@@ -115,8 +115,8 @@ internal fun DemoAccessSection(
 
     Text(
         text = "Demo server may take ~30s to wake from idle on first sign-in.",
-        color = Muted,
-        fontSize = 11.sp,
-        lineHeight = 15.sp
+        color = colors.muted,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     )
 }

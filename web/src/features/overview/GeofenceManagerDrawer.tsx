@@ -16,10 +16,10 @@ import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 
 const ZONE_BADGE_STYLES: Record<GeofenceZoneType, string> = {
-  HUB: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  COLD_STORAGE: 'bg-sky-50 text-sky-800 border-sky-200',
-  WAREHOUSE: 'bg-slate-100 text-slate-800 border-slate-200',
-  RESTRICTED: 'bg-red-50 text-red-700 border-red-200'
+  HUB: 'bg-diorama-apricot text-diorama-coral-ink border-diorama-apricot-deep',
+  COLD_STORAGE: 'bg-diorama-canvas text-diorama-ink border-diorama-border',
+  WAREHOUSE: 'bg-diorama-mint-soft text-diorama-mint-ink border-diorama-mint/30',
+  RESTRICTED: 'bg-diorama-danger-soft text-diorama-danger border-diorama-danger/30'
 };
 
 export function GeofenceManagerDrawer() {
@@ -74,7 +74,7 @@ export function GeofenceManagerDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
+      className="fixed inset-0 z-40 flex justify-end bg-diorama-ink/35 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="PostGIS Geofence Manager"
@@ -82,17 +82,17 @@ export function GeofenceManagerDrawer() {
         if (e.target === e.currentTarget) setOpen(false);
       }}
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-flow-border bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-flow-border px-5 py-4">
+      <div className="flex h-full w-full max-w-md flex-col border-l border-diorama-border bg-diorama-surface shadow-lg">
+        <div className="flex items-center justify-between border-b border-diorama-border px-5 py-4">
           <div>
             <div className="flex items-center gap-2">
-              <Pentagon className="h-4 w-4 text-flow-green" />
-              <h2 className="text-sm font-bold text-flow-ink">PostGIS Geofences</h2>
-              <span className="rounded-full bg-flow-surface px-2 py-0.5 text-[10px] font-bold text-flow-muted border border-flow-border tabular-nums">
-                {geofences.filter((g) => g.active).length}/{geofences.length} active
+              <Pentagon className="h-4 w-4 text-diorama-coral" />
+              <h2 className="text-base font-extrabold text-diorama-ink">PostGIS Geofences</h2>
+              <span className="diorama-mono rounded-full border border-diorama-border bg-diorama-canvas px-2.5 py-0.5 text-xs font-bold text-diorama-muted">
+                {geofences.filter((g) => g.active).length}/{geofences.length}
               </span>
             </div>
-            <p className="mt-0.5 text-[11px] text-flow-muted">
+            <p className="mt-0.5 text-xs text-diorama-muted">
               SRID 4326 spatial zones &amp; live dwell-time telemetry
             </p>
           </div>
@@ -100,7 +100,7 @@ export function GeofenceManagerDrawer() {
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close geofence drawer"
-            className="rounded-lg p-1.5 text-flow-muted hover:bg-flow-surface hover:text-flow-ink"
+            className="rounded-full p-2 text-diorama-muted hover:bg-diorama-canvas hover:text-diorama-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -114,47 +114,46 @@ export function GeofenceManagerDrawer() {
                 setDrawingMode(!drawingMode);
                 setOpen(false);
               }}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-flow-green px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-flow-green-dark"
+              className="diorama-dark-pill inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold hover:bg-diorama-ink-soft"
             >
-              <Pentagon className="h-3.5 w-3.5" />
+              <Pentagon className="h-3.5 w-3.5 text-diorama-coral" />
               {drawingMode ? 'Resume Drawing on Map' : 'Draw New Polygon on Map'}
             </button>
           ) : (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+            <div className="diorama-tile border border-diorama-amber/30 bg-diorama-amber-soft px-3.5 py-2.5 text-xs text-diorama-amber">
               Read-only view. Admin or Fleet Manager role is required to create or toggle
               geofences.
             </div>
           )}
 
-          {/* Configured Geofences */}
           <section className="space-y-2.5">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-flow-muted">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-diorama-muted">
               Spatial Zones
             </h3>
             {geofences.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-flow-border p-4 text-center text-xs text-flow-muted">
+              <div className="diorama-tile border border-dashed border-diorama-border p-4 text-center text-xs text-diorama-muted">
                 No geofences configured yet.
               </div>
             ) : (
               geofences.map((gf) => (
                 <div
                   key={gf.id}
-                  className={`rounded-xl border border-flow-border p-3 ${
-                    gf.active ? 'bg-flow-surface' : 'bg-slate-50 opacity-70'
+                  className={`diorama-tile border border-diorama-border p-3.5 ${
+                    gf.active ? 'bg-diorama-canvas' : 'bg-diorama-surface opacity-70'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-xs font-bold text-flow-ink">{gf.name}</div>
-                      <div className="mt-1 flex items-center gap-1.5">
+                      <div className="text-sm font-bold text-diorama-ink">{gf.name}</div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`rounded-full border px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${
                             ZONE_BADGE_STYLES[gf.zoneType]
                           }`}
                         >
                           {gf.zoneType.replace('_', ' ')}
                         </span>
-                        <span className="text-[10px] text-flow-muted tabular-nums">
+                        <span className="diorama-mono text-xs text-diorama-muted">
                           {gf.centerLat.toFixed(3)}, {gf.centerLng.toFixed(3)}
                         </span>
                       </div>
@@ -164,11 +163,12 @@ export function GeofenceManagerDrawer() {
                       <button
                         type="button"
                         title="Focus on map"
+                        aria-label={`Focus ${gf.name} on map`}
                         onClick={() => {
-                          focusMapOn(gf.centerLat, gf.centerLng, gf.name, 12);
+                          focusMapOn(gf.centerLat, gf.centerLng, gf.name, 13.5);
                           setOpen(false);
                         }}
-                        className="rounded-lg border border-flow-border bg-white p-1.5 text-flow-muted hover:border-flow-green hover:text-flow-green-dark"
+                        className="diorama-control border border-diorama-border bg-diorama-surface p-1.5 text-diorama-muted hover:border-diorama-coral hover:text-diorama-coral-ink"
                       >
                         <Crosshair className="h-3.5 w-3.5" />
                       </button>
@@ -177,14 +177,15 @@ export function GeofenceManagerDrawer() {
                           <button
                             type="button"
                             title={gf.active ? 'Disable geofence' : 'Enable geofence'}
+                            aria-label={gf.active ? `Disable ${gf.name}` : `Enable ${gf.name}`}
                             disabled={toggleMutation.isPending}
                             onClick={() =>
                               toggleMutation.mutate({ id: gf.id, active: !gf.active })
                             }
-                            className={`rounded-lg border p-1.5 ${
+                            className={`diorama-control border p-1.5 ${
                               gf.active
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                : 'border-flow-border bg-white text-flow-muted hover:text-flow-ink'
+                                ? 'border-diorama-mint/30 bg-diorama-mint-soft text-diorama-mint-ink'
+                                : 'border-diorama-border bg-diorama-surface text-diorama-muted'
                             }`}
                           >
                             <Power className="h-3.5 w-3.5" />
@@ -192,9 +193,10 @@ export function GeofenceManagerDrawer() {
                           <button
                             type="button"
                             title="Delete geofence"
+                            aria-label={`Delete ${gf.name}`}
                             disabled={deleteMutation.isPending}
                             onClick={() => deleteMutation.mutate(gf.id)}
-                            className="rounded-lg border border-flow-border bg-white p-1.5 text-flow-muted hover:border-red-200 hover:text-red-700"
+                            className="diorama-control border border-diorama-border bg-diorama-surface p-1.5 text-diorama-muted hover:border-diorama-danger hover:text-diorama-danger"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -207,13 +209,12 @@ export function GeofenceManagerDrawer() {
             )}
           </section>
 
-          {/* Recent Geofence Events */}
-          <section className="space-y-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-flow-muted">
+          <section className="space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-diorama-muted">
               Live Enter / Exit &amp; Dwell Log
             </h3>
             {geofenceEvents.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-flow-border p-4 text-center text-xs text-flow-muted">
+              <div className="diorama-tile border border-dashed border-diorama-border p-4 text-center text-xs text-diorama-muted">
                 No geofence crossings recorded yet. Stream GPS telemetry from the Android
                 driver app to observe live ENTER/EXIT events.
               </div>
@@ -222,32 +223,32 @@ export function GeofenceManagerDrawer() {
                 {geofenceEvents.slice(0, 15).map((ev, idx) => (
                   <div
                     key={`${ev.id}-${ev.occurredAt}-${idx}`}
-                    className="rounded-lg border border-flow-border bg-white p-2.5 text-xs"
+                    className="diorama-tile border border-diorama-border bg-diorama-surface p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <MapPin className="h-3 w-3 text-flow-green" />
-                        <span className="font-bold text-flow-ink">
+                        <MapPin className="h-3.5 w-3.5 text-diorama-coral" />
+                        <span className="diorama-mono font-bold text-diorama-ink">
                           {ev.vehiclePlate ?? ev.subjectId}
                         </span>
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                             ev.eventType === 'ENTER'
-                              ? 'bg-emerald-50 text-emerald-800'
-                              : 'bg-amber-50 text-amber-800'
+                              ? 'bg-diorama-mint-soft text-diorama-mint-ink'
+                              : 'bg-diorama-amber-soft text-diorama-amber'
                           }`}
                         >
                           {ev.eventType}
                         </span>
                       </div>
-                      <span className="text-[10px] text-flow-muted tabular-nums">
+                      <span className="diorama-mono text-xs text-diorama-muted">
                         {formatTimestamp(ev.occurredAt)}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-flow-ink-soft">
+                    <div className="mt-1 flex items-center justify-between text-xs text-diorama-ink-soft">
                       <span>{ev.geofenceName}</span>
                       {ev.eventType === 'EXIT' && typeof ev.dwellSeconds === 'number' && (
-                        <span className="font-semibold text-flow-ink tabular-nums">
+                        <span className="diorama-mono font-semibold text-diorama-ink">
                           Dwell: {ev.dwellSeconds}s
                         </span>
                       )}

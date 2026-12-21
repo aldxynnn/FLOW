@@ -2,6 +2,12 @@ import { type FormEvent, useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { login } from '../../api/auth';
 import { ApiClientError } from '../../api/client';
+import {
+  FlowBrandMark,
+  IsometricPortCrane,
+  IsometricTruck,
+  IsometricWarehouseHub
+} from '../../components/diorama/CargoIllustrations';
 import { useAuthStore } from '../../stores/authStore';
 
 export function LoginPage() {
@@ -42,133 +48,130 @@ export function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen w-full bg-white lg:grid lg:grid-cols-12">
-      {/* Left Brand & Telemetry Panel (7 cols desktop, compact header on mobile) */}
-      <section className="relative flex flex-col justify-between overflow-hidden border-b border-[#E2E8F0] bg-[#EEF3F0] px-6 py-4 text-[#0F172A] lg:col-span-7 lg:border-b-0 lg:border-r lg:border-[#E2E8F0] lg:px-14 lg:py-12">
-        {/* Minimalist vector coordinate grid, contour lines & route waypoints */}
+    <main className="min-h-dvh w-full bg-diorama-canvas lg:grid lg:grid-cols-12">
+      {/* Left Cargo Diorama Stage (7 cols desktop) */}
+      <section className="relative flex flex-col justify-between overflow-hidden border-b border-diorama-border bg-diorama-apricot px-6 py-6 text-diorama-ink lg:col-span-7 lg:border-b-0 lg:border-r lg:px-14 lg:py-12">
+        {/* Subtle architectural diorama grid lines */}
         <svg
           aria-hidden="true"
           viewBox="0 0 960 900"
           preserveAspectRatio="xMidYMid slice"
           className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block"
         >
-          {/* Coordinate grid hairlines */}
-          <g stroke="#0B7A55" strokeOpacity="0.08" strokeWidth="1">
+          <g stroke="var(--color-diorama-coral)" strokeOpacity="0.09" strokeWidth="1">
             <line x1="160" y1="0" x2="160" y2="900" />
             <line x1="320" y1="0" x2="320" y2="900" />
             <line x1="480" y1="0" x2="480" y2="900" />
             <line x1="640" y1="0" x2="640" y2="900" />
             <line x1="800" y1="0" x2="800" y2="900" />
-            <line x1="0" y1="150" x2="960" y2="150" />
-            <line x1="0" y1="300" x2="960" y2="300" />
-            <line x1="0" y1="450" x2="960" y2="450" />
-            <line x1="0" y1="600" x2="960" y2="600" />
-            <line x1="0" y1="750" x2="960" y2="750" />
+            <line x1="0" y1="180" x2="960" y2="180" />
+            <line x1="0" y1="360" x2="960" y2="360" />
+            <line x1="0" y1="540" x2="960" y2="540" />
+            <line x1="0" y1="720" x2="960" y2="720" />
           </g>
-
-          {/* Subtle topographic contour lines */}
-          <g fill="none" stroke="#0B7A55" strokeOpacity="0.14" strokeWidth="1">
-            <path d="M -40 260 C 120 220, 260 310, 440 245 C 620 180, 760 215, 990 140" />
-            <path d="M -40 340 C 150 295, 290 390, 480 320 C 660 255, 790 290, 990 225" />
-            <path d="M -40 430 C 180 385, 340 475, 530 400 C 710 330, 825 370, 990 315" />
-            <path d="M 110 920 C 210 740, 390 660, 580 615 C 745 575, 860 510, 990 420" />
-          </g>
-
-          {/* Precision telemetry corridor route */}
           <path
-            d="M 148 530 L 320 432 L 528 362 L 736 228"
+            d="M 110 590 C 260 470, 460 450, 790 270"
             fill="none"
-            stroke="#0B7A55"
-            strokeOpacity="0.15"
-            strokeWidth="1.5"
-            strokeDasharray="4 4"
+            stroke="var(--color-diorama-coral)"
+            strokeOpacity="0.28"
+            strokeWidth="3"
+            strokeDasharray="6 6"
           />
           <path
-            d="M 148 530 L 320 432 L 528 362"
+            d="M 110 590 C 260 470, 410 455, 560 390"
             fill="none"
-            stroke="#0B7A55"
-            strokeOpacity="0.22"
-            strokeWidth="1.5"
+            stroke="var(--color-diorama-coral)"
+            strokeOpacity="0.85"
+            strokeWidth="4"
+            strokeLinecap="round"
           />
-
-          {/* Three crisp waypoint markers */}
-          <g>
-            <circle cx="148" cy="530" r="8" fill="none" stroke="#0B7A55" strokeOpacity="0.24" strokeWidth="1" />
-            <circle cx="148" cy="530" r="2.75" fill="#0B7A55" fillOpacity="0.45" />
-
-            <circle cx="528" cy="362" r="9" fill="none" stroke="#0B7A55" strokeOpacity="0.32" strokeWidth="1" />
-            <circle cx="528" cy="362" r="3" fill="#0B7A55" fillOpacity="0.65" />
-
-            <circle cx="736" cy="228" r="8" fill="none" stroke="#0B7A55" strokeOpacity="0.22" strokeWidth="1" />
-            <circle cx="736" cy="228" r="2.5" fill="#0B7A55" fillOpacity="0.4" />
-          </g>
-
-          {/* Subtle coordinate reference labels */}
-          <g fill="#0B7A55" fillOpacity="0.32" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" fontSize="10">
-            <text x="544" y="356">-6.1754° S, 106.8272° E</text>
-            <text x="752" y="222">-6.9175° S, 107.6191° E</text>
-          </g>
         </svg>
 
-        {/* Top Brand Wordmark */}
-        <header className="relative z-10 flex items-center gap-3">
-          <img
-            src="/assets/flow_logo.png"
-            alt="FLOW"
-            className="h-8 w-8 object-contain lg:h-9 lg:w-9"
-          />
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[15px] font-semibold tracking-[0.12em] text-[#0F172A]">
-              FLOW
-            </span>
-            <span className="text-xs font-normal text-[#475569]">
-              Fleet Operations
-            </span>
+        {/* Top Brand Pill */}
+        <header className="relative z-10 flex items-center justify-between gap-3">
+          <div className="diorama-pill inline-flex items-center gap-2.5 px-3.5 py-1.5">
+            <FlowBrandMark className="h-8 w-8 text-sm" />
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-extrabold tracking-tight text-diorama-ink">
+                FLOW
+              </span>
+              <span className="text-xs font-medium text-diorama-muted">
+                Cargo Diorama v3.0
+              </span>
+            </div>
           </div>
+          <span className="diorama-mono hidden rounded-full bg-diorama-surface px-3 py-1 text-xs font-semibold text-diorama-ink-soft sm:inline-flex">
+            -6.2475° S · 106.8768° E
+          </span>
         </header>
 
-        {/* Editorial Headline & Architecture Bar (Desktop) */}
-        <div className="relative z-10 hidden lg:block">
-          <div className="max-w-lg pb-12">
-            <h1 className="text-4xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#0F172A] xl:text-[44px]">
+        {/* Interactive Diorama Preview Card on Desktop */}
+        <div className="relative z-10 my-10 hidden lg:block">
+          <div className="diorama-float relative max-w-xl p-6">
+            <div className="pointer-events-none absolute -top-10 right-6">
+              <IsometricTruck className="h-20 w-32" variant="truck" />
+            </div>
+
+            <div className="diorama-mono inline-flex items-center gap-2 rounded-full bg-diorama-apricot px-3 py-1 text-xs font-bold text-diorama-coral-ink">
+              <span className="h-2 w-2 rounded-full bg-diorama-mint" />
+              CORRIDOR LIVE · JKT–CKR
+            </div>
+
+            <h1 className="mt-4 max-w-md text-4xl font-extrabold leading-tight tracking-tight text-diorama-ink">
               Fleet operations, in real time.
             </h1>
-            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#475569]">
-              Dispatch vehicles, track live GPS telemetry, and verify proof of delivery from a single operational console.
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-diorama-ink-soft">
+              Monitor live 3D freight corridors, audit SHA-256 dispatch trails, and verify
+              proof of delivery from a single tactile console.
             </p>
-          </div>
 
-          <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E2E8F0] pt-6 font-mono text-xs tracking-tight text-[#475569]">
-            <span>WebSocket Telemetry</span>
-            <span aria-hidden="true" className="text-slate-400">
-              ·
-            </span>
-            <span>Role-Based Access</span>
-            <span aria-hidden="true" className="text-slate-400">
-              ·
-            </span>
-            <span>Offline-First Android</span>
-          </footer>
+            {/* Mini Living Corridor Strip */}
+            <div className="diorama-tile mt-6 flex items-center gap-3 border border-diorama-border bg-diorama-canvas px-4 py-3">
+              <IsometricPortCrane className="h-8 w-8 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-diorama-ink">Tanjung Priok</div>
+                <div className="diorama-mono text-xs text-diorama-muted">Departed</div>
+              </div>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-diorama-border">
+                <div className="h-full w-2/3 rounded-full bg-diorama-coral" />
+              </div>
+              <div className="min-w-0 text-right">
+                <div className="text-xs font-bold text-diorama-ink">Cikarang Hub</div>
+                <div className="diorama-mono text-xs font-bold text-diorama-coral-ink">
+                  ETA 25m
+                </div>
+              </div>
+              <IsometricWarehouseHub className="h-8 w-8 shrink-0" />
+            </div>
+          </div>
         </div>
+
+        <footer className="diorama-mono relative z-10 hidden flex-wrap items-center gap-x-5 gap-y-2 border-t border-diorama-border pt-5 text-xs text-diorama-ink-soft lg:flex">
+          <span>3D MapLibre Corridor</span>
+          <span aria-hidden="true">·</span>
+          <span>PostGIS Geofences</span>
+          <span aria-hidden="true">·</span>
+          <span>Offline-First Android FIFO</span>
+        </footer>
       </section>
 
-      {/* Right Authentication Panel (5 cols desktop, pure white, spacious) */}
-      <section className="flex min-h-[calc(100vh-64px)] flex-col justify-center bg-white px-6 py-12 sm:px-12 lg:col-span-5 lg:min-h-screen lg:px-16">
+      {/* Right Authentication Panel (5 cols desktop, Ceramic White) */}
+      <section className="flex min-h-[calc(100dvh-84px)] flex-col justify-center bg-diorama-surface px-6 py-10 sm:px-12 lg:col-span-5 lg:min-h-dvh lg:px-16">
         <div className="mx-auto w-full max-w-[380px]">
           <div>
-            <h2 className="text-2xl font-semibold tracking-[-0.02em] text-slate-950">
+            <h2 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
               Sign in
             </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Enter your organization credentials to access the console.
+            <p className="mt-2 text-sm text-diorama-muted">
+              Enter your organization credentials to access the dispatch console.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          <form onSubmit={handleSubmit} className="mt-7 space-y-4">
             <div>
               <label
                 htmlFor="username"
-                className="block text-[13px] font-medium text-slate-700"
+                className="block text-xs font-bold uppercase tracking-wide text-diorama-ink-soft"
               >
                 Username
               </label>
@@ -181,14 +184,14 @@ export function LoginPage() {
                 autoComplete="username"
                 placeholder="Enter your username"
                 required
-                className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-950 placeholder:text-slate-400 transition-colors focus:border-[#0B7A55] focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20"
+                className="diorama-control mt-1.5 h-11 w-full border border-diorama-border bg-diorama-canvas px-3.5 text-sm text-diorama-ink placeholder:text-diorama-muted"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="block text-[13px] font-medium text-slate-700"
+                className="block text-xs font-bold uppercase tracking-wide text-diorama-ink-soft"
               >
                 Password
               </label>
@@ -202,13 +205,13 @@ export function LoginPage() {
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   required
-                  className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-3.5 pr-10 text-sm text-slate-950 placeholder:text-slate-400 transition-colors focus:border-[#0B7A55] focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20"
+                  className="diorama-control h-11 w-full border border-diorama-border bg-diorama-canvas pl-3.5 pr-11 text-sm text-diorama-ink placeholder:text-diorama-muted"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition-colors hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A55]/30"
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-diorama-muted hover:text-diorama-ink"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -222,7 +225,7 @@ export function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                className="diorama-tile border border-diorama-danger/30 bg-diorama-danger-soft px-3.5 py-2.5 text-xs font-semibold text-diorama-danger"
               >
                 {error}
               </div>
@@ -231,7 +234,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0B7A55] px-4 text-sm font-medium text-white transition-colors hover:bg-[#096345] focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/30 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              className="diorama-dark-pill flex h-12 w-full items-center justify-center gap-2 px-5 text-sm font-bold hover:bg-diorama-ink-soft disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
@@ -241,11 +244,11 @@ export function LoginPage() {
           {isDemoMode && (
             <div className="mt-8">
               <div className="flex items-center gap-3">
-                <div className="h-px flex-1 bg-slate-200" />
-                <span className="text-xs font-medium text-slate-400">
+                <div className="h-px flex-1 bg-diorama-divider" />
+                <span className="text-xs font-bold uppercase tracking-wide text-diorama-muted">
                   Demo access
                 </span>
-                <div className="h-px flex-1 bg-slate-200" />
+                <div className="h-px flex-1 bg-diorama-divider" />
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-3">
@@ -253,12 +256,12 @@ export function LoginPage() {
                   type="button"
                   disabled={submitting}
                   onClick={() => fillDemoCredentials('demo_dispatcher')}
-                  className="flex flex-col items-start rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="diorama-tile flex flex-col items-start border border-diorama-border bg-diorama-canvas px-3.5 py-3 text-left hover:border-diorama-coral hover:bg-diorama-apricot disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="text-[13px] font-medium text-slate-900">
+                  <span className="text-sm font-bold text-diorama-ink">
                     Dispatcher
                   </span>
-                  <span className="mt-0.5 text-[11px] text-slate-400">
+                  <span className="mt-0.5 text-xs text-diorama-muted">
                     Trips &amp; dispatch
                   </span>
                 </button>
@@ -267,18 +270,18 @@ export function LoginPage() {
                   type="button"
                   disabled={submitting}
                   onClick={() => fillDemoCredentials('demo_admin')}
-                  className="flex flex-col items-start rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0B7A55]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="diorama-tile flex flex-col items-start border border-diorama-border bg-diorama-canvas px-3.5 py-3 text-left hover:border-diorama-coral hover:bg-diorama-apricot disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="text-[13px] font-medium text-slate-900">
+                  <span className="text-sm font-bold text-diorama-ink">
                     Admin
                   </span>
-                  <span className="mt-0.5 text-[11px] text-slate-400">
+                  <span className="mt-0.5 text-xs text-diorama-muted">
                     Full console access
                   </span>
                 </button>
               </div>
 
-              <p className="mt-4 text-center text-xs text-slate-400">
+              <p className="mt-4 text-center text-xs text-diorama-muted">
                 First request may take ~30–60s while the free-tier server wakes from idle.
               </p>
             </div>

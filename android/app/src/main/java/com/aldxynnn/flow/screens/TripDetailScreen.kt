@@ -478,49 +478,25 @@ private fun TripDriverActionButton(
 ) {
     when (status) {
         "ASSIGNED" -> {
-            Button(
-                onClick = onStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
+            HoldToCompleteButton(
+                label = "Start Delivery",
+                holdingLabel = "Hold 1s to start…",
+                isStartAction = true,
                 enabled = !actionLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White,
-                    disabledContainerColor = FlowGreen.copy(alpha = 0.55f),
-                    disabledContentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = if (actionLoading) "Starting…" else "Start trip",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                loading = actionLoading,
+                onConfirmed = onStart
+            )
         }
 
         "IN_PROGRESS" -> {
-            Button(
-                onClick = onComplete,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
+            HoldToCompleteButton(
+                label = "Complete Delivery",
+                holdingLabel = "Hold 1s to complete…",
+                isStartAction = false,
                 enabled = !actionLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White,
-                    disabledContainerColor = FlowGreen.copy(alpha = 0.55f),
-                    disabledContentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = if (actionLoading) "Completing…" else "Complete trip",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                loading = actionLoading,
+                onConfirmed = onComplete
+            )
         }
     }
 }

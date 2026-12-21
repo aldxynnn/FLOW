@@ -31,7 +31,6 @@ export function ReportsPage() {
     [trips]
   );
 
-  // Mirror backend TripService.exportCsv() exact semantics so preview row count matches CSV export.
   const filtered = trips.filter((t) => {
     if (status && t.status !== status) return false;
     const cleanDriver = driverUsername.trim();
@@ -50,6 +49,9 @@ export function ReportsPage() {
     }
     return true;
   });
+
+  const completedCount = filtered.filter((t) => t.status === 'COMPLETED').length;
+  const activeCount = filtered.filter((t) => t.status === 'IN_PROGRESS').length;
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -72,33 +74,63 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="diorama-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-bold text-flow-ink">Trip Reports &amp; CSV Export</h2>
-            <p className="text-xs text-flow-muted">
-              Filter operational trips by exact driver, vehicle plate, status, and start window.
+            <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+              Trip Reports &amp; CSV Export
+            </h1>
+            <p className="mt-0.5 text-xs text-diorama-muted">
+              Filter operational corridors by driver, vehicle plate, status, and dispatch window.
             </p>
           </div>
           <button
             type="button"
             disabled={exporting}
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-green px-4 py-2 text-xs font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
+            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-3.5 w-3.5 text-diorama-coral" />
             {exporting ? 'Exporting...' : 'Export CSV'}
           </button>
         </div>
 
+        {/* Summary Band */}
+        <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
+          <div className="diorama-tile bg-diorama-apricot px-4 py-3">
+            <div className="font-semibold uppercase tracking-wide text-diorama-muted">
+              Matching Trips
+            </div>
+            <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-coral-ink">
+              {filtered.length}
+            </div>
+          </div>
+          <div className="diorama-tile bg-diorama-canvas px-4 py-3">
+            <div className="font-semibold uppercase tracking-wide text-diorama-muted">
+              In Corridor
+            </div>
+            <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-ink">
+              {activeCount}
+            </div>
+          </div>
+          <div className="diorama-tile bg-diorama-mint-soft px-4 py-3">
+            <div className="font-semibold uppercase tracking-wide text-diorama-muted">
+              Delivered
+            </div>
+            <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-mint-ink">
+              {completedCount}
+            </div>
+          </div>
+        </div>
+
         <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
-          <label className="block font-semibold text-flow-ink-soft">
+          <label className="block font-bold text-diorama-ink-soft">
             Status
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as '' | TripStatus)}
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
             >
               <option value="">All Statuses</option>
               <option value="ASSIGNED">ASSIGNED</option>
@@ -108,7 +140,7 @@ export function ReportsPage() {
             </select>
           </label>
 
-          <label className="block font-semibold text-flow-ink-soft">
+          <label className="block font-bold text-diorama-ink-soft">
             Driver (exact)
             <input
               type="text"
@@ -116,7 +148,7 @@ export function ReportsPage() {
               placeholder="Username"
               value={driverUsername}
               onChange={(e) => setDriverUsername(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
             />
             <datalist id="report-driver-suggestions">
               {driverSuggestions.map((driver) => (
@@ -125,7 +157,7 @@ export function ReportsPage() {
             </datalist>
           </label>
 
-          <label className="block font-semibold text-flow-ink-soft">
+          <label className="block font-bold text-diorama-ink-soft">
             Vehicle Plate (exact)
             <input
               type="text"
@@ -133,7 +165,7 @@ export function ReportsPage() {
               placeholder="B 9101 FLW"
               value={vehiclePlate}
               onChange={(e) => setVehiclePlate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+              className="diorama-control diorama-mono mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
             />
             <datalist id="report-plate-suggestions">
               {plateSuggestions.map((plate) => (
@@ -142,23 +174,23 @@ export function ReportsPage() {
             </datalist>
           </label>
 
-          <label className="block font-semibold text-flow-ink-soft">
+          <label className="block font-bold text-diorama-ink-soft">
             Started From
             <input
               type="datetime-local"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
             />
           </label>
 
-          <label className="block font-semibold text-flow-ink-soft">
+          <label className="block font-bold text-diorama-ink-soft">
             Started To
             <input
               type="datetime-local"
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
             />
           </label>
         </div>
@@ -167,26 +199,26 @@ export function ReportsPage() {
       {tripsQuery.isError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800"
+          className="diorama-tile flex flex-wrap items-center justify-between gap-2 border border-diorama-danger/30 bg-diorama-danger-soft px-4 py-3 text-xs text-diorama-danger"
         >
-          <span>Unable to load trips for report preview.</span>
+          <span className="font-semibold">Unable to load trips for report preview.</span>
           <button
             type="button"
             onClick={() => void tripsQuery.refetch()}
-            className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-900 hover:bg-red-100"
+            className="rounded-full bg-diorama-danger px-3 py-1 font-bold text-diorama-surface"
           >
             Retry
           </button>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="border-b border-flow-border-soft bg-flow-surface px-4 py-2.5 text-xs font-semibold text-flow-muted tabular-nums">
+      <div className="diorama-card overflow-hidden">
+        <div className="diorama-mono border-b border-diorama-divider bg-diorama-canvas px-4 py-2.5 text-xs font-bold text-diorama-muted">
           Preview: {filtered.length} matching trip{filtered.length === 1 ? '' : 's'}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
+            <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
                 <th className="px-4 py-3">Code</th>
                 <th className="px-4 py-3">Origin → Destination</th>
@@ -197,35 +229,41 @@ export function ReportsPage() {
                 <th className="px-4 py-3">Completed</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-flow-border-soft">
+            <tbody className="divide-y divide-diorama-divider">
               {tripsQuery.isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-flow-muted">
+                  <td colSpan={7} className="px-4 py-8 text-center text-diorama-muted">
                     Loading trips…
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-flow-muted">
+                  <td colSpan={7} className="px-4 py-8 text-center text-diorama-muted">
                     No matching trips.
                   </td>
                 </tr>
               ) : (
                 filtered.map((trip) => (
-                  <tr key={trip.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
+                  <tr key={trip.id} className="hover:bg-diorama-canvas">
+                    <td className="diorama-mono px-4 py-3 font-bold text-diorama-ink">
+                      {trip.code}
+                    </td>
+                    <td className="px-4 py-3 text-diorama-ink-soft">
                       {trip.origin} → {trip.destination}
                     </td>
-                    <td className="px-4 py-3">{trip.driverUsername}</td>
-                    <td className="px-4 py-3">{trip.vehiclePlate}</td>
+                    <td className="px-4 py-3 font-semibold text-diorama-ink">
+                      {trip.driverUsername}
+                    </td>
+                    <td className="diorama-mono px-4 py-3 font-semibold text-diorama-coral-ink">
+                      {trip.vehiclePlate}
+                    </td>
                     <td className="px-4 py-3">
                       <TripStatusBadge status={trip.status} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                    <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
                       {formatTimestamp(trip.startedAt)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                    <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
                       {formatTimestamp(trip.completedAt)}
                     </td>
                   </tr>

@@ -47,8 +47,8 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
 
   if (issuesQuery.isLoading) {
     return (
-      <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
-        Loading trip issues...
+      <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
+        Loading trip issues…
       </div>
     );
   }
@@ -56,7 +56,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
   const issues = issuesQuery.data ?? [];
   if (issues.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-sm text-flow-muted">
+      <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-sm text-diorama-muted">
         No driver issues reported for this trip.
       </div>
     );
@@ -69,11 +69,11 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
       {issues.map((issue) => (
         <div
           key={issue.id}
-          className="rounded-xl border border-flow-border bg-white p-4 space-y-2.5"
+          className="diorama-tile space-y-2.5 border border-diorama-border bg-diorama-surface p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-flow-ink">
+              <span className="text-xs font-extrabold text-diorama-ink">
                 {issue.category.replace(/_/g, ' ')}
               </span>
               <IssueSeverityBadge severity={issue.severity} />
@@ -81,21 +81,22 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
             <IssueStatusBadge status={issue.status} />
           </div>
 
-          <p className="text-xs text-flow-ink-soft">{issue.description}</p>
+          <p className="text-xs text-diorama-ink-soft">{issue.description}</p>
 
-          <div className="text-[11px] text-flow-muted tabular-nums">
-            Reported by {issue.reportedBy} • {formatTimestamp(issue.reportedAt)}
+          <div className="diorama-mono text-xs text-diorama-muted">
+            Reported by {issue.reportedBy} · {formatTimestamp(issue.reportedAt)}
           </div>
 
           {issue.resolutionNote && (
-            <div className="rounded-lg bg-flow-surface p-2.5 text-xs text-flow-ink-soft">
-              <span className="font-semibold">Resolution:</span> {issue.resolutionNote}
+            <div className="diorama-control bg-diorama-canvas p-2.5 text-xs text-diorama-ink-soft">
+              <span className="font-bold text-diorama-ink">Resolution:</span>{' '}
+              {issue.resolutionNote}
               {issue.resolvedBy && ` (by ${issue.resolvedBy})`}
             </div>
           )}
 
           {editable && issue.status !== 'RESOLVED' && (
-            <div className="space-y-2 border-t border-flow-border-soft pt-2.5">
+            <div className="space-y-2 border-t border-diorama-divider pt-2.5">
               <input
                 type="text"
                 placeholder="Resolution or dispatcher note (optional)"
@@ -106,7 +107,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
                     [issue.id]: e.target.value
                   }))
                 }
-                className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-1.5 text-xs focus:border-flow-green focus:outline-none"
+                className="diorama-control w-full border border-diorama-border bg-diorama-canvas px-3 py-1.5 text-xs text-diorama-ink"
               />
               <div className="flex items-center gap-2">
                 {issue.status === 'OPEN' && (
@@ -120,7 +121,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
                         resolutionNote: notesByIssue[issue.id]
                       })
                     }
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    className="rounded-full border border-diorama-amber/30 bg-diorama-amber-soft px-3.5 py-1.5 text-xs font-bold text-diorama-amber"
                   >
                     Acknowledge
                   </button>
@@ -135,7 +136,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
                       resolutionNote: notesByIssue[issue.id]
                     })
                   }
-                  className="rounded-lg bg-flow-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-green-dark"
+                  className="rounded-full bg-diorama-ink px-3.5 py-1.5 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
                 >
                   Mark Resolved
                 </button>
