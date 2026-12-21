@@ -4,6 +4,7 @@ import {
   FileBarChart2,
   LogOut,
   Map as MapIcon,
+  Pentagon,
   Plus,
   RefreshCw,
   Route,
@@ -15,6 +16,7 @@ import {
 import { logout } from '../../api/auth';
 import {
   canCreateTrip,
+  canDispatch,
   canManageUsers,
   canViewAuditLogs,
   canViewReports,
@@ -50,10 +52,14 @@ export function AppShell({
   const issueAlerts = useOpsStore((s) => s.issueAlerts);
   const dismissIssueAlert = useOpsStore((s) => s.dismissIssueAlert);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
+  const setGeofenceDrawerOpen = useOpsStore((s) => s.setGeofenceDrawerOpen);
+  const geofences = useOpsStore((s) => s.geofences);
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
 
   const isMapView = activeView === 'overview';
   const dispatchAllowed = canCreateTrip(user?.role);
+  const geofenceVisible = canDispatch(user?.role);
+  const activeGeofenceCount = geofences.filter((g) => g.active).length;
 
   const navItems: { id: NavView; label: string; icon: ReactNode; visible: boolean }[] = [
     {
@@ -179,6 +185,25 @@ export function AppShell({
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {geofenceVisible && (
+            <button
+              type="button"
+              onClick={() => {
+                if (activeView !== 'overview') {
+                  setActiveView('overview');
+                }
+                setGeofenceDrawerOpen(true);
+              }}
+              className="diorama-pill inline-flex items-center gap-1.5 border border-diorama-border bg-diorama-apricot px-3 py-2 text-xs font-bold text-diorama-coral-ink hover:bg-diorama-apricot-deep"
+            >
+              <Pentagon className="h-3.5 w-3.5" />
+              <span>
+                Geofences
+                {activeGeofenceCount > 0 ? ` (${activeGeofenceCount})` : ''}
+              </span>
+            </button>
+          )}
 
           {dispatchAllowed && (
             <button

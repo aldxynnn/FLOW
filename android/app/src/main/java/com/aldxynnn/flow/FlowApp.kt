@@ -382,7 +382,7 @@ private fun FlowShell(
 
     val routes = when (role) {
         "DRIVER" -> listOf(
-            "home" to "Cockpit",
+            "home" to "Home",
             "trips" to "Trips",
             "profile" to "Account"
         )

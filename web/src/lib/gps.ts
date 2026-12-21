@@ -82,3 +82,85 @@ export function formatDuration(
   if (minutes > 0) return `${minutes}m ${seconds}s`;
   return `${seconds}s`;
 }
+
+const EARTH_RADIUS_METERS = 6_371_000;
+
+export function haversineMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return EARTH_RADIUS_METERS * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export interface TripGeoStats {
+  totalMeters: number | null;
+  remainingMeters: number | null;
+  progressPercent: number | null;
+}
+
+export function computeTripGeoStats(
+  trip: Pick<
+    TripResponse,
+    | 'status'
+    | 'originLatitude'
+    | 'originLongitude'
+    | 'destinationLatitude'
+    | 'destinationLongitude'
+    | 'latitude'
+    | 'longitude'
+  >
+): TripGeoStats {
+  const hasOrigin =
+    typeof trip.originLatitude === 'number' && typeof trip.originLongitude === 'number';
+  const hasDest =
+    typeof trip.destinationLatitude === 'number' &&
+    typeof trip.destinationLongitude === 'number';
+  const hasCurrent =
+    typeof trip.latitude === 'number' && typeof trip.longitude === 'number';
+
+  const totalMeters =
+    hasOrigin && hasDest
+      ? haversineMeters(
+          trip.originLatitude!,
+          trip.originLongitude!,
+          trip.destinationLatitude!,
+          trip.destinationLongitude!
+        )
+      : null;
+
+  const remainingMeters =
+    trip.status === 'COMPLETED'
+      ? 0
+      : hasCurrent && hasDest
+        ? haversineMeters(
+            trip.latitude!,
+            trip.longitude!,
+            trip.destinationLatitude!,
+            trip.destinationLongitude!
+          )
+        : null;
+
+  let progressPercent: number | null = null;
+  if (trip.status === 'COMPLETED') {
+    progressPercent = 100;
+  } else if (trip.status === 'ASSIGNED' || trip.status === 'CANCELLED') {
+    progressPercent = 0;
+  } else if (
+    totalMeters !== null &&
+    totalMeters > 100 &&
+    remainingMeters !== null
+  ) {
+    const raw = Math.round(((totalMeters - remainingMeters) / totalMeters) * 100);
+    progressPercent = Math.max(5, Math.min(95, raw));
+  }
+
+  return { totalMeters, remainingMeters, progressPercent };
+}

@@ -93,6 +93,10 @@ export interface TripResponse {
   code: string;
   origin: string;
   destination: string;
+  originLatitude?: number | null;
+  originLongitude?: number | null;
+  destinationLatitude?: number | null;
+  destinationLongitude?: number | null;
   vehiclePlate: string;
   driverUsername: string;
   status: TripStatus;
@@ -109,6 +113,10 @@ export interface TripResponse {
 export interface CreateTripRequest {
   origin: string;
   destination: string;
+  originLatitude?: number | null;
+  originLongitude?: number | null;
+  destinationLatitude?: number | null;
+  destinationLongitude?: number | null;
   vehiclePlate: string;
   driverUsername: string;
   etaMinutes?: number | null;
@@ -303,6 +311,10 @@ export interface PublicTrackingResponse {
   tripCode: string;
   origin: string;
   destination: string;
+  originLatitude?: number | null;
+  originLongitude?: number | null;
+  destinationLatitude?: number | null;
+  destinationLongitude?: number | null;
   status: TripStatus;
   etaMinutes: number;
   progressPercent: number;

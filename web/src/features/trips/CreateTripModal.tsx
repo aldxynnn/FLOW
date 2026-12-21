@@ -1,8 +1,13 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { CheckCircle2, Loader2, MapPin, Search, X } from 'lucide-react';
 import { createTrip } from '../../api/trips';
-import type { DriverSummary, VehicleResponse } from '../../api/types';
+import type {
+  DriverSummary,
+  GeofenceResponse,
+  VehicleResponse
+} from '../../api/types';
+import { type GeocodedPlace, searchLocations } from '../../lib/geocoding';
 import { useOpsStore } from '../../stores/opsStore';
 
 interface CreateTripModalProps {
@@ -10,19 +15,176 @@ interface CreateTripModalProps {
   onClose: () => void;
   vehicles: VehicleResponse[];
   drivers: DriverSummary[];
+  geofences?: GeofenceResponse[];
+}
+
+interface LocationFieldProps {
+  label: string;
+  placeholder: string;
+  value: string;
+  coords: { lat: number; lng: number } | null;
+  geofences: GeofenceResponse[];
+  onChangeText: (text: string) => void;
+  onSelectPlace: (place: GeocodedPlace) => void;
+  onClearCoords: () => void;
+}
+
+function LocationSearchField({
+  label,
+  placeholder,
+  value,
+  coords,
+  geofences,
+  onChangeText,
+  onSelectPlace,
+  onClearCoords
+}: LocationFieldProps) {
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<GeocodedPlace[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  const handleSearch = async () => {
+    const q = value.trim();
+    if (q.length < 2) {
+      setSearchError('Enter at least 2 characters to find map coordinates.');
+      return;
+    }
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const matches = await searchLocations(q);
+      setResults(matches);
+      if (matches.length === 0) {
+        setSearchError('No matching map location found. Try a city or district name.');
+      }
+    } catch (err) {
+      setSearchError(
+        err instanceof Error ? err.message : 'Unable to reach OpenStreetMap search.'
+      );
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-xs font-bold text-diorama-ink-soft">{label}</label>
+        {coords ? (
+          <span className="diorama-mono inline-flex items-center gap-1 rounded-full bg-diorama-mint-soft px-2 py-0.5 text-xs font-bold text-diorama-mint-ink">
+            <CheckCircle2 className="h-3 w-3" />
+            {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
+          </span>
+        ) : (
+          <span className="text-xs text-diorama-muted">
+            Find or pick hub to pin on map
+          </span>
+        )}
+      </div>
+
+      <div className="flex gap-1.5">
+        <input
+          type="text"
+          required
+          value={value}
+          onChange={(e) => {
+            onChangeText(e.target.value);
+            if (coords) onClearCoords();
+            if (results.length > 0) setResults([]);
+            if (searchError) setSearchError(null);
+          }}
+          placeholder={placeholder}
+          className="diorama-control min-w-0 flex-1 border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
+        />
+        <button
+          type="button"
+          onClick={() => void handleSearch()}
+          disabled={searching || value.trim().length < 2}
+          className="diorama-control inline-flex shrink-0 items-center gap-1 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-apricot disabled:opacity-50"
+        >
+          {searching ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Search className="h-3.5 w-3.5 text-diorama-coral-ink" />
+          )}
+          Pin
+        </button>
+      </div>
+
+      {geofences.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {geofences.slice(0, 4).map((gf) => (
+            <button
+              key={gf.id}
+              type="button"
+              onClick={() => {
+                onSelectPlace({
+                  label: gf.name,
+                  latitude: Number(gf.centerLat.toFixed(5)),
+                  longitude: Number(gf.centerLng.toFixed(5))
+                });
+                setResults([]);
+                setSearchError(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-surface px-2.5 py-0.5 text-xs font-semibold text-diorama-ink-soft hover:border-diorama-coral hover:bg-diorama-apricot hover:text-diorama-ink"
+            >
+              <MapPin className="h-3 w-3 text-diorama-coral-ink" />
+              {gf.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {searchError && (
+        <div className="text-xs font-medium text-diorama-danger">{searchError}</div>
+      )}
+
+      {results.length > 0 && (
+        <ul className="diorama-tile max-h-36 divide-y divide-diorama-divider overflow-y-auto border border-diorama-border bg-diorama-surface shadow-sm">
+          {results.map((item) => (
+            <li key={`${item.latitude}-${item.longitude}-${item.label}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPlace(item);
+                  setResults([]);
+                  setSearchError(null);
+                }}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-diorama-apricot"
+              >
+                <span className="truncate font-semibold text-diorama-ink">
+                  {item.label}
+                </span>
+                <span className="diorama-mono shrink-0 text-xs text-diorama-muted">
+                  {item.latitude.toFixed(3)}, {item.longitude.toFixed(3)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export function CreateTripModal({
   open,
   onClose,
   vehicles,
-  drivers
+  drivers,
+  geofences = []
 }: CreateTripModalProps) {
   const queryClient = useQueryClient();
   const addToast = useOpsStore((s) => s.addToast);
 
   const [origin, setOrigin] = useState('');
+  const [originCoords, setOriginCoords] = useState<{ lat: number; lng: number } | null>(
+    null
+  );
   const [destination, setDestination] = useState('');
+  const [destCoords, setDestCoords] = useState<{ lat: number; lng: number } | null>(
+    null
+  );
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [driverUsername, setDriverUsername] = useState('');
   const [etaMinutes, setEtaMinutes] = useState('45');
@@ -35,7 +197,9 @@ export function CreateTripModal({
       void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
       addToast(`Trip ${created.code} dispatched`, 'success');
       setOrigin('');
+      setOriginCoords(null);
       setDestination('');
+      setDestCoords(null);
       onClose();
     },
     onError: (err: Error) => {
@@ -56,12 +220,17 @@ export function CreateTripModal({
 
   const availableVehicles = vehicles.filter((v) => v.status === 'AVAILABLE');
   const activeDrivers = drivers.filter((d) => d.enabled);
+  const activeGeofences = geofences.filter((g) => g.active);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     mutation.mutate({
       origin: origin.trim(),
       destination: destination.trim(),
+      originLatitude: originCoords?.lat ?? null,
+      originLongitude: originCoords?.lng ?? null,
+      destinationLatitude: destCoords?.lat ?? null,
+      destinationLongitude: destCoords?.lng ?? null,
       vehiclePlate: vehiclePlate || availableVehicles[0]?.plateNumber || '',
       driverUsername: driverUsername || activeDrivers[0]?.username || '',
       etaMinutes: Number(etaMinutes) || 0
@@ -78,11 +247,16 @@ export function CreateTripModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-diorama-ink/40 p-4 backdrop-blur-xs"
     >
-      <div className="diorama-float w-full max-w-md p-6">
+      <div className="diorama-float max-h-[90dvh] w-full max-w-lg overflow-y-auto p-6">
         <div className="flex items-center justify-between border-b border-diorama-divider pb-3">
-          <h3 className="text-base font-extrabold text-diorama-ink">
-            Dispatch New Corridor
-          </h3>
+          <div>
+            <h3 className="text-base font-extrabold text-diorama-ink">
+              Dispatch New Trip
+            </h3>
+            <p className="text-xs text-diorama-muted">
+              Search or pick a saved hub so map pins and distance match real locations
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -93,30 +267,34 @@ export function CreateTripModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5 text-xs">
-          <label className="block font-bold text-diorama-ink-soft">
-            Origin Port / Hub
-            <input
-              type="text"
-              required
-              value={origin}
-              onChange={(e) => setOrigin(e.target.value)}
-              placeholder="Tanjung Priok Port, Jakarta Utara"
-              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
-            />
-          </label>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+          <LocationSearchField
+            label="Origin Port / Hub"
+            placeholder="e.g. Tanjung Priok, Jakarta"
+            value={origin}
+            coords={originCoords}
+            geofences={activeGeofences}
+            onChangeText={setOrigin}
+            onSelectPlace={(place) => {
+              setOrigin(place.label);
+              setOriginCoords({ lat: place.latitude, lng: place.longitude });
+            }}
+            onClearCoords={() => setOriginCoords(null)}
+          />
 
-          <label className="block font-bold text-diorama-ink-soft">
-            Destination Warehouse
-            <input
-              type="text"
-              required
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-              placeholder="Cikarang Industrial Hub, Dock B4"
-              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
-            />
-          </label>
+          <LocationSearchField
+            label="Destination Warehouse / City"
+            placeholder="e.g. Bandung, Jawa Barat"
+            value={destination}
+            coords={destCoords}
+            geofences={activeGeofences}
+            onChangeText={setDestination}
+            onSelectPlace={(place) => {
+              setDestination(place.label);
+              setDestCoords({ lat: place.latitude, lng: place.longitude });
+            }}
+            onClearCoords={() => setDestCoords(null)}
+          />
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block font-bold text-diorama-ink-soft">
@@ -161,7 +339,7 @@ export function CreateTripModal({
           </div>
 
           <label className="block font-bold text-diorama-ink-soft">
-            ETA (minutes)
+            Estimated ETA (minutes)
             <input
               type="number"
               min={0}

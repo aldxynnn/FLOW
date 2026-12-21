@@ -17,12 +17,10 @@ import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { FlowBrandMark } from '../../components/diorama/CargoIllustrations';
 import { CorridorDioramaRibbon } from '../../components/diorama/CorridorDioramaRibbon';
 import {
-  DEFAULT_3D_BEARING,
-  DEFAULT_3D_PITCH,
   DEFAULT_MAP_CENTER,
-  FLOW_3D_VECTOR_STYLE_URL,
   FLOW_MAP_STYLE,
-  ensure3DBuildingsLayer
+  FLOW_VECTOR_STYLE_URL,
+  applyCeramicMapStyle
 } from '../../components/map/mapStyle';
 import { formatTimestamp } from '../../lib/format';
 import { detectWebGLCapability } from '../../lib/webgl';
@@ -35,6 +33,8 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const originMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const destMarkerRef = useRef<maplibregl.Marker | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
     const cap = detectWebGLCapability();
@@ -56,11 +56,11 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
     try {
       map = new maplibregl.Map({
         container,
-        style: FLOW_3D_VECTOR_STYLE_URL,
+        style: FLOW_VECTOR_STYLE_URL,
         center: initialCenterRef.current,
-        zoom: 12.5,
-        pitch: DEFAULT_3D_PITCH,
-        bearing: DEFAULT_3D_BEARING,
+        zoom: 12,
+        pitch: 0,
+        bearing: 0,
         attributionControl: { compact: true }
       });
     } catch (err) {
@@ -69,9 +69,9 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
     }
 
     let fellBackToRaster = false;
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('style.load', () => {
-      ensure3DBuildingsLayer(map);
+      applyCeramicMapStyle(map);
       setMapReady(true);
     });
     map.on('error', (event) => {
@@ -94,6 +94,10 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
     return () => {
       markerRef.current?.remove();
       markerRef.current = null;
+      originMarkerRef.current?.remove();
+      originMarkerRef.current = null;
+      destMarkerRef.current?.remove();
+      destMarkerRef.current = null;
       try {
         map.remove();
       } catch {
@@ -145,6 +149,28 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       }
     }
 
+    originMarkerRef.current?.remove();
+    originMarkerRef.current = null;
+    if (
+      typeof data.originLatitude === 'number' &&
+      typeof data.originLongitude === 'number'
+    ) {
+      originMarkerRef.current = new maplibregl.Marker({ color: '#00c27c' })
+        .setLngLat([data.originLongitude, data.originLatitude])
+        .addTo(map);
+    }
+
+    destMarkerRef.current?.remove();
+    destMarkerRef.current = null;
+    if (
+      typeof data.destinationLatitude === 'number' &&
+      typeof data.destinationLongitude === 'number'
+    ) {
+      destMarkerRef.current = new maplibregl.Marker({ color: '#141210' })
+        .setLngLat([data.destinationLongitude, data.destinationLatitude])
+        .addTo(map);
+    }
+
     if (typeof data.longitude === 'number' && typeof data.latitude === 'number') {
       if (!markerRef.current) {
         const el = document.createElement('div');
@@ -165,12 +191,22 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       } else {
         markerRef.current.setLngLat([data.longitude, data.latitude]);
       }
-      map.easeTo({
-        center: [data.longitude, data.latitude],
-        zoom: Math.max(map.getZoom(), 12.8),
-        pitch: DEFAULT_3D_PITCH,
-        duration: 500
-      });
+
+      const bounds = new maplibregl.LngLatBounds();
+      bounds.extend([data.longitude, data.latitude]);
+      if (
+        typeof data.destinationLatitude === 'number' &&
+        typeof data.destinationLongitude === 'number'
+      ) {
+        bounds.extend([data.destinationLongitude, data.destinationLatitude]);
+        map.fitBounds(bounds, { padding: 56, maxZoom: 13.5, duration: 450 });
+      } else {
+        map.easeTo({
+          center: [data.longitude, data.latitude],
+          zoom: Math.max(map.getZoom(), 12.5),
+          duration: 450
+        });
+      }
     }
   }, [data, mapReady, fallbackReason]);
 
@@ -195,7 +231,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       <div ref={containerRef} className="h-[300px] w-full sm:h-[380px]" />
       {!mapReady && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-diorama-canvas/85 text-xs font-semibold text-diorama-muted">
-          Loading 3D shipment corridor…
+          Loading shipment map…
         </div>
       )}
     </div>

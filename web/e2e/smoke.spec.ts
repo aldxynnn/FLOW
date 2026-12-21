@@ -155,6 +155,25 @@ async function installMockBackend(page: Page) {
     if (method === 'GET' && path.endsWith('/api/trips')) {
       return json(MOCK_TRIPS);
     }
+    if (method === 'GET' && /\/api\/trips\/\d+\/route$/.test(path)) {
+      return json({
+        tripId: 1,
+        tripCode: 'TRP-DEMO-001',
+        status: 'IN_PROGRESS',
+        pointCount: 2,
+        totalDistanceMeters: 16800,
+        startedAt: MOCK_EARLIER,
+        completedAt: null,
+        coordinates: [
+          [106.8805, -6.1045],
+          [106.8768, -6.2475]
+        ],
+        points: [
+          { latitude: -6.1045, longitude: 106.8805, recordedAt: MOCK_EARLIER },
+          { latitude: -6.2475, longitude: 106.8768, recordedAt: MOCK_NOW }
+        ]
+      });
+    }
     if (method === 'GET' && path.endsWith('/api/vehicles')) {
       return json(MOCK_VEHICLES);
     }

@@ -212,19 +212,31 @@ class DemoDataSeederTest {
             longitude = 106.8768,
             lastLocationAt = now.minusSeconds(30),
             trackingToken = "existing.token1",
-            trackingTokenExpiresAt = futureExpiry
+            trackingTokenExpiresAt = futureExpiry,
+            originLatitude = -6.1045,
+            originLongitude = 106.8805,
+            destinationLatitude = -6.3150,
+            destinationLongitude = 107.1600
         )
         val completedTrip = Trip(
             31L, "TRP-DEMO-002", "Jakarta", "Bandung", "B 9102 FLW", "demo_driver",
             TripStatus.COMPLETED,
             trackingToken = "existing.token2",
-            trackingTokenExpiresAt = futureExpiry
+            trackingTokenExpiresAt = futureExpiry,
+            originLatitude = -6.1865,
+            originLongitude = 106.9420,
+            destinationLatitude = -6.9415,
+            destinationLongitude = 107.6185
         )
         val assignedTrip = Trip(
             32L, "TRP-DEMO-003", "Cikarang", "Tanjung Priok", "B 9103 FLW", "demo_driver",
             TripStatus.ASSIGNED,
             trackingToken = "existing.token3",
-            trackingTokenExpiresAt = futureExpiry
+            trackingTokenExpiresAt = futureExpiry,
+            originLatitude = -6.2980,
+            originLongitude = 107.1450,
+            destinationLatitude = -6.1045,
+            destinationLongitude = 106.8805
         )
         `when`(trips.findByCode("TRP-DEMO-001")).thenReturn(activeTrip)
         `when`(trips.findByCode("TRP-DEMO-002")).thenReturn(completedTrip)

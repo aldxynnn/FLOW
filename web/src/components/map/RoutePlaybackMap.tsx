@@ -8,13 +8,11 @@ import { formatTimestamp } from '../../lib/format';
 import { detectWebGLCapability } from '../../lib/webgl';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import {
-  DEFAULT_3D_BEARING,
-  DEFAULT_3D_PITCH,
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
-  FLOW_3D_VECTOR_STYLE_URL,
   FLOW_MAP_STYLE,
-  ensure3DBuildingsLayer
+  FLOW_VECTOR_STYLE_URL,
+  applyCeramicMapStyle
 } from './mapStyle';
 
 interface RoutePlaybackMapProps {
@@ -218,11 +216,11 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
     try {
       map = new maplibregl.Map({
         container,
-        style: FLOW_3D_VECTOR_STYLE_URL,
+        style: FLOW_VECTOR_STYLE_URL,
         center: DEFAULT_MAP_CENTER,
         zoom: DEFAULT_MAP_ZOOM,
-        pitch: DEFAULT_3D_PITCH,
-        bearing: DEFAULT_3D_BEARING,
+        pitch: 0,
+        bearing: 0,
         attributionControl: { compact: true }
       });
     } catch (err) {
@@ -239,9 +237,9 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
     };
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('style.load', () => {
-      ensure3DBuildingsLayer(map);
+      applyCeramicMapStyle(map);
       setMapReady(true);
     });
     map.on('error', (event) => {
@@ -386,7 +384,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
     if (fittedTripIdRef.current !== route.tripId) {
       fittedTripIdRef.current = route.tripId;
       if (coords.length === 1 && first) {
-        map.jumpTo({ center: first, zoom: 14.5, pitch: DEFAULT_3D_PITCH });
+        map.jumpTo({ center: first, zoom: 14 });
       } else {
         const bounds = new maplibregl.LngLatBounds();
         coords.forEach((c) => bounds.extend(c));

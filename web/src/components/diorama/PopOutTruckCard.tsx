@@ -8,6 +8,7 @@ interface PopOutTruckCardProps {
   vehicleModel?: string;
   safety?: DriverSafetyScoreResponse;
   distanceLabel?: string;
+  distanceCaption?: string;
   nowMs: number;
   onInspectPod: () => void;
   onInspectRoute: () => void;
@@ -15,27 +16,32 @@ interface PopOutTruckCardProps {
 }
 
 /**
- * FLOW v3.0 3D Pop-Out Truck Card anchored above the live 3D MapLibre canvas.
- * Mirrors the bottom-right ceramic showcase card in the Cargo Diorama mockup.
+ * Floating delivery summary card anchored above the live fleet map.
+ * Displays strictly real telemetry from backend responses without fabricated defaults.
  */
 export function PopOutTruckCard({
   trip,
-  vehicleModel = 'Isuzu Elf NMR 71',
+  vehicleModel,
   safety,
-  distanceLabel = '36.9 km',
+  distanceLabel = '—',
+  distanceCaption = 'Tracked',
   nowMs,
   onInspectPod,
   onInspectRoute,
   onShareLive
 }: PopOutTruckCardProps) {
   const signal = getGpsSignalStatus(trip, nowMs);
-  const safetyScore = safety?.safetyScore ?? 96;
+  const safetyLabel =
+    typeof safety?.safetyScore === 'number' ? `${safety.safetyScore}/100` : '—';
   const remainingLabel =
     trip.status === 'COMPLETED'
       ? 'Delivered'
       : trip.status === 'CANCELLED'
         ? 'Cancelled'
-        : `${trip.etaMinutes} min`;
+        : trip.etaMinutes > 0
+          ? `${trip.etaMinutes} min`
+          : '—';
+  const displayTitle = vehicleModel || trip.vehiclePlate;
 
   return (
     <article
@@ -67,14 +73,14 @@ export function PopOutTruckCard({
       {/* Vehicle Model & Driver */}
       <div className="mt-2.5 pr-20">
         <h3 className="truncate text-lg font-extrabold tracking-tight text-diorama-ink">
-          {vehicleModel}
+          {displayTitle}
         </h3>
         <p className="diorama-mono truncate text-xs font-medium text-diorama-muted">
           {trip.driverUsername} · {trip.code}
         </p>
       </div>
 
-      {/* 3 Compact Tinted Diorama Telemetry Tiles */}
+      {/* 3 Compact Tinted Telemetry Tiles */}
       <div className="mt-4 grid grid-cols-3 gap-2">
         <div className="diorama-tile bg-diorama-apricot px-2.5 py-2.5 text-center">
           <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
@@ -87,7 +93,7 @@ export function PopOutTruckCard({
 
         <div className="diorama-tile bg-diorama-canvas px-2.5 py-2.5 text-center">
           <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-            Tracked
+            {distanceCaption}
           </div>
           <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-ink">
             {distanceLabel}
@@ -99,7 +105,7 @@ export function PopOutTruckCard({
             Safety
           </div>
           <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-mint-ink">
-            {safetyScore}/100
+            {safetyLabel}
           </div>
         </div>
       </div>

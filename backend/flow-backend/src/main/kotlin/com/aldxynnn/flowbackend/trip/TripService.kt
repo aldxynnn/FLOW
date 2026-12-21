@@ -81,6 +81,10 @@ class TripService @Autowired constructor(
         val vehicle = vehicles.findForUpdateByPlateNumber(normalizedPlate)
             ?: throw NoSuchElementException("Vehicle not found")
         require(vehicle.status == VehicleStatus.AVAILABLE) { "Vehicle is not available" }
+        val hasPartialOrigin = (request.originLatitude == null) != (request.originLongitude == null)
+        val hasPartialDestination = (request.destinationLatitude == null) != (request.destinationLongitude == null)
+        require(!hasPartialOrigin) { "Both originLatitude and originLongitude must be provided together" }
+        require(!hasPartialDestination) { "Both destinationLatitude and destinationLongitude must be provided together" }
         val suffix = UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
         val code = "TRP-${System.currentTimeMillis()}-$suffix"
         val now = Instant.now()
@@ -89,6 +93,10 @@ class TripService @Autowired constructor(
                 code = code,
                 origin = request.origin.trim(),
                 destination = request.destination.trim(),
+                originLatitude = request.originLatitude,
+                originLongitude = request.originLongitude,
+                destinationLatitude = request.destinationLatitude,
+                destinationLongitude = request.destinationLongitude,
                 vehiclePlate = normalizedPlate,
                 driverUsername = request.driverUsername.trim(),
                 etaMinutes = request.etaMinutes ?: 0,

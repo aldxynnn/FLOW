@@ -18,6 +18,7 @@ import { TripDetailDrawer } from './TripDetailDrawer';
 export function TripsPage() {
   const user = useAuthStore((s) => s.user);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
+  const geofences = useOpsStore((s) => s.geofences);
   const addToast = useOpsStore((s) => s.addToast);
   const queryClient = useQueryClient();
 
@@ -295,6 +296,7 @@ export function TripsPage() {
         onClose={() => setCreateOpen(false)}
         vehicles={vehiclesQuery.data ?? []}
         drivers={drivers}
+        geofences={geofences}
       />
 
       <TripDetailDrawer />

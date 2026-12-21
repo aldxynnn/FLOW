@@ -32,6 +32,7 @@ function AuthenticatedWorkspace() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const activeView = useOpsStore((s) => s.activeView);
+  const geofences = useOpsStore((s) => s.geofences);
   const { reconnectNow } = useOpsWebSocket();
   const [quickDispatchOpen, setQuickDispatchOpen] = useState(false);
 
@@ -83,6 +84,7 @@ function AuthenticatedWorkspace() {
           onClose={() => setQuickDispatchOpen(false)}
           vehicles={vehiclesQuery.data ?? []}
           drivers={driversQuery.data ?? []}
+          geofences={geofences}
         />
       )}
     </ErrorBoundary>

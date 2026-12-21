@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -70,6 +72,12 @@ import com.aldxynnn.flow.ui.FlowThemeTokens
 import com.aldxynnn.flow.ui.NightCabMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Top Dynamic-Island Offline FIFO Capsule floating over the full-bleed 3D map.
@@ -419,6 +427,7 @@ fun DriverWalletCardDeck(
     modifier: Modifier = Modifier
 ) {
     val colors = FlowThemeTokens.colors
+    val context = LocalContext.current
     val ordered = remember(trips) {
         trips.sortedBy {
             when (it.status) {
@@ -524,10 +533,13 @@ fun DriverWalletCardDeck(
             modifier = Modifier.fillMaxWidth()
         ) { pageIndex ->
             val trip = ordered[pageIndex]
-            val progress = when (trip.status) {
-                "COMPLETED" -> 1f
-                "ASSIGNED" -> 0.14f
-                else -> (1f - (trip.etaMinutes.coerceIn(5, 80) / 90f)).coerceIn(0.28f, 0.88f)
+            val remainingMeters = remember(trip) { computeRemainingMeters(trip) }
+            val realProgress = remember(trip, remainingMeters) { computeRealProgress(trip, remainingMeters) }
+            val routeSummaryLabel = when {
+                trip.status == "COMPLETED" -> "Delivered"
+                trip.status == "ASSIGNED" -> "Ready to start"
+                remainingMeters != null -> "${formatMetersCompact(remainingMeters)} to destination"
+                else -> "GPS tracking active"
             }
 
             Box(
@@ -540,21 +552,25 @@ fun DriverWalletCardDeck(
                     color = colors.surface,
                     shape = RoundedCornerShape(28.dp),
                     border = BorderStroke(1.dp, colors.border),
-                    shadowElevation = 12.dp
+                    shadowElevation = 6.dp
                 ) {
                     Column(
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Top status chip (leaves right clearance for 3D pop-out truck)
+                        // Top status chip
                         Surface(
                             color = colors.apricot,
                             shape = RoundedCornerShape(999.dp)
                         ) {
                             Text(
-                                text = when (trip.status) {
-                                    "IN_PROGRESS" -> "ACTIVE TRIP · ${trip.etaMinutes} MIN"
-                                    "ASSIGNED" -> "READY · ${trip.etaMinutes} MIN"
+                                text = when {
+                                    trip.status == "IN_PROGRESS" && trip.etaMinutes > 0 ->
+                                        "ACTIVE TRIP · ETA ${trip.etaMinutes} MIN"
+                                    trip.status == "IN_PROGRESS" -> "ACTIVE TRIP"
+                                    trip.status == "ASSIGNED" && trip.etaMinutes > 0 ->
+                                        "ASSIGNED · ETA ${trip.etaMinutes} MIN"
+                                    trip.status == "ASSIGNED" -> "ASSIGNED"
                                     else -> trip.status
                                 },
                                 color = colors.coralInk,
@@ -565,19 +581,19 @@ fun DriverWalletCardDeck(
                             )
                         }
 
-                        // Destination Title + Plate & Safety Subtitle
+                        // Destination Title + Plate & Code Subtitle
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = compactHub(trip.destination),
+                                text = trip.destination,
                                 color = colors.ink,
-                                fontSize = 22.sp,
-                                lineHeight = 27.sp,
+                                fontSize = 20.sp,
+                                lineHeight = 25.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${trip.vehiclePlate} · ${trip.code} · Safety ${safetyState.safetyScore}",
+                                text = "${trip.vehiclePlate} · ${trip.code}",
                                 color = colors.muted,
                                 fontSize = 12.sp,
                                 fontFamily = FlowMonoFamily,
@@ -585,7 +601,7 @@ fun DriverWalletCardDeck(
                             )
                         }
 
-                        // Corridor Progress Box
+                        // Honest Route Summary Box (shows real distance/progress only when coordinates exist)
                         Surface(
                             color = colors.canvas,
                             shape = RoundedCornerShape(16.dp),
@@ -593,7 +609,7 @@ fun DriverWalletCardDeck(
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -605,70 +621,83 @@ fun DriverWalletCardDeck(
                                         color = colors.ink,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Text(
-                                        text = "${(progress * 100).toInt()}% En Route",
-                                        color = colors.coralInk,
+                                        text = " → ",
+                                        color = colors.muted,
                                         fontSize = 12.sp,
-                                        fontFamily = FlowMonoFamily,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = compactHub(trip.destination),
                                         color = colors.ink,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
 
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(colors.border)
-                                ) {
+                                Text(
+                                    text = routeSummaryLabel,
+                                    color = colors.coralInk,
+                                    fontSize = 12.sp,
+                                    fontFamily = FlowMonoFamily,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                if (realProgress != null) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(progress)
+                                            .fillMaxWidth()
                                             .height(6.dp)
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(colors.coral)
-                                    )
+                                            .background(colors.border)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(realProgress)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(colors.coral)
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // Quick Action Pills: POD Photo & Report Issue
+                        // Quick Action Pills: Navigate (Google Maps), POD Photo, Report Issue
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Surface(
-                                onClick = { onOpenTrip(trip) },
+                                onClick = { launchExternalNavigation(context, trip) },
                                 modifier = Modifier.weight(1f),
-                                color = colors.canvas,
+                                color = colors.apricot,
                                 shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, colors.border)
+                                border = BorderStroke(1.dp, colors.apricotDeep)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(vertical = 11.dp),
+                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.CameraAlt,
+                                        imageVector = Icons.Outlined.Navigation,
                                         contentDescription = null,
-                                        tint = colors.ink,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = colors.coralInk,
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = "POD Photo",
-                                        color = colors.ink,
-                                        fontSize = 13.sp,
+                                        text = "Maps",
+                                        color = colors.coralInk,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -677,26 +706,54 @@ fun DriverWalletCardDeck(
                             Surface(
                                 onClick = { onOpenTrip(trip) },
                                 modifier = Modifier.weight(1f),
-                                color = colors.apricot,
+                                color = colors.canvas,
                                 shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, colors.apricotDeep)
+                                border = BorderStroke(1.dp, colors.border)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(vertical = 11.dp),
+                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CameraAlt,
+                                        contentDescription = null,
+                                        tint = colors.ink,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "POD",
+                                        color = colors.ink,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = { onOpenTrip(trip) },
+                                modifier = Modifier.weight(1f),
+                                color = colors.canvas,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, colors.border)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.WarningAmber,
                                         contentDescription = null,
-                                        tint = colors.coralInk,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = colors.ink,
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = "Issue",
-                                        color = colors.coralInk,
-                                        fontSize = 13.sp,
+                                        color = colors.ink,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -757,4 +814,40 @@ fun DriverWalletCardDeck(
 private fun compactHub(full: String): String {
     val primary = full.substringBefore(',').trim()
     return if (primary.length > 18) "${primary.take(17)}…" else primary
+}
+
+private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+    val r = 6_371_000.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLng = Math.toRadians(lng2 - lng1)
+    val a = sin(dLat / 2).pow(2) +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2).pow(2)
+    return r * 2 * atan2(sqrt(a), sqrt(1.0 - a))
+}
+
+private fun computeRemainingMeters(trip: Trip): Double? {
+    val lat = trip.latitude ?: return null
+    val lng = trip.longitude ?: return null
+    val destLat = trip.destinationLatitude ?: return null
+    val destLng = trip.destinationLongitude ?: return null
+    return haversineMeters(lat, lng, destLat, destLng)
+}
+
+private fun computeRealProgress(trip: Trip, remainingMeters: Double?): Float? {
+    if (trip.status == "COMPLETED") return 1f
+    if (trip.status == "ASSIGNED") return 0f
+    val oLat = trip.originLatitude ?: return null
+    val oLng = trip.originLongitude ?: return null
+    val dLat = trip.destinationLatitude ?: return null
+    val dLng = trip.destinationLongitude ?: return null
+    val rem = remainingMeters ?: return null
+    val total = haversineMeters(oLat, oLng, dLat, dLng)
+    if (total <= 100.0) return null
+    return ((total - rem) / total).toFloat().coerceIn(0.05f, 0.95f)
+}
+
+private fun formatMetersCompact(meters: Double): String = if (meters >= 1000.0) {
+    String.format(Locale.US, "%.1f km", meters / 1000.0)
+} else {
+    String.format(Locale.US, "%.0f m", meters)
 }

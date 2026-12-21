@@ -200,6 +200,13 @@ class DemoDataSeeder @Autowired constructor(
     private fun seedActiveTrip(now: Instant) {
         val trip = trips.findByCode("TRP-DEMO-001")?.also {
             var dirty = ensureFreshTrackingToken(it, now)
+            if (it.originLatitude == null || it.destinationLatitude == null) {
+                it.originLatitude = -6.1045
+                it.originLongitude = 106.8805
+                it.destinationLatitude = -6.3150
+                it.destinationLongitude = 107.1600
+                dirty = true
+            }
             if (it.status == TripStatus.IN_PROGRESS && isStaleOrInvalidDemoLocation(it, now)) {
                 it.latitude = -6.2475
                 it.longitude = 106.8768
@@ -214,6 +221,10 @@ class DemoDataSeeder @Autowired constructor(
                 code = "TRP-DEMO-001",
                 origin = "Tanjung Priok Logistics Hub, Jakarta Utara",
                 destination = "Kawasan Industri Cikarang, Bekasi",
+                originLatitude = -6.1045,
+                originLongitude = 106.8805,
+                destinationLatitude = -6.3150,
+                destinationLongitude = 107.1600,
                 vehiclePlate = "B 9101 FLW",
                 driverUsername = "demo_driver",
                 status = TripStatus.IN_PROGRESS,
@@ -252,7 +263,15 @@ class DemoDataSeeder @Autowired constructor(
     private fun seedCompletedTrip(now: Instant) {
         val completedAt = now.minus(3, ChronoUnit.HOURS)
         val trip = trips.findByCode("TRP-DEMO-002")?.also {
-            if (ensureFreshTrackingToken(it, now)) {
+            var dirty = ensureFreshTrackingToken(it, now)
+            if (it.originLatitude == null || it.destinationLatitude == null) {
+                it.originLatitude = -6.1865
+                it.originLongitude = 106.9420
+                it.destinationLatitude = -6.9415
+                it.destinationLongitude = 107.6185
+                dirty = true
+            }
+            if (dirty) {
                 trips.save(it)
             }
         } ?: trips.save(
@@ -260,6 +279,10 @@ class DemoDataSeeder @Autowired constructor(
                 code = "TRP-DEMO-002",
                 origin = "Jakarta Distribution Center, Cakung",
                 destination = "Bandung Central Warehouse, Soekarno-Hatta",
+                originLatitude = -6.1865,
+                originLongitude = 106.9420,
+                destinationLatitude = -6.9415,
+                destinationLongitude = 107.6185,
                 vehiclePlate = "B 9102 FLW",
                 driverUsername = "demo_driver",
                 status = TripStatus.COMPLETED,
@@ -363,7 +386,15 @@ class DemoDataSeeder @Autowired constructor(
     private fun seedAssignedTrip(vehicle: Vehicle, now: Instant) {
         val existing = trips.findByCode("TRP-DEMO-003")
         if (existing != null) {
-            if (ensureFreshTrackingToken(existing, now)) {
+            var dirty = ensureFreshTrackingToken(existing, now)
+            if (existing.originLatitude == null || existing.destinationLatitude == null) {
+                existing.originLatitude = -6.2980
+                existing.originLongitude = 107.1450
+                existing.destinationLatitude = -6.1045
+                existing.destinationLongitude = 106.8805
+                dirty = true
+            }
+            if (dirty) {
                 trips.save(existing)
             }
             return
@@ -376,6 +407,10 @@ class DemoDataSeeder @Autowired constructor(
                 code = "TRP-DEMO-003",
                 origin = "Cikarang Dry Port, Bekasi",
                 destination = "Pelabuhan Tanjung Priok, Jakarta Utara",
+                originLatitude = -6.2980,
+                originLongitude = 107.1450,
+                destinationLatitude = -6.1045,
+                destinationLongitude = 106.8805,
                 vehiclePlate = vehicle.plateNumber,
                 driverUsername = "demo_driver",
                 status = TripStatus.ASSIGNED,

@@ -7,7 +7,7 @@ export interface CorridorDioramaRibbonProps {
   etaLabel: string;
   vehiclePlate: string;
   speedLabel?: string;
-  progressPercent: number;
+  progressPercent: number | null;
   live?: boolean;
   onClick?: () => void;
   className?: string;
@@ -26,16 +26,17 @@ function compactLocation(name: string): string {
 export function CorridorDioramaRibbon({
   origin,
   destination,
-  departedLabel = 'Active corridor',
+  departedLabel = 'Active trip',
   etaLabel,
   vehiclePlate,
-  speedLabel = '64 km/h',
+  speedLabel,
   progressPercent,
   live = true,
   onClick,
   className = ''
 }: CorridorDioramaRibbonProps) {
-  const leftWeight = Math.max(15, Math.min(85, Math.round(progressPercent)));
+  const safeProgress = progressPercent === null ? 50 : progressPercent;
+  const leftWeight = Math.max(15, Math.min(85, Math.round(safeProgress)));
   const rightWeight = Math.max(15, 100 - leftWeight);
 
   const content = (
@@ -69,7 +70,7 @@ export function CorridorDioramaRibbon({
             }`}
           />
           <span className="diorama-mono">
-            {vehiclePlate} · {speedLabel}
+            {speedLabel ? `${vehiclePlate} · ${speedLabel}` : vehiclePlate}
           </span>
         </div>
         <div

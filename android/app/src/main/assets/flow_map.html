@@ -19,7 +19,7 @@
     body.night-cab { background:#110f0d; }
     #map { position:relative; }
     .map-status-banner {
-      position:absolute; left:12px; top:68px; z-index:5; max-width:calc(100% - 24px);
+      position:absolute; left:12px; top:12px; z-index:5; max-width:calc(100% - 24px);
       padding:8px 12px; border-radius:14px; font-size:12px; line-height:1.35;
       background:rgba(255,253,251,.94); color:#141210; border:1px solid #e9e1d8;
       box-shadow:0 6px 20px rgba(20,18,16,.14); pointer-events:none; display:none;
@@ -27,31 +27,40 @@
     body.night-cab .map-status-banner { background:rgba(28,25,22,.94); color:#f7f2ec; border-color:#332d28; }
     .map-status-banner.is-visible { display:block; }
     .map-status-banner.is-error { background:#feeceb; color:#b42318; border-color:#f5c2b8; }
-    .maplibregl-ctrl-group { box-shadow:0 6px 18px rgba(20,18,16,.14); border:1px solid #e9e1d8; border-radius:14px; overflow:hidden; background:#fffdfb; }
+    .maplibregl-ctrl-group { box-shadow:0 4px 12px rgba(20,18,16,.12); border:1px solid #e9e1d8; border-radius:12px; overflow:hidden; background:#fffdfb; }
     body.night-cab .maplibregl-ctrl-group { background:#1c1916; border-color:#332d28; }
-    .maplibregl-ctrl button { width:36px; height:36px; }
+    .maplibregl-ctrl button { width:34px; height:34px; }
     .maplibregl-ctrl-attrib { font-size:10px; opacity:.7; }
-    .diorama-marker-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; }
+    .diorama-marker-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; }
     .diorama-speed-pill {
       display:inline-flex; align-items:center; gap:6px;
-      padding:5px 10px; border-radius:999px;
+      padding:4px 9px; border-radius:999px;
       background:#141210; color:#fffdfb;
       font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-      font-size:12px; font-weight:700; white-space:nowrap;
-      box-shadow:0 8px 20px rgba(20,18,16,.3);
+      font-size:11px; font-weight:700; white-space:nowrap;
+      box-shadow:0 6px 14px rgba(20,18,16,.24);
     }
-    .diorama-speed-dot { width:7px; height:7px; border-radius:999px; background:#f94119; }
+    .diorama-speed-dot { width:7px; height:7px; border-radius:999px; background:#00c27c; }
     .diorama-pin {
-      width:28px; height:28px; border-radius:999px;
+      width:26px; height:26px; border-radius:999px;
       background:#f94119; color:#fffdfb;
-      border:3px solid #fffdfb;
+      border:2.5px solid #fffdfb;
       display:flex; align-items:center; justify-content:center;
       font-size:11px; font-weight:800;
-      box-shadow:0 0 0 6px rgba(249,65,25,.2), 0 6px 16px rgba(20,18,16,.28);
+      box-shadow:0 4px 12px rgba(20,18,16,.24);
     }
-    .recenter-control { display:flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:0; background:#fffdfb; color:#f94119; cursor:pointer; }
+    .endpoint-pin {
+      width:24px; height:24px; border-radius:999px;
+      border:2px solid #fffdfb; color:#fffdfb;
+      display:flex; align-items:center; justify-content:center;
+      font-size:11px; font-weight:800;
+      box-shadow:0 4px 10px rgba(20,18,16,.22);
+    }
+    .endpoint-pin.origin { background:#00c27c; }
+    .endpoint-pin.dest { background:#141210; }
+    .recenter-control { display:flex; align-items:center; justify-content:center; width:34px; height:34px; padding:0; border:0; background:#fffdfb; color:#f94119; cursor:pointer; }
     body.night-cab .recenter-control { background:#1c1916; color:#ff6240; }
-    .recenter-control svg { width:17px; height:17px; }
+    .recenter-control svg { width:16px; height:16px; }
     .recenter-control.is-following { background:#fff2e8; }
     body.night-cab .recenter-control.is-following { background:#2e2019; }
   </style>
@@ -111,7 +120,7 @@
     box.textContent = '';
     const title = document.createElement('div');
     title.style.cssText = 'font-weight:800;color:#141210;margin-bottom:4px;';
-    title.textContent = payload?.code ? `${payload.code} · Offline Diorama Map` : 'Offline Diorama Map';
+    title.textContent = payload?.code ? `${payload.code} · Offline GPS Summary` : 'Offline GPS Summary';
     const meta = document.createElement('div');
     meta.style.cssText = 'font-family:monospace;font-size:12px;color:#c72e0c;';
     meta.textContent = `${coordText} (${pts.length} GPS point${pts.length === 1 ? '' : 's'})`;
@@ -148,14 +157,13 @@
   try {
     maplibregl = await loadMapLibreScript('https://unpkg.com/maplibre-gl@5.20.0/dist/maplibre-gl.js');
   } catch (err) {
-    console.warn('MapLibre CDN unreachable, switching to offline coordinate fallback:', err);
-    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map tiles unavailable offline — FIFO GPS tracking continues locally.');
+    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map tiles unavailable offline — GPS tracking continues locally.');
     window.__renderOfflineFallback(window.__flowPendingPayload);
     return;
   }
 
   if (!hasWebGLSupport()) {
-    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'WebGL unavailable on this device.');
+    window.__renderOfflineFallback = (p) => renderOfflineRouteCanvas(p, 'Map preview unavailable on this device.');
     window.__renderOfflineFallback(window.__flowPendingPayload);
     return;
   }
@@ -181,27 +189,29 @@
   let styleReady = false;
   let autoFollow = true;
   let marker = null;
+  let originMarker = null;
+  let destMarker = null;
   let pillLabelNode = null;
   let pending = null;
   let lastPoint = null;
   let currentPoint = null;
-  let fittedSingle = false;
-  let fittedRoute = false;
+  let fittedOnce = false;
 
+  // Lightweight flat 2D map (no pitch, no 3D buildings)
   const map = new maplibregl.Map({
     container: 'map',
     style: VECTOR_STYLE_URL,
     center: DEFAULT_CENTER,
-    zoom: 14.2,
-    pitch: 48,
-    bearing: -12,
-    maxPitch: 60,
+    zoom: 12.5,
+    pitch: 0,
+    bearing: 0,
+    maxPitch: 0,
     attributionControl: { compact: true }
   });
 
   const styleFallbackTimer = setTimeout(() => {
     if (!vectorStyleLoaded && !usingFallbackStyle) {
-      switchToRasterFallback('Vector style timed out (8s)');
+      switchToRasterFallback('Vector style timed out');
     }
   }, 8000);
 
@@ -209,64 +219,30 @@
     if (usingFallbackStyle) return;
     usingFallbackStyle = true;
     clearTimeout(styleFallbackTimer);
-    console.warn('Switching to OSM raster fallback:', reason);
     try {
       styleReady = false;
       map.setStyle(OSM_RASTER_STYLE);
-    } catch (err) {
+    } catch {
       showStatus('Unable to load fallback map layer.', true);
     }
   }
 
-  function applyDiorama3DAndTheme(isDark) {
+  function applyBaseTheme(isDark) {
     try {
       const style = map.getStyle();
       if (!style || !style.sources || !style.sources.openmaptiles) return;
-
       if (map.getLayer('background')) {
         map.setPaintProperty('background', 'background-color', isDark ? '#141210' : '#f7f3ee');
       }
       if (map.getLayer('water')) {
         map.setPaintProperty('water', 'fill-color', isDark ? '#1d2730' : '#d6e8f2');
       }
-
-      if (!map.getLayer('flow-3d-buildings')) {
-        const firstSymbolId = style.layers?.find(
-          (l) => l.type === 'symbol' && l.layout && l.layout['text-field']
-        )?.id;
-        map.addLayer(
-          {
-            id: 'flow-3d-buildings',
-            source: 'openmaptiles',
-            'source-layer': 'building',
-            type: 'fill-extrusion',
-            minzoom: 12.5,
-            paint: {
-              'fill-extrusion-color': isDark ? '#2a2520' : '#e9e1d8',
-              'fill-extrusion-height': [
-                'interpolate', ['linear'], ['zoom'],
-                12.5, 0,
-                13.8, ['coalesce', ['get', 'render_height'], 16]
-              ],
-              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-              'fill-extrusion-opacity': 0.85
-            }
-          },
-          firstSymbolId
-        );
-      } else {
-        map.setPaintProperty(
-          'flow-3d-buildings',
-          'fill-extrusion-color',
-          isDark ? '#2a2520' : '#e9e1d8'
-        );
-      }
     } catch {
       // Ignore if vector schema differs
     }
   }
 
-  window.__applyNightCabLayers = applyDiorama3DAndTheme;
+  window.__applyNightCabLayers = applyBaseTheme;
 
   const RecenterControl = class {
     onAdd(mapInstance) {
@@ -335,9 +311,9 @@
     if (!map || !currentPoint) return;
     const center = [Number(currentPoint.longitude), Number(currentPoint.latitude)];
     if (animate) {
-      map.easeTo({center, zoom: Math.max(map.getZoom(), 14.5), pitch: 48, duration: 500, essential:true});
+      map.easeTo({center, zoom: Math.max(map.getZoom(), 13.5), duration: 450, essential:true});
     } else {
-      map.jumpTo({center, zoom: Math.max(map.getZoom(), 14.5), pitch: 48, bearing: -12});
+      map.jumpTo({center, zoom: Math.max(map.getZoom(), 13.5)});
     }
   }
 
@@ -345,20 +321,30 @@
     if (!map.getSource('flow-route')) {
       map.addSource('flow-route', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
     }
-    if (!map.getLayer('flow-route-glow')) {
-      map.addLayer({
-        id:'flow-route-glow', type:'line', source:'flow-route',
-        layout:{'line-cap':'round','line-join':'round'},
-        paint:{'line-color':'#f94119','line-opacity':0.22,'line-width':12}
-      });
-    }
     if (!map.getLayer('flow-route')) {
       map.addLayer({
         id:'flow-route', type:'line', source:'flow-route',
         layout:{'line-cap':'round','line-join':'round'},
-        paint:{'line-color':'#f94119','line-opacity':0.96,'line-width':4.5}
+        paint:{'line-color':'#f94119','line-opacity':0.95,'line-width':4}
       });
     }
+    if (!map.getSource('flow-guide')) {
+      map.addSource('flow-guide', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+    }
+    if (!map.getLayer('flow-guide')) {
+      map.addLayer({
+        id:'flow-guide', type:'line', source:'flow-guide',
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':'#463f3a','line-opacity':0.55,'line-width':2,'line-dasharray':[2.5,2.5]}
+      });
+    }
+  }
+
+  function makeEndpointMarker(badge, cls) {
+    const el = document.createElement('div');
+    el.className = 'endpoint-pin ' + cls;
+    el.textContent = badge;
+    return el;
   }
 
   function applyData(payload) {
@@ -367,32 +353,53 @@
 
     ensureRouteLayers();
 
+    // Only draw real recorded GPS points (never fabricated geometry)
     const points = sortPoints(Array.isArray(pending.points) ? pending.points.filter(validPoint) : []);
     const source = map.getSource('flow-route');
     if (source) {
-      if (points.length >= 2) {
-        source.setData(routeFeature(points));
-      } else if (validPoint(pending.center)) {
-        const lat = Number(pending.center.latitude);
-        const lng = Number(pending.center.longitude);
-        source.setData({
+      source.setData(points.length >= 2 ? routeFeature(points) : {type:'FeatureCollection', features:[]});
+    }
+
+    currentPoint = points.length ? points[points.length-1] : (validPoint(pending.center) ? pending.center : null);
+    const originPoint = validPoint(pending.origin) ? pending.origin : null;
+    const destPoint = validPoint(pending.destination) ? pending.destination : null;
+
+    // Straight dashed guide ONLY when real destination coordinates exist
+    const guideSource = map.getSource('flow-guide');
+    if (guideSource) {
+      const startRef = currentPoint || originPoint;
+      if (startRef && destPoint) {
+        guideSource.setData({
           type: 'Feature',
           geometry: {
             type: 'LineString',
             coordinates: [
-              [lng - 0.008, lat + 0.012],
-              [lng, lat],
-              [lng + 0.01, lat - 0.009]
+              [Number(startRef.longitude), Number(startRef.latitude)],
+              [Number(destPoint.longitude), Number(destPoint.latitude)]
             ]
           },
           properties: {}
         });
+      } else {
+        guideSource.setData({type:'FeatureCollection', features:[]});
       }
     }
 
-    currentPoint = points.length ? points[points.length-1] : (validPoint(pending.center) ? pending.center : null);
-    const pillText = pending.label || pending.code || 'Live GPS';
+    if (originMarker) { originMarker.remove(); originMarker = null; }
+    if (originPoint) {
+      originMarker = new maplibregl.Marker({element: makeEndpointMarker('A', 'origin')})
+        .setLngLat([Number(originPoint.longitude), Number(originPoint.latitude)])
+        .addTo(map);
+    }
 
+    if (destMarker) { destMarker.remove(); destMarker = null; }
+    if (destPoint) {
+      destMarker = new maplibregl.Marker({element: makeEndpointMarker('B', 'dest')})
+        .setLngLat([Number(destPoint.longitude), Number(destPoint.latitude)])
+        .addTo(map);
+    }
+
+    const pillText = pending.label || pending.code || 'Live GPS';
     if (currentPoint) {
       const position = [Number(currentPoint.longitude), Number(currentPoint.latitude)];
       if (!marker) {
@@ -425,15 +432,21 @@
       marker.remove(); marker=null; pillLabelNode=null;
     }
 
-    if (!fittedRoute && points.length > 1) {
+    if (!fittedOnce) {
       const bounds = new maplibregl.LngLatBounds();
-      points.forEach(p=>bounds.extend([Number(p.longitude),Number(p.latitude)]));
-      map.fitBounds(bounds,{padding:48,maxZoom:15,duration:0});
-      fittedRoute = true;
-      fittedSingle = true;
-    } else if (!fittedSingle && currentPoint) {
-      centerOnCurrent(false);
-      fittedSingle = true;
+      let count = 0;
+      points.forEach(p => { bounds.extend([Number(p.longitude), Number(p.latitude)]); count++; });
+      if (originPoint) { bounds.extend([Number(originPoint.longitude), Number(originPoint.latitude)]); count++; }
+      if (destPoint) { bounds.extend([Number(destPoint.longitude), Number(destPoint.latitude)]); count++; }
+      if (currentPoint && points.length === 0) { bounds.extend([Number(currentPoint.longitude), Number(currentPoint.latitude)]); count++; }
+
+      if (count > 1) {
+        map.fitBounds(bounds, {padding:42, maxZoom:14.5, duration:0});
+        fittedOnce = true;
+      } else if (currentPoint) {
+        centerOnCurrent(false);
+        fittedOnce = true;
+      }
     } else if (currentPoint && lastPoint && autoFollow) {
       const moved = Math.abs(Number(currentPoint.latitude)-Number(lastPoint.latitude)) > 0.00005
         || Math.abs(Number(currentPoint.longitude)-Number(lastPoint.longitude)) > 0.00005;
@@ -451,7 +464,7 @@
       vectorStyleLoaded = true;
       clearTimeout(styleFallbackTimer);
     }
-    applyDiorama3DAndTheme(window.__flowNightCab);
+    applyBaseTheme(window.__flowNightCab);
     ensureRouteLayers();
     setFollowState();
     if (pending) applyData(pending);

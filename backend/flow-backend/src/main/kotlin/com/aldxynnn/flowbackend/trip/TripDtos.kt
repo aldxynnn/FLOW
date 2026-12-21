@@ -14,7 +14,11 @@ data class CreateTripRequest(
     @field:NotBlank @field:Size(max = 120) val destination: String,
     @field:NotBlank @field:Size(max = 30) val vehiclePlate: String,
     @field:NotBlank @field:Size(max = 80) val driverUsername: String,
-    @field:PositiveOrZero val etaMinutes: Int? = null
+    @field:PositiveOrZero val etaMinutes: Int? = null,
+    @field:DecimalMin("-90.0") @field:DecimalMax("90.0") val originLatitude: Double? = null,
+    @field:DecimalMin("-180.0") @field:DecimalMax("180.0") val originLongitude: Double? = null,
+    @field:DecimalMin("-90.0") @field:DecimalMax("90.0") val destinationLatitude: Double? = null,
+    @field:DecimalMin("-180.0") @field:DecimalMax("180.0") val destinationLongitude: Double? = null
 )
 
 data class AssignTripRequest(
@@ -85,7 +89,11 @@ data class TripResponse(
     val longitude: Double?,
     val lastLocationAt: Instant?,
     val trackingToken: String? = null,
-    val trackingTokenExpiresAt: Instant? = null
+    val trackingTokenExpiresAt: Instant? = null,
+    val originLatitude: Double? = null,
+    val originLongitude: Double? = null,
+    val destinationLatitude: Double? = null,
+    val destinationLongitude: Double? = null
 ) : DriverScopedEvent {
     companion object {
         fun from(trip: Trip) = TripResponse(
@@ -103,7 +111,11 @@ data class TripResponse(
             longitude = trip.longitude,
             lastLocationAt = trip.lastLocationAt,
             trackingToken = trip.trackingToken,
-            trackingTokenExpiresAt = trip.trackingTokenExpiresAt
+            trackingTokenExpiresAt = trip.trackingTokenExpiresAt,
+            originLatitude = trip.originLatitude,
+            originLongitude = trip.originLongitude,
+            destinationLatitude = trip.destinationLatitude,
+            destinationLongitude = trip.destinationLongitude
         )
     }
 }

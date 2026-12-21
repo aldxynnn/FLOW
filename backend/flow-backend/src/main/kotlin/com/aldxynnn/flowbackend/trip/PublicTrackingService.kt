@@ -1,6 +1,7 @@
 package com.aldxynnn.flowbackend.trip
 
 import com.aldxynnn.flowbackend.common.GoneException
+import com.aldxynnn.flowbackend.ops.GeoMath
 import com.aldxynnn.flowbackend.ops.TelemetryBatchWriter
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
@@ -41,7 +42,11 @@ data class PublicTrackingResponse(
     val routeCoordinates: List<List<Double>>,
     val timeline: List<PublicTrackingMilestone>,
     val pod: PublicPodSummary?,
-    val expiresAt: Instant?
+    val expiresAt: Instant?,
+    val originLatitude: Double? = null,
+    val originLongitude: Double? = null,
+    val destinationLatitude: Double? = null,
+    val destinationLongitude: Double? = null
 )
 
 @Service
@@ -89,6 +94,10 @@ class PublicTrackingService @Autowired constructor(
             tripCode = trip.code,
             origin = trip.origin,
             destination = trip.destination,
+            originLatitude = trip.originLatitude,
+            originLongitude = trip.originLongitude,
+            destinationLatitude = trip.destinationLatitude,
+            destinationLongitude = trip.destinationLongitude,
             status = trip.status,
             etaMinutes = trip.etaMinutes,
             progressPercent = computeProgress(trip, history.size),
@@ -128,11 +137,27 @@ class PublicTrackingService @Autowired constructor(
     }
 
     private fun computeProgress(trip: Trip, locationCount: Int): Int = when (trip.status) {
-        TripStatus.ASSIGNED -> 15
+        TripStatus.ASSIGNED -> 0
         TripStatus.IN_PROGRESS -> {
-            val fromPoints = (25 + locationCount * 8).coerceAtMost(88)
-            val fromEta = if (trip.etaMinutes > 0) (95 - trip.etaMinutes.coerceAtMost(70)) else fromPoints
-            ((fromPoints + fromEta) / 2).coerceIn(25, 95)
+            val oLat = trip.originLatitude
+            val oLng = trip.originLongitude
+            val dLat = trip.destinationLatitude
+            val dLng = trip.destinationLongitude
+            val curLat = trip.latitude
+            val curLng = trip.longitude
+            if (oLat != null && oLng != null && dLat != null && dLng != null && curLat != null && curLng != null) {
+                val totalMeters = GeoMath.haversineMeters(oLat, oLng, dLat, dLng)
+                if (totalMeters > 100.0) {
+                    val remainingMeters = GeoMath.haversineMeters(curLat, curLng, dLat, dLng)
+                    (((totalMeters - remainingMeters) / totalMeters) * 100.0).toInt().coerceIn(5, 95)
+                } else {
+                    50
+                }
+            } else {
+                val fromPoints = (25 + locationCount * 8).coerceAtMost(88)
+                val fromEta = if (trip.etaMinutes > 0) (95 - trip.etaMinutes.coerceAtMost(70)) else fromPoints
+                ((fromPoints + fromEta) / 2).coerceIn(15, 95)
+            }
         }
         TripStatus.COMPLETED -> 100
         TripStatus.CANCELLED -> 0

@@ -1,7 +1,10 @@
 package com.aldxynnn.flow.screens
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -17,12 +20,22 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,19 +69,51 @@ import java.util.Locale
 private const val TAG = "TripMapCard"
 private const val CONSOLE_TAG = "FlowMapWebView"
 private const val MAP_ASSET_URL = "https://appassets.androidplatform.net/assets/flow_map.html"
-private const val FALLBACK_LATITUDE = -6.2248
-private const val FALLBACK_LONGITUDE = 106.8265
 
 /**
- * Full-bleed pitched 3D MapLibre WebView canvas supporting FLOW v3.0 Cargo Diorama
- * daylight styling and Auto Night-Cab dark mode.
+ * Launches Google Maps (or any installed maps/navigation app) directly to the trip's
+ * real destination coordinates when available, falling back to the destination text address.
+ */
+fun launchExternalNavigation(context: Context, trip: Trip): Boolean {
+    val destLat = trip.destinationLatitude
+    val destLng = trip.destinationLongitude
+    val geoUri = if (destLat != null && destLng != null && destLat.isFinite() && destLng.isFinite()) {
+        val label = Uri.encode(trip.destination)
+        Uri.parse("geo:$destLat,$destLng?q=$destLat,$destLng($label)")
+    } else {
+        Uri.parse("geo:0,0?q=${Uri.encode(trip.destination)}")
+    }
+    val intent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.getOrElse {
+        val webUrl = if (destLat != null && destLng != null) {
+            "https://www.google.com/maps/dir/?api=1&destination=$destLat,$destLng"
+        } else {
+            "https://www.google.com/maps/search/?api=1&query=${Uri.encode(trip.destination)}"
+        }
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            true
+        }.getOrDefault(false)
+    }
+}
+
+/**
+ * Lightweight 2D WebView map mounted only on-demand in TripDetailScreen.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun FullBleedDioramaMap(
-    trip: Trip?,
+private fun Lightweight2DRouteMap(
+    trip: Trip,
     locations: List<TripLocation>,
-    speedLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = FlowThemeTokens.colors
@@ -80,10 +125,8 @@ fun FullBleedDioramaMap(
     }
 
     val latest = orderedLocations.lastOrNull()
-    val currentLatitude = latest?.latitude ?: trip?.latitude
-    val currentLongitude = latest?.longitude ?: trip?.longitude
-    val centerLatitude = currentLatitude ?: FALLBACK_LATITUDE
-    val centerLongitude = currentLongitude ?: FALLBACK_LONGITUDE
+    val currentLatitude = latest?.latitude ?: trip.latitude
+    val currentLongitude = latest?.longitude ?: trip.longitude
 
     var mapWebView by remember { mutableStateOf<WebView?>(null) }
     var pageReady by remember { mutableStateOf(false) }
@@ -114,24 +157,34 @@ fun FullBleedDioramaMap(
                 JSONObject()
                     .put("latitude", currentLatitude)
                     .put("longitude", currentLongitude)
-                    .put("recordedAt", trip?.lastLocationAt.orEmpty())
+                    .put("recordedAt", trip.lastLocationAt.orEmpty())
             )
         }
 
-        val centerObj = JSONObject()
-            .put("latitude", centerLatitude)
-            .put("longitude", centerLongitude)
-
-        val pillLabel = speedLabel
-            ?: trip?.let { "${it.vehiclePlate} · ${it.etaMinutes}m" }
-            ?: "FLOW Live 3D"
-
-        return JSONObject()
+        val root = JSONObject()
             .put("points", pointsArray)
-            .put("center", centerObj)
-            .put("code", trip?.code.orEmpty())
-            .put("label", pillLabel)
-            .toString()
+            .put("code", trip.code)
+            .put("label", trip.vehiclePlate)
+
+        if (currentLatitude != null && currentLongitude != null) {
+            root.put(
+                "center",
+                JSONObject().put("latitude", currentLatitude).put("longitude", currentLongitude)
+            )
+        }
+        if (trip.originLatitude != null && trip.originLongitude != null) {
+            root.put(
+                "origin",
+                JSONObject().put("latitude", trip.originLatitude).put("longitude", trip.originLongitude)
+            )
+        }
+        if (trip.destinationLatitude != null && trip.destinationLongitude != null) {
+            root.put(
+                "destination",
+                JSONObject().put("latitude", trip.destinationLatitude).put("longitude", trip.destinationLongitude)
+            )
+        }
+        return root.toString()
     }
 
     fun pushMapData(webView: WebView, isNightCab: Boolean) {
@@ -144,7 +197,7 @@ fun FullBleedDioramaMap(
         )
     }
 
-    LaunchedEffect(pageReady, orderedLocations, trip?.id, trip?.latitude, trip?.longitude, speedLabel, colors.isNightCab) {
+    LaunchedEffect(pageReady, orderedLocations, trip.id, trip.latitude, trip.longitude, colors.isNightCab) {
         if (pageReady) {
             mapWebView?.let { pushMapData(it, colors.isNightCab) }
         }
@@ -207,9 +260,7 @@ fun FullBleedDioramaMap(
                     override fun shouldInterceptRequest(
                         view: WebView,
                         request: WebResourceRequest
-                    ): WebResourceResponse? {
-                        return assetLoader.shouldInterceptRequest(request.url)
-                    }
+                    ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         pageReady = true
@@ -258,6 +309,10 @@ fun FullBleedDioramaMap(
     )
 }
 
+/**
+ * Lightweight route & navigation card for TripDetailScreen.
+ * Does NOT allocate WebView memory unless the driver explicitly toggles the 2D GPS map preview.
+ */
 @Composable
 fun TripMapCard(
     trip: Trip,
@@ -265,17 +320,30 @@ fun TripMapCard(
     totalDistanceMeters: Double? = null
 ) {
     val colors = FlowThemeTokens.colors
+    val context = LocalContext.current
     val latest = remember(locations) { locations.maxByOrNull { it.recordedAt } }
+    var showMapPreview by remember(trip.id) { mutableStateOf(false) }
+
+    val distanceText = totalDistanceMeters
+        ?.takeIf { it > 0.0 }
+        ?.let { meters ->
+            if (meters >= 1000.0) {
+                String.format(Locale.US, "%.1f km", meters / 1000.0)
+            } else {
+                String.format(Locale.US, "%.0f m", meters)
+            }
+        }
+        ?: "—"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = colors.surface,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -283,54 +351,102 @@ fun TripMapCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "3D LIVE CORRIDOR",
+                        text = "ROUTE & NAVIGATION",
                         color = colors.coralInk,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     )
                     Text(
                         text = if (latest != null) {
-                            "GPS route & pitched 3D vehicle position"
+                            "${locations.size} GPS points recorded · $distanceText"
                         } else {
-                            "Waiting for GPS signal"
+                            "GPS tracking ready"
                         },
                         color = colors.ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
-
-                val distanceSuffix = totalDistanceMeters
-                    ?.takeIf { it > 0.0 }
-                    ?.let { meters ->
-                        if (meters >= 1000.0) {
-                            String.format(Locale.US, " · %.1f km", meters / 1000.0)
-                        } else {
-                            String.format(Locale.US, " · %.0f m", meters)
-                        }
-                    }
-                    .orEmpty()
-
-                Text(
-                    text = "${locations.size} pts$distanceSuffix",
-                    color = colors.muted,
-                    fontSize = 12.sp,
-                    fontFamily = FlowMonoFamily,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(250.dp)
-                    .clip(RoundedCornerShape(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FullBleedDioramaMap(
-                    trip = trip,
-                    locations = locations,
-                    modifier = Modifier.fillMaxSize()
+                OutlinedButton(
+                    onClick = { launchExternalNavigation(context, trip) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.coral),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.apricot,
+                        contentColor = colors.coralInk
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Navigation,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Google Maps",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showMapPreview = !showMapPreview },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.canvas,
+                        contentColor = colors.ink
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Map,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (showMapPreview) "Hide 2D Map" else "Show 2D Map",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (showMapPreview) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(230.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                ) {
+                    Lightweight2DRouteMap(
+                        trip = trip,
+                        locations = locations,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else if (trip.destinationLatitude != null && trip.destinationLongitude != null) {
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "Destination pin: %.4f, %.4f",
+                        trip.destinationLatitude,
+                        trip.destinationLongitude
+                    ),
+                    color = colors.muted,
+                    fontSize = 12.sp,
+                    fontFamily = FlowMonoFamily
                 )
             }
         }

@@ -11,13 +11,11 @@ import { detectWebGLCapability } from '../../lib/webgl';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { MapFallback2D } from './MapFallback2D';
 import {
-  DEFAULT_3D_BEARING,
-  DEFAULT_3D_PITCH,
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
-  FLOW_3D_VECTOR_STYLE_URL,
   FLOW_MAP_STYLE,
-  ensure3DBuildingsLayer
+  FLOW_VECTOR_STYLE_URL,
+  applyCeramicMapStyle
 } from './mapStyle';
 
 interface LiveTrackingMapProps {
@@ -32,10 +30,11 @@ interface LiveTrackingMapProps {
   onCancelDrawing?: () => void;
   mapFocusTarget?: MapFocusTarget | null;
   selectedTripId?: number | null;
+  /** Recorded GPS trail `[lng, lat][]` for the currently focused trip. */
+  selectedTripCoordinates?: [number, number][];
   onSelectTrip?: (tripId: number) => void;
   heightClassName?: string;
   fullBleed?: boolean;
-  default3D?: boolean;
   showTopControls?: boolean;
 }
 
@@ -43,9 +42,12 @@ const GEOFENCE_SOURCE_ID = 'flow-postgis-geofences-src';
 const GEOFENCE_FILL_LAYER_ID = 'flow-postgis-geofences-fill';
 const GEOFENCE_LINE_LAYER_ID = 'flow-postgis-geofences-line';
 
-const CORRIDOR_SOURCE_ID = 'flow-active-corridors-src';
-const CORRIDOR_HALO_LAYER_ID = 'flow-active-corridors-halo';
-const CORRIDOR_LINE_LAYER_ID = 'flow-active-corridors-line';
+const TRAIL_SOURCE_ID = 'flow-recorded-trail-src';
+const TRAIL_HALO_LAYER_ID = 'flow-recorded-trail-halo';
+const TRAIL_LINE_LAYER_ID = 'flow-recorded-trail-line';
+
+const GUIDE_SOURCE_ID = 'flow-destination-guide-src';
+const GUIDE_LINE_LAYER_ID = 'flow-destination-guide-line';
 
 const DRAFT_POLY_SOURCE_ID = 'flow-geofence-draft-poly-src';
 const DRAFT_POLY_FILL_LAYER_ID = 'flow-geofence-draft-poly-fill';
@@ -104,39 +106,66 @@ function buildGeofenceCollection(geofences: GeofenceResponse[]): GeoJsonData {
 }
 
 /**
- * Generates clean active corridor trace segments anchored on each live vehicle's position so
- * the Persimmon Coral route line is immediately visible on the 3D diorama map.
+ * Draws the real recorded GPS trajectory for the selected trip (never fabricated coordinates).
  */
-function buildCorridorCollection(trips: TripResponse[]): GeoJsonData {
-  const features = trips
-    .filter(
-      (t) =>
-        t.status === 'IN_PROGRESS' &&
-        typeof t.latitude === 'number' &&
-        typeof t.longitude === 'number'
-    )
-    .map((t) => {
-      const lng = t.longitude as number;
-      const lat = t.latitude as number;
-      // Smooth corridor spline approaching and extending through the active vehicle position
-      const coords: [number, number][] = [
-        [lng - 0.032, lat + 0.044],
-        [lng - 0.015, lat + 0.02],
-        [lng, lat],
-        [lng + 0.018, lat - 0.016],
-        [lng + 0.042, lat - 0.028]
-      ];
-      return {
-        type: 'Feature' as const,
-        properties: { tripId: t.id, code: t.code },
+function buildRecordedTrailCollection(coords: [number, number][]): GeoJsonData {
+  if (coords.length < 2) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
         geometry: {
-          type: 'LineString' as const,
+          type: 'LineString',
           coordinates: coords
         }
-      };
-    });
+      }
+    ]
+  };
+}
 
-  return { type: 'FeatureCollection', features };
+/**
+ * Draws a subtle dashed straight-line bearing guide ONLY when real destination coordinates exist.
+ */
+function buildDestinationGuideCollection(trip: TripResponse | null): GeoJsonData {
+  if (!trip) return { type: 'FeatureCollection', features: [] };
+  const hasDest =
+    typeof trip.destinationLatitude === 'number' &&
+    typeof trip.destinationLongitude === 'number';
+  if (!hasDest) return { type: 'FeatureCollection', features: [] };
+
+  const hasCurrent =
+    typeof trip.latitude === 'number' && typeof trip.longitude === 'number';
+  const hasOrigin =
+    typeof trip.originLatitude === 'number' &&
+    typeof trip.originLongitude === 'number';
+
+  const startCoord: [number, number] | null = hasCurrent
+    ? [trip.longitude!, trip.latitude!]
+    : hasOrigin
+      ? [trip.originLongitude!, trip.originLatitude!]
+      : null;
+
+  if (!startCoord || trip.status === 'COMPLETED' || trip.status === 'CANCELLED') {
+    return { type: 'FeatureCollection', features: [] };
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: [startCoord, [trip.destinationLongitude!, trip.destinationLatitude!]]
+        }
+      }
+    ]
+  };
 }
 
 function buildDraftPolygonCollection(vertices: [number, number][]): GeoJsonData {
@@ -203,34 +232,55 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
     });
   }
 
-  if (!map.getSource(CORRIDOR_SOURCE_ID)) {
-    map.addSource(CORRIDOR_SOURCE_ID, {
+  if (!map.getSource(GUIDE_SOURCE_ID)) {
+    map.addSource(GUIDE_SOURCE_ID, {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] }
     });
   }
-  if (!map.getLayer(CORRIDOR_HALO_LAYER_ID)) {
+  if (!map.getLayer(GUIDE_LINE_LAYER_ID)) {
     map.addLayer({
-      id: CORRIDOR_HALO_LAYER_ID,
+      id: GUIDE_LINE_LAYER_ID,
       type: 'line',
-      source: CORRIDOR_SOURCE_ID,
+      source: GUIDE_SOURCE_ID,
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': '#f94119',
-        'line-width': 11,
-        'line-opacity': 0.2
+        'line-color': '#463f3a',
+        'line-width': 2,
+        'line-opacity': 0.55,
+        'line-dasharray': [2.5, 2.5]
       }
     });
   }
-  if (!map.getLayer(CORRIDOR_LINE_LAYER_ID)) {
+
+  if (!map.getSource(TRAIL_SOURCE_ID)) {
+    map.addSource(TRAIL_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+  }
+  if (!map.getLayer(TRAIL_HALO_LAYER_ID)) {
     map.addLayer({
-      id: CORRIDOR_LINE_LAYER_ID,
+      id: TRAIL_HALO_LAYER_ID,
       type: 'line',
-      source: CORRIDOR_SOURCE_ID,
+      source: TRAIL_SOURCE_ID,
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': '#f94119',
-        'line-width': 4.5,
+        'line-width': 10,
+        'line-opacity': 0.18
+      }
+    });
+  }
+  if (!map.getLayer(TRAIL_LINE_LAYER_ID)) {
+    map.addLayer({
+      id: TRAIL_LINE_LAYER_ID,
+      type: 'line',
+      source: TRAIL_SOURCE_ID,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#f94119',
+        'line-width': 4,
         'line-opacity': 0.95
       }
     });
@@ -287,6 +337,31 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
   }
 }
 
+function createEndpointMarkerEl(
+  badge: 'A' | 'B',
+  label: string,
+  tone: 'origin' | 'destination'
+): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'flex flex-col items-center gap-1 pointer-events-none';
+
+  const tag = document.createElement('span');
+  tag.className =
+    'max-w-[160px] truncate rounded-full border border-diorama-border bg-diorama-surface/95 px-2.5 py-0.5 text-xs font-bold text-diorama-ink shadow-sm';
+  tag.textContent = label;
+
+  const pin = document.createElement('span');
+  pin.className =
+    tone === 'origin'
+      ? 'flex h-7 w-7 items-center justify-center rounded-full border-2 border-diorama-surface bg-diorama-mint text-xs font-extrabold text-diorama-surface shadow-md'
+      : 'flex h-7 w-7 items-center justify-center rounded-full border-2 border-diorama-surface bg-diorama-ink text-xs font-extrabold text-diorama-surface shadow-md';
+  pin.textContent = badge;
+
+  wrap.appendChild(tag);
+  wrap.appendChild(pin);
+  return wrap;
+}
+
 interface MarkerEntry {
   marker: maplibregl.Marker;
   pin: HTMLSpanElement;
@@ -302,15 +377,17 @@ function LiveTrackingMapCanvas({
   onCancelDrawing,
   mapFocusTarget,
   selectedTripId,
+  selectedTripCoordinates = [],
   onSelectTrip,
   heightClassName = 'h-[440px]',
   fullBleed = false,
-  default3D = true,
   showTopControls = true
 }: LiveTrackingMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, MarkerEntry>>(new Map());
+  const originMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const destMarkerRef = useRef<maplibregl.Marker | null>(null);
   const onSelectTripRef = useRef(onSelectTrip);
   const hasFittedRef = useRef(false);
   const usedRasterFallbackRef = useRef(false);
@@ -320,7 +397,6 @@ function LiveTrackingMapCanvas({
   const [styleVersion, setStyleVersion] = useState(0);
   const [mapReady, setMapReady] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
-  const [is3D, setIs3D] = useState(default3D);
   const [draftVertices, setDraftVertices] = useState<[number, number][]>([]);
   const [draftName, setDraftName] = useState('');
   const [draftZoneType, setDraftZoneType] = useState<GeofenceZoneType>('WAREHOUSE');
@@ -329,6 +405,14 @@ function LiveTrackingMapCanvas({
     const capability = detectWebGLCapability();
     return capability.supported ? null : capability.reason ?? 'WebGL unavailable';
   });
+
+  const selectedTrip = useMemo(() => {
+    if (!Array.isArray(trips) || trips.length === 0) return null;
+    if (selectedTripId !== null && selectedTripId !== undefined) {
+      return trips.find((t) => t.id === selectedTripId) ?? null;
+    }
+    return trips.find((t) => t.status === 'IN_PROGRESS') ?? trips[0] ?? null;
+  }, [trips, selectedTripId]);
 
   useEffect(() => {
     if (fallbackReason) return;
@@ -339,11 +423,11 @@ function LiveTrackingMapCanvas({
     try {
       map = new maplibregl.Map({
         container,
-        style: FLOW_3D_VECTOR_STYLE_URL,
+        style: FLOW_VECTOR_STYLE_URL,
         center: DEFAULT_MAP_CENTER,
         zoom: DEFAULT_MAP_ZOOM,
-        pitch: default3D ? DEFAULT_3D_PITCH : 0,
-        bearing: default3D ? DEFAULT_3D_BEARING : 0,
+        pitch: 0,
+        bearing: 0,
         attributionControl: { compact: true }
       });
     } catch (err) {
@@ -361,12 +445,12 @@ function LiveTrackingMapCanvas({
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
     map.addControl(
-      new maplibregl.NavigationControl({ visualizePitch: true }),
+      new maplibregl.NavigationControl({ showCompass: false }),
       fullBleed ? 'bottom-left' : 'top-right'
     );
 
     map.on('style.load', () => {
-      ensure3DBuildingsLayer(map);
+      applyCeramicMapStyle(map);
       ensureNativeOverlayLayers(map);
       setMapReady(true);
       setStyleVersion((v) => v + 1);
@@ -395,6 +479,10 @@ function LiveTrackingMapCanvas({
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       markers.forEach((entry) => entry.marker.remove());
       markers.clear();
+      originMarkerRef.current?.remove();
+      originMarkerRef.current = null;
+      destMarkerRef.current?.remove();
+      destMarkerRef.current = null;
       try {
         map.remove();
       } catch {
@@ -404,17 +492,7 @@ function LiveTrackingMapCanvas({
       hasFittedRef.current = false;
       setMapReady(false);
     };
-  }, [fallbackReason, default3D, fullBleed]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || fallbackReason) return;
-    map.easeTo({
-      pitch: is3D ? DEFAULT_3D_PITCH : 0,
-      bearing: is3D ? DEFAULT_3D_BEARING : 0,
-      duration: 450
-    });
-  }, [is3D, mapReady, fallbackReason]);
+  }, [fallbackReason, fullBleed]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -446,11 +524,10 @@ function LiveTrackingMapCanvas({
     if (!map || !mapReady || fallbackReason || !mapFocusTarget) return;
     map.easeTo({
       center: [mapFocusTarget.longitude, mapFocusTarget.latitude],
-      zoom: Math.max(map.getZoom(), mapFocusTarget.zoom ?? 13.5),
-      pitch: is3D ? DEFAULT_3D_PITCH : 0,
-      duration: 550
+      zoom: Math.max(map.getZoom(), mapFocusTarget.zoom ?? 12.5),
+      duration: 500
     });
-  }, [mapFocusTarget, mapReady, fallbackReason, is3D]);
+  }, [mapFocusTarget, mapReady, fallbackReason]);
 
   const activeGeofences = useMemo(
     () =>
@@ -460,6 +537,7 @@ function LiveTrackingMapCanvas({
     [geofences]
   );
 
+  // Sync Geofences, Real Recorded GPS Trail, Real Destination Guide, and Draft Polygon
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || fallbackReason) return;
@@ -471,10 +549,15 @@ function LiveTrackingMapCanvas({
       | undefined;
     geofenceSource?.setData(buildGeofenceCollection(activeGeofences));
 
-    const corridorSource = map.getSource(CORRIDOR_SOURCE_ID) as
+    const trailSource = map.getSource(TRAIL_SOURCE_ID) as
       | maplibregl.GeoJSONSource
       | undefined;
-    corridorSource?.setData(buildCorridorCollection(Array.isArray(trips) ? trips : []));
+    trailSource?.setData(buildRecordedTrailCollection(selectedTripCoordinates));
+
+    const guideSource = map.getSource(GUIDE_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    guideSource?.setData(buildDestinationGuideCollection(selectedTrip));
 
     const draftPolySource = map.getSource(DRAFT_POLY_SOURCE_ID) as
       | maplibregl.GeoJSONSource
@@ -485,8 +568,60 @@ function LiveTrackingMapCanvas({
       | maplibregl.GeoJSONSource
       | undefined;
     draftPtsSource?.setData(buildDraftPointsCollection(draftVertices));
-  }, [mapReady, styleVersion, fallbackReason, activeGeofences, trips, draftVertices]);
+  }, [
+    mapReady,
+    styleVersion,
+    fallbackReason,
+    activeGeofences,
+    selectedTrip,
+    selectedTripCoordinates,
+    draftVertices
+  ]);
 
+  // Real Origin (A) & Destination (B) pins for the focused trip (only when coordinates exist)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
+
+    originMarkerRef.current?.remove();
+    originMarkerRef.current = null;
+    destMarkerRef.current?.remove();
+    destMarkerRef.current = null;
+
+    if (!selectedTrip) return;
+
+    if (
+      typeof selectedTrip.originLatitude === 'number' &&
+      typeof selectedTrip.originLongitude === 'number'
+    ) {
+      const originLabel = selectedTrip.origin.split(',')[0]?.trim() || 'Origin';
+      originMarkerRef.current = new maplibregl.Marker({
+        element: createEndpointMarkerEl('A', originLabel, 'origin'),
+        anchor: 'bottom'
+      })
+        .setLngLat([selectedTrip.originLongitude, selectedTrip.originLatitude])
+        .addTo(map);
+    }
+
+    if (
+      typeof selectedTrip.destinationLatitude === 'number' &&
+      typeof selectedTrip.destinationLongitude === 'number'
+    ) {
+      const destLabel =
+        selectedTrip.destination.split(',')[0]?.trim() || 'Destination';
+      destMarkerRef.current = new maplibregl.Marker({
+        element: createEndpointMarkerEl('B', destLabel, 'destination'),
+        anchor: 'bottom'
+      })
+        .setLngLat([
+          selectedTrip.destinationLongitude,
+          selectedTrip.destinationLatitude
+        ])
+        .addTo(map);
+    }
+  }, [mapReady, fallbackReason, selectedTrip]);
+
+  // Live Vehicle Markers + Smart Viewport Framing
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || fallbackReason) return;
@@ -512,11 +647,13 @@ function LiveTrackingMapCanvas({
 
     const nowMs = Date.now();
     const bounds = new maplibregl.LngLatBounds();
+    let boundsCount = 0;
 
     activeWithCoords.forEach((trip) => {
       const lng = trip.longitude as number;
       const lat = trip.latitude as number;
       bounds.extend([lng, lat]);
+      boundsCount++;
 
       const signal = getGpsSignalStatus(trip, nowMs);
       const isSelected = trip.id === selectedTripId;
@@ -525,7 +662,7 @@ function LiveTrackingMapCanvas({
           ? 'var(--color-diorama-amber)'
           : signal.state === 'no-signal'
             ? 'var(--color-diorama-danger)'
-            : 'var(--color-diorama-coral)';
+            : 'var(--color-diorama-mint)';
 
       let entry = markersRef.current.get(trip.id);
       if (!entry) {
@@ -538,7 +675,6 @@ function LiveTrackingMapCanvas({
           onSelectTripRef.current?.(trip.id);
         });
 
-        // Floating Espresso Ink telemetry capsule (matches mockup "● B 9101 FLW · 64 km/h")
         const capsule = document.createElement('span');
         capsule.className =
           'diorama-dark-pill inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-xs font-semibold';
@@ -551,7 +687,6 @@ function LiveTrackingMapCanvas({
         label.className = 'diorama-mono';
         capsule.appendChild(label);
 
-        // Ceramic circular directional pin with Persimmon Coral core
         const pin = document.createElement('span');
         pin.className =
           'flex h-8 w-8 items-center justify-center rounded-full border-2 border-diorama-surface bg-diorama-coral text-xs font-extrabold text-diorama-surface shadow-md';
@@ -568,43 +703,63 @@ function LiveTrackingMapCanvas({
       }
 
       entry.dot.style.backgroundColor = signalDotColor;
-      entry.label.textContent = `${trip.vehiclePlate} · ${trip.etaMinutes}m`;
-      entry.pin.style.transform = isSelected ? 'scale(1.15)' : 'scale(1)';
+      entry.label.textContent =
+        trip.etaMinutes > 0
+          ? `${trip.vehiclePlate} · ETA ${trip.etaMinutes}m`
+          : trip.vehiclePlate;
+      entry.pin.style.transform = isSelected ? 'scale(1.12)' : 'scale(1)';
       entry.marker.setLngLat([lng, lat]);
     });
 
-    if (activeWithCoords.length > 0 && (!hasFittedRef.current || autoFollow)) {
-      if (selectedTripId) {
+    if (selectedTrip) {
+      if (
+        typeof selectedTrip.originLatitude === 'number' &&
+        typeof selectedTrip.originLongitude === 'number'
+      ) {
+        bounds.extend([selectedTrip.originLongitude, selectedTrip.originLatitude]);
+        boundsCount++;
+      }
+      if (
+        typeof selectedTrip.destinationLatitude === 'number' &&
+        typeof selectedTrip.destinationLongitude === 'number'
+      ) {
+        bounds.extend([
+          selectedTrip.destinationLongitude,
+          selectedTrip.destinationLatitude
+        ]);
+        boundsCount++;
+      }
+    }
+
+    if (boundsCount > 0 && (!hasFittedRef.current || autoFollow)) {
+      if (!hasFittedRef.current) {
+        if (boundsCount === 1 && activeWithCoords[0]) {
+          map.jumpTo({
+            center: [
+              activeWithCoords[0].longitude as number,
+              activeWithCoords[0].latitude as number
+            ],
+            zoom: 13
+          });
+        } else {
+          map.fitBounds(bounds, {
+            padding: { top: 96, bottom: 80, left: 80, right: 80 },
+            maxZoom: 13.5,
+            duration: 0
+          });
+        }
+        hasFittedRef.current = true;
+      } else if (selectedTripId) {
         const target = activeWithCoords.find((t) => t.id === selectedTripId);
         if (target && target.longitude !== null && target.latitude !== null) {
           map.easeTo({
             center: [target.longitude, target.latitude],
-            zoom: Math.max(map.getZoom(), 14.2),
-            pitch: is3D ? DEFAULT_3D_PITCH : 0,
-            duration: 500
+            duration: 450
           });
-          hasFittedRef.current = true;
-          return;
         }
-      }
-      if (!hasFittedRef.current) {
-        if (activeWithCoords.length === 1) {
-          const only = activeWithCoords[0];
-          if (only && only.longitude !== null && only.latitude !== null) {
-            map.jumpTo({
-              center: [only.longitude, only.latitude],
-              zoom: 14.2,
-              pitch: is3D ? DEFAULT_3D_PITCH : 0,
-              bearing: is3D ? DEFAULT_3D_BEARING : 0
-            });
-          }
-        } else {
-          map.fitBounds(bounds, { padding: 72, maxZoom: 14.5 });
-        }
-        hasFittedRef.current = true;
       }
     }
-  }, [mapReady, trips, selectedTripId, autoFollow, fallbackReason, is3D]);
+  }, [mapReady, trips, selectedTrip, selectedTripId, autoFollow, fallbackReason]);
 
   if (fallbackReason) {
     return (
@@ -630,33 +785,25 @@ function LiveTrackingMapCanvas({
 
       {!mapReady && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-diorama-canvas/85 text-xs font-semibold text-diorama-muted">
-          Loading 3D corridor diorama…
+          Loading live fleet map…
         </div>
       )}
 
       {showTopControls && (
         <div
-          className={`diorama-pill absolute z-10 flex w-fit flex-wrap items-center gap-2 px-3 py-1.5 text-xs ${
+          className={`diorama-pill absolute z-10 flex w-fit flex-wrap items-center gap-2.5 px-3 py-1.5 text-xs ${
             fullBleed ? 'bottom-5 left-20 hidden sm:flex' : 'left-3 top-3'
           }`}
         >
           <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-ink">
-            <span className="h-2 w-2 rounded-full bg-diorama-coral" /> Live
+            <span className="h-2 w-2 rounded-full bg-diorama-mint" /> Origin (A)
           </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-amber">
-            <span className="h-2 w-2 rounded-full bg-diorama-amber" /> Stale
+          <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-ink">
+            <span className="h-2 w-2 rounded-full bg-diorama-coral" /> GPS Trail
           </span>
-          <button
-            type="button"
-            onClick={() => setIs3D((v) => !v)}
-            className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-              is3D
-                ? 'bg-diorama-ink text-diorama-surface'
-                : 'bg-diorama-canvas text-diorama-muted hover:text-diorama-ink'
-            }`}
-          >
-            {is3D ? '3D Diorama' : '2D Flat'}
-          </button>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-ink">
+            <span className="h-2 w-2 rounded-full bg-diorama-ink" /> Destination (B)
+          </span>
           <button
             type="button"
             onClick={() => setAutoFollow((v) => !v)}

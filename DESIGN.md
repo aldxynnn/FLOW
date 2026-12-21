@@ -61,15 +61,14 @@
 ## 4. Platform Architecture
 
 ### Web Console (`web/`)
-- **Full-Bleed Command Map (Overview):** Edge-to-edge pitched 3D MapLibre canvas (`pitch: 48`, `bearing: -14`, extruded warm ceramic buildings) with floating top-left FLOW brand pill, top-center Living 3D Corridor Diorama Ribbon, top-right Espresso Dispatch CTA & live status, minimal left floating ceramic dock, bottom-right 3D Pop-Out Truck Card, and compact collapsible Fleet & Safety overlay.
-- **Route Playback + Harsh-Brake Markers:** Pitched 3D MapLibre trajectory with Persimmon Coral line, interactive harsh-brake deceleration markers plotted along the route and timeline scrubber, plus 2D SVG ceramic fallback when WebGL is unavailable.
-- **Vehicles 3D Garage Grid:** Isometric 3D vehicle bays showing custom truck/van art, Warm Apricot plate badges, maintenance dates, inline status control, and maintenance history modal.
-- **Trips, Reports, Audit SHA-256, People, Profile, Login, Customer Tracking (`/track/:token`):** Unified Ceramic White + Warm Apricot + Espresso Ink surfaces, zero raw Tailwind gray/green defaults, full empty/loading/error/long-content states.
+- **Full-Bleed 2D Command Map (Overview):** Crisp flat 2D MapLibre canvas (warm ceramic OpenFreeMap Positron vector styling with automatic OSM raster fallback and 2D SVG fallback) showing real Origin (A) & Destination (B) pins, real recorded GPS trails in Persimmon Coral, dashed destination bearing guides when coordinates exist, live vehicle markers, and PostGIS geofences — zero fabricated routes or hardcoded telemetry.
+- **Always-Visible Geofences & Real Location Dispatch:** Dedicated `Geofences` pill in the top bar for instant access to PostGIS polygon management, plus OpenStreetMap Nominatim place search & saved-hub quick-picks in `CreateTripModal` so origins and destinations store real `latitude`/`longitude` coordinates.
+- **Route Playback + Harsh-Brake Markers:** Flat 2D MapLibre trajectory with Persimmon Coral line, interactive harsh-brake deceleration markers plotted along the route and timeline scrubber, plus 2D SVG ceramic fallback when WebGL is unavailable.
+- **Vehicles Garage Grid, Trips, Reports, Audit SHA-256, People, Profile, Login, Customer Tracking (`/track/:token`):** Unified Ceramic White + Warm Apricot + Espresso Ink surfaces, zero raw Tailwind gray/green defaults, full empty/loading/error/long-content states.
 
-### Android Driver Cockpit (`android/`)
-- **Full-Bleed 3D Map (`flow_map.html` + `FullBleedDriverMap`):** Edge-to-edge pitched MapLibre 3D WebView map with Persimmon Coral route, extruded ceramic buildings, live speed pill, and Night-Cab dark style switching.
-- **Dynamic-Island Offline FIFO Capsule:** Top floating Espresso Ink pill displaying pending Room FIFO offline actions (`N Offline Saved · Swipe Deck` or `FIFO Synced · Swipe Deck`) plus Night-Cab mode toggle.
-- **Apple-Wallet Swipeable Card Deck + 3D Pop-Out Truck:** HorizontalPager bottom deck with Warm Apricot peek card behind the active Ceramic White delivery card, Canvas-drawn 3D isometric pop-out truck, corridor progress bar, quick `POD Photo` & `Issue` pills, and 1-second haptic Hold-to-Complete radial ring CTA.
+### Android Driver App (`android/`)
+- **Lightweight 100% Native Driver Home (`DashboardScreen`):** Zero WebView / zero 3D map overhead on the driver home screen. Displays the Dynamic-Island Offline FIFO Capsule (pending Room actions + Auto Night-Cab toggle), compact real-time Driver Shift & GPS status strip, swipeable Cargo Diorama delivery card deck (`DriverWalletCardDeck`) with one-tap **Google Maps** navigation (`launchExternalNavigation`), `POD`, `Issue`, and 1-second haptic **Hold-to-Start / Hold-to-Complete** radial ring CTA.
+- **On-Demand Lightweight 2D Map (`TripMapCard` + `flow_map.html`):** Inside Trip Detail, drivers get direct Google Maps navigation plus an opt-in flat 2D MapLibre route preview that only mounts when toggled and draws strictly real GPS points and origin/destination pins.
 - **Auto Night-Cab Dark Mode:** Automatic daylight Ceramic Diorama vs. nocturnal Obsidian Espresso cab theme (`AUTO` based on system dark mode or 18:00–06:00 local time, overridable to `DAY` or `NIGHT`).
 
 ## 5. Decision Log & Audit Justifications

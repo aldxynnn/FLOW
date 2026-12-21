@@ -41,5 +41,17 @@ class Trip(
     var trackingToken: String? = null,
 
     @Column(name = "tracking_token_expires_at")
-    var trackingTokenExpiresAt: Instant? = null
+    var trackingTokenExpiresAt: Instant? = null,
+
+    @Column(name = "origin_latitude")
+    var originLatitude: Double? = null,
+
+    @Column(name = "origin_longitude")
+    var originLongitude: Double? = null,
+
+    @Column(name = "destination_latitude")
+    var destinationLatitude: Double? = null,
+
+    @Column(name = "destination_longitude")
+    var destinationLongitude: Double? = null
 )

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeTripGeoStats,
   formatDistance,
   formatDuration,
   getGpsSignalStatus,
@@ -71,5 +72,30 @@ describe('GPS signal detection', () => {
     expect(
       formatDuration('2026-12-02T08:00:00Z', '2026-12-02T09:30:00Z')
     ).toBe('1h 30m');
+  });
+
+  it('computes real remaining distance and progress only when coordinates exist', () => {
+    const withCoords = computeTripGeoStats({
+      status: 'IN_PROGRESS',
+      originLatitude: -6.1045,
+      originLongitude: 106.8805,
+      destinationLatitude: -6.9175,
+      destinationLongitude: 107.6191,
+      latitude: -6.511,
+      longitude: 107.25
+    });
+    expect(withCoords.totalMeters).toBeGreaterThan(100_000);
+    expect(withCoords.remainingMeters).toBeGreaterThan(40_000);
+    expect(withCoords.progressPercent).toBeGreaterThanOrEqual(45);
+    expect(withCoords.progressPercent).toBeLessThanOrEqual(55);
+
+    const withoutCoords = computeTripGeoStats({
+      status: 'IN_PROGRESS',
+      latitude: -6.2,
+      longitude: 106.8
+    });
+    expect(withoutCoords.totalMeters).toBeNull();
+    expect(withoutCoords.remainingMeters).toBeNull();
+    expect(withoutCoords.progressPercent).toBeNull();
   });
 });

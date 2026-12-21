@@ -21,12 +21,12 @@ class FlywayAndAuthIntegrationTest : AbstractPostgresIntegrationTest() {
     private lateinit var ticketService: WebSocketTicketService
 
     @Test
-    fun `flyway applied V1 through V9 cleanly in postgis postgres`() {
+    fun `flyway applied V1 through V10 cleanly in postgis postgres`() {
         val versions = jdbcTemplate.queryForList(
             "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank",
             String::class.java
         )
-        val expected = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9")
+        val expected = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "10")
         assertTrue(versions.containsAll(expected), "Expected Flyway versions $expected but got: $versions")
     }
 

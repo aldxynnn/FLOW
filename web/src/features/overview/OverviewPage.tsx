@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  Pentagon,
   RefreshCw,
   ShieldCheck
 } from 'lucide-react';
@@ -16,7 +15,7 @@ import {
   listGeofences
 } from '../../api/geofences';
 import { issueTripTrackingToken } from '../../api/ops';
-import { listTrips } from '../../api/trips';
+import { getTripRoute, listTrips } from '../../api/trips';
 import { listVehicles } from '../../api/vehicles';
 import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
@@ -25,6 +24,11 @@ import { CorridorDioramaRibbon } from '../../components/diorama/CorridorDioramaR
 import { PopOutTruckCard } from '../../components/diorama/PopOutTruckCard';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { formatTimestamp } from '../../lib/format';
+import {
+  computeTripGeoStats,
+  formatDistance,
+  getGpsSignalStatus
+} from '../../lib/gps';
 import { canDispatch } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
@@ -49,7 +53,6 @@ export function OverviewPage() {
   const setGeofences = useOpsStore((s) => s.setGeofences);
   const upsertGeofence = useOpsStore((s) => s.upsertGeofence);
   const setGeofenceEvents = useOpsStore((s) => s.setGeofenceEvents);
-  const setGeofenceDrawerOpen = useOpsStore((s) => s.setGeofenceDrawerOpen);
   const drawingGeofenceMode = useOpsStore((s) => s.drawingGeofenceMode);
   const setDrawingGeofenceMode = useOpsStore((s) => s.setDrawingGeofenceMode);
   const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
@@ -187,21 +190,56 @@ export function OverviewPage() {
     [safetyScores, featuredTrip]
   );
 
-  const hasLoadError = summaryQuery.isError || tripsQuery.isError;
-  const activeGeofenceCount = geofences.filter((g) => g.active).length;
+  const featuredRouteQuery = useQuery({
+    queryKey: ['trip', featuredTrip?.id, 'route'],
+    queryFn: () => getTripRoute(featuredTrip!.id),
+    enabled: typeof featuredTrip?.id === 'number'
+  });
 
-  const corridorProgress = useMemo(() => {
-    if (!featuredTrip) return 0;
-    if (featuredTrip.status === 'COMPLETED') return 100;
-    if (featuredTrip.status === 'ASSIGNED') return 12;
-    const eta = Math.max(5, featuredTrip.etaMinutes || 25);
-    return Math.max(24, Math.min(86, Math.round(100 - eta * 0.9)));
-  }, [featuredTrip]);
+  const featuredRouteCoords = useMemo(
+    () => featuredRouteQuery.data?.coordinates ?? [],
+    [featuredRouteQuery.data]
+  );
+
+  const hasLoadError = summaryQuery.isError || tripsQuery.isError;
+
+  const featuredGeo = useMemo(
+    () => (featuredTrip ? computeTripGeoStats(featuredTrip) : null),
+    [featuredTrip]
+  );
+
+  const featuredSignal = useMemo(
+    () => (featuredTrip ? getGpsSignalStatus(featuredTrip, nowMs) : null),
+    [featuredTrip, nowMs]
+  );
+
+  const featuredDistance = useMemo(() => {
+    if (featuredGeo && featuredGeo.remainingMeters !== null && featuredTrip?.status === 'IN_PROGRESS') {
+      return {
+        caption: 'Remaining',
+        label: formatDistance(featuredGeo.remainingMeters)
+      };
+    }
+    const trackedMeters = featuredRouteQuery.data?.totalDistanceMeters ?? 0;
+    if (trackedMeters > 0) {
+      return {
+        caption: 'Tracked',
+        label: formatDistance(trackedMeters)
+      };
+    }
+    if (featuredGeo && featuredGeo.totalMeters !== null) {
+      return {
+        caption: 'Distance',
+        label: formatDistance(featuredGeo.totalMeters)
+      };
+    }
+    return { caption: 'Tracked', label: '—' };
+  }, [featuredGeo, featuredRouteQuery.data, featuredTrip?.status]);
 
   return (
     <div className="relative min-h-dvh w-full overflow-x-clip bg-diorama-canvas">
-      {/* Full-bleed MapLibre 3D Pitched Diorama Canvas */}
-      <section className="relative h-[68dvh] min-h-[520px] w-full lg:h-[82dvh] lg:min-h-[640px]">
+      {/* Full-bleed Crisp 2D Live Fleet Map */}
+      <section className="relative h-[68dvh] min-h-[520px] w-full lg:h-[78dvh] lg:min-h-[600px]">
         <h2 className="sr-only">Live Fleet Map</h2>
 
         <LiveTrackingMap
@@ -212,19 +250,19 @@ export function OverviewPage() {
           onCancelDrawing={() => setDrawingGeofenceMode(false)}
           mapFocusTarget={mapFocusTarget}
           selectedTripId={featuredTrip?.id ?? selectedTripId}
+          selectedTripCoordinates={featuredRouteCoords}
           onSelectTrip={(tripId) => {
             setFocusedTripId(tripId);
             openTripDrawer(tripId, 'route');
           }}
           heightClassName="h-full"
           fullBleed
-          default3D
         />
 
-        {/* Top-Center Living 3D Corridor Diorama Ribbon */}
+        {/* Top-Center Active Route Strip (real coordinates & telemetry only) */}
         {featuredTrip && (
-          <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4 lg:top-3 lg:px-56">
-            <div className="pointer-events-auto w-full max-w-[660px]">
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4 lg:top-3 lg:px-64">
+            <div className="pointer-events-auto w-full max-w-[620px]">
               <CorridorDioramaRibbon
                 origin={featuredTrip.origin}
                 destination={featuredTrip.destination}
@@ -234,16 +272,24 @@ export function OverviewPage() {
                         hour: '2-digit',
                         minute: '2-digit'
                       })} · Departed`
-                    : 'Scheduled'
+                    : 'Assigned'
                 }
                 etaLabel={
                   featuredTrip.status === 'COMPLETED'
                     ? 'Delivered'
-                    : `ETA ${featuredTrip.etaMinutes}m`
+                    : featuredTrip.etaMinutes > 0
+                      ? `ETA ${featuredTrip.etaMinutes}m`
+                      : featuredTrip.status.replace('_', ' ')
                 }
                 vehiclePlate={featuredTrip.vehiclePlate}
-                speedLabel="64 km/h"
-                progressPercent={corridorProgress}
+                speedLabel={
+                  featuredGeo &&
+                  featuredGeo.remainingMeters !== null &&
+                  featuredTrip.status === 'IN_PROGRESS'
+                    ? `${formatDistance(featuredGeo.remainingMeters)} left`
+                    : featuredSignal?.label
+                }
+                progressPercent={featuredGeo?.progressPercent ?? null}
                 live={featuredTrip.status === 'IN_PROGRESS'}
                 onClick={() => {
                   if (
@@ -254,7 +300,7 @@ export function OverviewPage() {
                       featuredTrip.latitude,
                       featuredTrip.longitude,
                       featuredTrip.code,
-                      14.5
+                      13.5
                     );
                   }
                 }}
@@ -286,15 +332,16 @@ export function OverviewPage() {
           </div>
         )}
 
-        {/* Bottom-Right Floating 3D Pop-Out Truck Card (desktop lg+ overlay above attribution clearance) */}
+        {/* Bottom-Right Floating Truck Summary Card */}
         {featuredTrip && (
           <div className="pointer-events-none absolute bottom-10 right-5 z-20 hidden lg:block">
             <div className="pointer-events-auto">
               <PopOutTruckCard
                 trip={featuredTrip}
-                vehicleModel={featuredVehicle?.model ?? 'Isuzu Elf NMR 71'}
+                vehicleModel={featuredVehicle?.model}
                 safety={featuredSafety}
-                distanceLabel={`${Math.max(4.2, Number((corridorProgress * 0.54).toFixed(1)))} km`}
+                distanceLabel={featuredDistance.label}
+                distanceCaption={featuredDistance.caption}
                 nowMs={nowMs}
                 onInspectPod={() => openTripDrawer(featuredTrip.id, 'pod')}
                 onInspectRoute={() => openTripDrawer(featuredTrip.id, 'route')}
@@ -305,14 +352,15 @@ export function OverviewPage() {
         )}
       </section>
 
-      {/* Mobile & Tablet 3D Pop-Out Truck Card (cleanly stacked below map with zero dock overlap) */}
+      {/* Mobile & Tablet Truck Summary Card */}
       {featuredTrip && (
         <div className="px-4 pt-10 lg:hidden">
           <PopOutTruckCard
             trip={featuredTrip}
-            vehicleModel={featuredVehicle?.model ?? 'Isuzu Elf NMR 71'}
+            vehicleModel={featuredVehicle?.model}
             safety={featuredSafety}
-            distanceLabel={`${Math.max(4.2, Number((corridorProgress * 0.54).toFixed(1)))} km`}
+            distanceLabel={featuredDistance.label}
+            distanceCaption={featuredDistance.caption}
             nowMs={nowMs}
             onInspectPod={() => openTripDrawer(featuredTrip.id, 'pod')}
             onInspectRoute={() => openTripDrawer(featuredTrip.id, 'route')}
@@ -364,17 +412,6 @@ export function OverviewPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {dispatchEnabled && (
-              <button
-                type="button"
-                onClick={() => setGeofenceDrawerOpen(true)}
-                className="diorama-mono inline-flex items-center gap-1.5 rounded-full border border-diorama-border bg-diorama-apricot px-3.5 py-2 text-xs font-bold text-diorama-coral-ink hover:bg-diorama-apricot-deep"
-              >
-                <Pentagon className="h-3.5 w-3.5" />
-                Geofences ({activeGeofenceCount})
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setTrayOpen((v) => !v)}
@@ -403,7 +440,7 @@ export function OverviewPage() {
                     Active Execution
                   </h2>
                   <p className="text-xs text-diorama-muted">
-                    Select a moving unit to focus the 3D corridor diorama
+                    Select an active trip to inspect its live position and GPS trail
                   </p>
                 </div>
                 <button
@@ -422,7 +459,7 @@ export function OverviewPage() {
                   </div>
                 ) : activeTrips.length === 0 ? (
                   <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
-                    No trips are currently in progress. Dispatch a new route to populate the 3D corridor.
+                    No trips are currently in progress. Dispatch a new trip to track it live on the map.
                   </div>
                 ) : (
                   activeTrips.map((trip) => {

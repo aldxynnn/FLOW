@@ -31,7 +31,11 @@ data class Trip(
     val completedAt: String?,
     val latitude: Double?,
     val longitude: Double?,
-    val lastLocationAt: String?
+    val lastLocationAt: String?,
+    val originLatitude: Double? = null,
+    val originLongitude: Double? = null,
+    val destinationLatitude: Double? = null,
+    val destinationLongitude: Double? = null
 )
 
 data class LocationRequest(
@@ -121,7 +125,17 @@ data class TripIssue(
     val resolvedAt: String?
 )
 
-data class CreateTripRequest(val origin: String, val destination: String, val vehiclePlate: String, val driverUsername: String, val etaMinutes: Int)
+data class CreateTripRequest(
+    val origin: String,
+    val destination: String,
+    val vehiclePlate: String,
+    val driverUsername: String,
+    val etaMinutes: Int,
+    val originLatitude: Double? = null,
+    val originLongitude: Double? = null,
+    val destinationLatitude: Double? = null,
+    val destinationLongitude: Double? = null
+)
 data class AssignTripRequest(val driverUsername: String)
 
 data class DriverSummary(
