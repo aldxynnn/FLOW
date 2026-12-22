@@ -76,12 +76,12 @@ export function UsersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-diorama-border pb-4">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+          <h1 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
             People &amp; Access
           </h1>
-          <p className="mt-0.5 text-xs text-diorama-muted">
+          <p className="diorama-mono mt-0.5 text-xs text-diorama-muted">
             {users.length} accounts · {activeCount} active · {driverCount} drivers
           </p>
         </div>

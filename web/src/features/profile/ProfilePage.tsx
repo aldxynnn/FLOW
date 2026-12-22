@@ -42,8 +42,8 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-5">
-      <div className="diorama-card px-5 py-4">
-        <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+      <div className="border-b border-diorama-border pb-4">
+        <h1 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
           Account &amp; Security
         </h1>
         <p className="mt-0.5 text-xs text-diorama-muted">

@@ -15,13 +15,13 @@
     </style>
 
     <!--
-        Android 12+ / AndroidX starting window using the unified Espresso + Coral FLOW mark.
+        Android 12+ / AndroidX starting window using the bright Ceramic White + Persimmon Coral FLOW mark.
     -->
     <style
         name="Theme.FLOW.Starting"
         parent="Theme.SplashScreen">
 
-        <item name="windowSplashScreenBackground">#141210</item>
+        <item name="windowSplashScreenBackground">#FFFDFB</item>
 
         <item name="windowSplashScreenAnimatedIcon">
             @drawable/ic_launcher_foreground

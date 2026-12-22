@@ -50,3 +50,119 @@ export function FlowBrandMark({
     </svg>
   );
 }
+
+/**
+ * Clean architectural side-profile fleet blueprint illustration for Vehicles garage cards.
+ */
+export function VehicleBlueprintSvg({
+  bodyType,
+  active = false,
+  className = 'h-20 w-full'
+}: {
+  bodyType: string;
+  active?: boolean;
+  className?: string;
+}) {
+  const isVan = /van|pickup|blind|minibus/i.test(bodyType);
+  const accent = active ? 'var(--color-diorama-coral)' : 'var(--color-diorama-ink-soft)';
+
+  return (
+    <svg
+      viewBox="0 0 260 92"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      {/* Subtle architectural datum ground line */}
+      <line
+        x1="18"
+        y1="78"
+        x2="242"
+        y2="78"
+        stroke="var(--color-diorama-border)"
+        strokeWidth="1.5"
+        strokeDasharray="3 3"
+      />
+      <ellipse cx="132" cy="79" rx="76" ry="4" fill="var(--color-diorama-ink)" fillOpacity="0.06" />
+
+      {isVan ? (
+        <g>
+          {/* Delivery Van Body */}
+          <path
+            d="M46 28C46 24.7 48.7 22 52 22H166C174 22 181 26 186 32.5L204 52C207 55.3 209 59.5 209 64V68C209 70.2 207.2 72 205 72H52C48.7 72 46 69.3 46 66V28Z"
+            fill="var(--color-diorama-surface)"
+            stroke="var(--color-diorama-ink)"
+            strokeWidth="2"
+          />
+          {/* Accent body stripe */}
+          <rect x="47" y="54" width="128" height="4" fill={accent} />
+          {/* Cab windshield */}
+          <path
+            d="M167 28H176L194 48H167V28Z"
+            fill="var(--color-diorama-canvas)"
+            stroke="var(--color-diorama-ink)"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          {/* Cargo door panel line */}
+          <line x1="118" y1="22" x2="118" y2="71" stroke="var(--color-diorama-border)" strokeWidth="1.5" />
+          {/* Wheels */}
+          <circle cx="84" cy="72" r="11" fill="var(--color-diorama-ink)" />
+          <circle cx="84" cy="72" r="4.5" fill="var(--color-diorama-surface)" />
+          <circle cx="176" cy="72" r="11" fill="var(--color-diorama-ink)" />
+          <circle cx="176" cy="72" r="4.5" fill="var(--color-diorama-surface)" />
+        </g>
+      ) : (
+        <g>
+          {/* Box Cargo Container */}
+          <rect
+            x="38"
+            y="14"
+            width="116"
+            height="50"
+            rx="4"
+            fill="var(--color-diorama-surface)"
+            stroke="var(--color-diorama-ink)"
+            strokeWidth="2"
+          />
+          {/* Container architectural ribs */}
+          <line x1="68" y1="15" x2="68" y2="63" stroke="var(--color-diorama-divider)" strokeWidth="1.5" />
+          <line x1="98" y1="15" x2="98" y2="63" stroke="var(--color-diorama-divider)" strokeWidth="1.5" />
+          <line x1="128" y1="15" x2="128" y2="63" stroke="var(--color-diorama-divider)" strokeWidth="1.5" />
+          {/* Coral Brand Stripe */}
+          <rect x="39" y="52" width="114" height="5" fill={accent} />
+
+          {/* Chassis Rail */}
+          <rect x="44" y="64" width="170" height="7" rx="2" fill="var(--color-diorama-ink-soft)" />
+
+          {/* Cab-over Tractor */}
+          <path
+            d="M160 28C160 25.8 161.8 24 164 24H192C197 24 201.5 26.8 204 31.2L214 48C215.3 50.2 216 52.8 216 55.4V64H160V28Z"
+            fill="var(--color-diorama-surface)"
+            stroke="var(--color-diorama-ink)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          {/* Cab Windshield */}
+          <path
+            d="M180 30H194L206 46H180V30Z"
+            fill="var(--color-diorama-canvas)"
+            stroke="var(--color-diorama-ink)"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          {/* Front headlight */}
+          <rect x="210" y="55" width="5" height="4" rx="1" fill="var(--color-diorama-coral)" />
+
+          {/* Wheels */}
+          <circle cx="76" cy="72" r="11" fill="var(--color-diorama-ink)" />
+          <circle cx="76" cy="72" r="4.5" fill="var(--color-diorama-surface)" />
+          <circle cx="104" cy="72" r="11" fill="var(--color-diorama-ink)" />
+          <circle cx="104" cy="72" r="4.5" fill="var(--color-diorama-surface)" />
+          <circle cx="186" cy="72" r="11" fill="var(--color-diorama-ink)" />
+          <circle cx="186" cy="72" r="4.5" fill="var(--color-diorama-surface)" />
+        </g>
+      )}
+    </svg>
+  );
+}

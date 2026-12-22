@@ -85,41 +85,41 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="diorama-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
-              Trip Reports &amp; CSV Export
-            </h1>
-            <p className="mt-0.5 text-xs text-diorama-muted">
-              Filter completed and active trips by driver, vehicle plate, status, and date range.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="diorama-control inline-flex items-center gap-1.5 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink-soft hover:bg-diorama-canvas hover:text-diorama-ink"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </button>
-            )}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-diorama-border pb-4">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
+            Trip Reports &amp; CSV Export
+          </h1>
+          <p className="mt-0.5 text-xs text-diorama-muted">
+            Filter completed and active trips by driver, vehicle plate, status, and date range.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasFilters && (
             <button
               type="button"
-              disabled={exporting}
-              onClick={handleExportCsv}
-              className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
+              onClick={handleResetFilters}
+              className="diorama-control inline-flex items-center gap-1.5 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink-soft hover:bg-diorama-canvas hover:text-diorama-ink"
             >
-              <Download className="h-3.5 w-3.5 text-diorama-coral" />
-              <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={handleExportCsv}
+            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5 text-diorama-coral" />
+            <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+          </button>
         </div>
+      </div>
 
+      <div className="diorama-card p-5">
         {/* Clean Monochrome Summary Band */}
-        <div className="diorama-tile mt-4 grid grid-cols-3 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas text-xs">
+        <div className="diorama-tile grid grid-cols-3 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas text-xs">
           <div className="px-4 py-3">
             <div className="font-semibold text-diorama-muted">Matching Trips</div>
             <div className="diorama-mono mt-0.5 text-xl font-extrabold text-diorama-ink">

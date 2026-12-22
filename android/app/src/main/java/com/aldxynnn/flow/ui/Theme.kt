@@ -120,7 +120,7 @@ fun resolveNightCabDark(mode: NightCabMode): Boolean {
     return when (mode) {
         NightCabMode.DAY -> false
         NightCabMode.NIGHT -> true
-        NightCabMode.AUTO -> systemDark || isNightCabHour()
+        NightCabMode.AUTO -> systemDark
     }
 }
 
@@ -214,7 +214,7 @@ val FlowTypography = Typography().run {
 
 @Composable
 fun FlowTheme(
-    nightCabMode: NightCabMode = NightCabMode.AUTO,
+    nightCabMode: NightCabMode = NightCabMode.DAY,
     content: @Composable () -> Unit
 ) {
     val dark = resolveNightCabDark(nightCabMode)

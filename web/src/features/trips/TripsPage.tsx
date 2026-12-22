@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Plus, Search } from 'lucide-react';
+import { ExternalLink, MapPin, Plus, Search } from 'lucide-react';
 import { listDrivers } from '../../api/drivers';
 import { issueTripTrackingToken } from '../../api/ops';
 import { assignTrip, cancelTrip, listTrips } from '../../api/trips';
@@ -9,6 +9,7 @@ import { listVehicles } from '../../api/vehicles';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { formatShortDateTime, formatTimestamp } from '../../lib/format';
+import { computeTripGeoStats } from '../../lib/gps';
 import { canCreateTrip, canDispatch } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
@@ -106,14 +107,14 @@ export function TripsPage() {
 
   return (
     <div className="space-y-5">
-      {/* Page Header */}
-      <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      {/* Editorial Dispatch Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-diorama-border pb-4">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+          <h1 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
             Trips
           </h1>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Create trips with pinned locations, reassign drivers, inspect GPS playback, and share customer links.
+            Create trips with pinned A→B coordinates, reassign drivers, inspect GPS playback, and share customer tracking links.
           </p>
         </div>
 
@@ -187,12 +188,12 @@ export function TripsPage() {
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
-                <th className="px-3 py-3">Trip</th>
-                <th className="px-3 py-3">Route</th>
-                <th className="px-3 py-3">Driver &amp; Vehicle</th>
-                <th className="px-3 py-3">Status &amp; GPS</th>
-                <th className="px-3 py-3">Updated</th>
-                <th className="px-3 py-3 text-right">Actions</th>
+                <th className="px-3.5 py-3">Trip</th>
+                <th className="px-3.5 py-3">Route &amp; Progress</th>
+                <th className="px-3.5 py-3">Driver &amp; Vehicle</th>
+                <th className="px-3.5 py-3">Status &amp; GPS</th>
+                <th className="px-3.5 py-3">Updated</th>
+                <th className="px-3.5 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-diorama-divider">
@@ -212,19 +213,45 @@ export function TripsPage() {
                 filtered.map((trip) => {
                   const updatedAt =
                     trip.lastLocationAt ?? trip.completedAt ?? trip.startedAt;
+                  const geo = computeTripGeoStats(trip);
+                  const hasPins =
+                    typeof trip.originLatitude === 'number' &&
+                    typeof trip.destinationLatitude === 'number';
                   return (
                     <tr key={trip.id} className="hover:bg-diorama-canvas/70">
-                      <td className="diorama-mono max-w-[148px] px-3 py-3.5 font-extrabold text-diorama-ink">
+                      <td className="diorama-mono max-w-[148px] px-3.5 py-3.5 font-extrabold text-diorama-ink">
                         <div className="truncate" title={trip.code}>
                           {trip.code}
                         </div>
                       </td>
-                      <td className="max-w-[200px] px-3 py-3.5 font-medium text-diorama-ink-soft">
+                      <td className="max-w-[230px] px-3.5 py-3.5 font-medium text-diorama-ink-soft">
                         <div className="truncate" title={`${trip.origin} → ${trip.destination}`}>
                           {trip.origin} → {trip.destination}
                         </div>
+                        <div className="mt-1 flex items-center gap-2">
+                          {geo.progressPercent !== null && trip.status === 'IN_PROGRESS' ? (
+                            <>
+                              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-diorama-canvas">
+                                <div
+                                  className="h-full rounded-full bg-diorama-coral"
+                                  style={{ width: `${geo.progressPercent}%` }}
+                                />
+                              </div>
+                              <span className="diorama-mono text-xs font-bold text-diorama-coral-ink">
+                                {geo.progressPercent}%
+                              </span>
+                            </>
+                          ) : hasPins ? (
+                            <span className="inline-flex items-center gap-1 text-xs text-diorama-mint-ink">
+                              <MapPin className="h-3 w-3" />
+                              Pinned A→B
+                            </span>
+                          ) : (
+                            <span className="text-xs text-diorama-muted">Text route</span>
+                          )}
+                        </div>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3.5">
+                      <td className="whitespace-nowrap px-3.5 py-3.5">
                         <div className="font-bold text-diorama-ink">
                           {trip.driverUsername}
                         </div>
@@ -232,19 +259,19 @@ export function TripsPage() {
                           {trip.vehiclePlate}
                         </span>
                       </td>
-                      <td className="px-3 py-3.5">
+                      <td className="px-3.5 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TripStatusBadge status={trip.status} />
                           <GpsSignalBadge trip={trip} nowMs={nowMs} />
                         </div>
                       </td>
                       <td
-                        className="diorama-mono whitespace-nowrap px-3 py-3.5 text-diorama-muted"
+                        className="diorama-mono whitespace-nowrap px-3.5 py-3.5 text-diorama-muted"
                         title={formatTimestamp(updatedAt)}
                       >
                         {formatShortDateTime(updatedAt)}
                       </td>
-                      <td className="px-3 py-3.5">
+                      <td className="px-3.5 py-3.5">
                         <div className="flex flex-col items-end gap-1.5">
                           <div className="flex items-center justify-end gap-1.5">
                             <button

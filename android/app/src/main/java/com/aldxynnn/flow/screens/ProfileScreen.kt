@@ -24,7 +24,7 @@ import com.aldxynnn.flow.ui.NightCabMode
 @Composable
 fun ProfileScreen(
     session: Session?,
-    nightCabMode: NightCabMode = NightCabMode.AUTO,
+    nightCabMode: NightCabMode = NightCabMode.DAY,
     onCycleNightCabMode: () -> Unit = {},
     onLogout: () -> Unit
 ) {
@@ -70,7 +70,7 @@ fun ProfileScreen(
                     )
                     Text(
                         text = when (nightCabMode) {
-                            NightCabMode.AUTO -> "Automatic (dark at night or follows system)"
+                            NightCabMode.AUTO -> "Follows device theme"
                             NightCabMode.NIGHT -> "Dark mode"
                             NightCabMode.DAY -> "Light mode"
                         },

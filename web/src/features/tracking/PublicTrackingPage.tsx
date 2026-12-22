@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Box,
   CheckCircle2,
   Clock,
   ImageOff,
+  Layers,
   MapPin,
   PackageCheck,
   RefreshCw,
@@ -17,12 +19,16 @@ import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { FlowBrandMark } from '../../components/diorama/CargoIllustrations';
 import { CorridorDioramaRibbon } from '../../components/diorama/CorridorDioramaRibbon';
 import {
+  DEFAULT_3D_BEARING,
+  DEFAULT_3D_PITCH,
   DEFAULT_MAP_CENTER,
   FLOW_MAP_STYLE,
   FLOW_VECTOR_STYLE_URL,
-  applyCeramicMapStyle
+  applyCeramicMapStyle,
+  set3DBuildingsVisibility
 } from '../../components/map/mapStyle';
 import { formatTimestamp } from '../../lib/format';
+import { formatDistance, haversineMeters } from '../../lib/gps';
 import { detectWebGLCapability } from '../../lib/webgl';
 
 interface PublicTrackingPageProps {
@@ -36,6 +42,10 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
   const originMarkerRef = useRef<maplibregl.Marker | null>(null);
   const destMarkerRef = useRef<maplibregl.Marker | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [is3DMode, setIs3DMode] = useState(true);
+  const is3DRef = useRef(is3DMode);
+  is3DRef.current = is3DMode;
+
   const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
     const cap = detectWebGLCapability();
     return cap.supported ? null : cap.reason ?? 'WebGL unavailable';
@@ -58,9 +68,9 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
         container,
         style: FLOW_VECTOR_STYLE_URL,
         center: initialCenterRef.current,
-        zoom: 12,
-        pitch: 0,
-        bearing: 0,
+        zoom: 13.2,
+        pitch: is3DRef.current ? DEFAULT_3D_PITCH : 0,
+        bearing: is3DRef.current ? DEFAULT_3D_BEARING : 0,
         attributionControl: { compact: true }
       });
     } catch (err) {
@@ -69,9 +79,12 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
     }
 
     let fellBackToRaster = false;
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }),
+      'top-right'
+    );
     map.on('style.load', () => {
-      applyCeramicMapStyle(map);
+      applyCeramicMapStyle(map, is3DRef.current);
       setMapReady(true);
     });
     map.on('error', (event) => {
@@ -107,6 +120,18 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       setMapReady(false);
     };
   }, [fallbackReason]);
+
+  const handleToggle3D = (next3D: boolean) => {
+    setIs3DMode(next3D);
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
+    set3DBuildingsVisibility(map, next3D);
+    map.easeTo({
+      pitch: next3D ? DEFAULT_3D_PITCH : 0,
+      bearing: next3D ? DEFAULT_3D_BEARING : 0,
+      duration: 550
+    });
+  };
 
   useEffect(() => {
     const map = mapRef.current;
@@ -155,7 +180,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       typeof data.originLatitude === 'number' &&
       typeof data.originLongitude === 'number'
     ) {
-      originMarkerRef.current = new maplibregl.Marker({ color: '#00c27c' })
+      originMarkerRef.current = new maplibregl.Marker({ color: '#00b875' })
         .setLngLat([data.originLongitude, data.originLatitude])
         .addTo(map);
     }
@@ -199,11 +224,19 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
         typeof data.destinationLongitude === 'number'
       ) {
         bounds.extend([data.destinationLongitude, data.destinationLatitude]);
-        map.fitBounds(bounds, { padding: 56, maxZoom: 13.5, duration: 450 });
+        map.fitBounds(bounds, {
+          padding: 56,
+          maxZoom: 13.8,
+          pitch: is3DRef.current ? DEFAULT_3D_PITCH : 0,
+          bearing: is3DRef.current ? DEFAULT_3D_BEARING : 0,
+          duration: 450
+        });
       } else {
         map.easeTo({
           center: [data.longitude, data.latitude],
-          zoom: Math.max(map.getZoom(), 12.5),
+          zoom: Math.max(map.getZoom(), 13.4),
+          pitch: is3DRef.current ? DEFAULT_3D_PITCH : 0,
+          bearing: is3DRef.current ? DEFAULT_3D_BEARING : 0,
           duration: 450
         });
       }
@@ -228,12 +261,40 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
 
   return (
     <div className="diorama-card relative overflow-hidden">
-      <div ref={containerRef} className="h-[300px] w-full sm:h-[380px]" />
+      <div ref={containerRef} className="h-[320px] w-full sm:h-[400px]" />
       {!mapReady && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-diorama-canvas/85 text-xs font-semibold text-diorama-muted">
           Loading shipment map…
         </div>
       )}
+      <div className="diorama-float absolute bottom-3 left-3 z-10 inline-flex items-center rounded-full p-1 text-xs">
+        <button
+          type="button"
+          onClick={() => handleToggle3D(false)}
+          aria-pressed={!is3DMode}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+            !is3DMode
+              ? 'bg-diorama-ink text-diorama-surface'
+              : 'text-diorama-muted hover:text-diorama-ink'
+          }`}
+        >
+          <Layers className="h-3 w-3" />
+          <span>2D</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleToggle3D(true)}
+          aria-pressed={is3DMode}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+            is3DMode
+              ? 'bg-diorama-ink text-diorama-surface'
+              : 'text-diorama-muted hover:text-diorama-ink'
+          }`}
+        >
+          <Box className="h-3 w-3 text-diorama-coral" />
+          <span>3D</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -262,6 +323,36 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
 
   const errorStatus =
     query.error instanceof ApiClientError ? query.error.status : null;
+
+  const progressBasisNote = (() => {
+    const d = query.data;
+    if (!d) return null;
+    if (d.status === 'COMPLETED') return 'Shipment delivered and verified.';
+    if (d.status === 'ASSIGNED') return 'Awaiting departure from origin hub.';
+    if (
+      typeof d.originLatitude === 'number' &&
+      typeof d.originLongitude === 'number' &&
+      typeof d.destinationLatitude === 'number' &&
+      typeof d.destinationLongitude === 'number' &&
+      typeof d.latitude === 'number' &&
+      typeof d.longitude === 'number'
+    ) {
+      const total = haversineMeters(
+        d.originLatitude,
+        d.originLongitude,
+        d.destinationLatitude,
+        d.destinationLongitude
+      );
+      const remaining = haversineMeters(
+        d.latitude,
+        d.longitude,
+        d.destinationLatitude,
+        d.destinationLongitude
+      );
+      return `Measured by GPS distance: ${formatDistance(remaining)} left of ${formatDistance(total)} corridor`;
+    }
+    return 'Estimated from live GPS updates & current ETA (origin/destination coordinates not pinned)';
+  })();
 
   return (
     <div className="min-h-dvh bg-diorama-canvas text-diorama-ink">
@@ -375,7 +466,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                 </div>
               </div>
 
-              {/* Corridor Progress Bar */}
+              {/* Corridor Progress Bar + Transparent Calculation Basis */}
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs font-semibold text-diorama-muted">
                   <span>Delivery Progress</span>
@@ -385,11 +476,14 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                 </div>
                 <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-diorama-canvas">
                   <div
-                    className="h-full rounded-full bg-diorama-coral"
+                    className="h-full rounded-full bg-diorama-coral transition-[width] duration-300"
                     style={{ width: `${query.data.progressPercent}%` }}
                   />
                 </div>
-                <div className="diorama-mono mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-diorama-muted">
+                {progressBasisNote && (
+                  <p className="mt-2 text-xs text-diorama-ink-soft">{progressBasisNote}</p>
+                )}
+                <div className="diorama-mono mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-diorama-muted">
                   <span>Last GPS update: {formatTimestamp(query.data.lastLocationAt)}</span>
                   {query.data.expiresAt && (
                     <span>Link valid until {formatTimestamp(query.data.expiresAt)}</span>
@@ -398,7 +492,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
               </div>
             </section>
 
-            {/* 3D Pitched Shipment Map */}
+            {/* 3D / 2D Interactive Shipment Map */}
             <PublicShipmentMap data={query.data} />
 
             {/* Timeline & Verified POD */}

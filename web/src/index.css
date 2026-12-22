@@ -2,7 +2,7 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme {
-  /* FLOW Warm Ceramic + Espresso + Persimmon Coral Palette (90 / 8 / 2 rule) */
+  /* FLOW Warm Ceramic + Obsidian Espresso + Persimmon Coral Palette (90 / 8 / 2 rule) */
   --color-diorama-canvas: #f6f2ec;
   --color-diorama-surface: #fffdfb;
   --color-diorama-apricot: #fef1e6;
@@ -14,6 +14,10 @@
   --color-diorama-muted: #6b625b;
   --color-diorama-border: #e7dfd5;
   --color-diorama-divider: #f0e9e0;
+  --color-diorama-rail: #141210;
+  --color-diorama-rail-surface: #221e1b;
+  --color-diorama-rail-border: #463f3a;
+  --color-diorama-rail-muted: #a69c92;
   --color-diorama-mint: #00b875;
   --color-diorama-mint-ink: #007248;
   --color-diorama-mint-soft: #eaf8f1;
@@ -34,11 +38,13 @@
 
   /* Warm Espresso Ambient Shadows */
   --shadow-diorama-sm: 0 1px 3px rgba(20, 18, 16, 0.05), 0 1px 2px rgba(20, 18, 16, 0.03);
-  --shadow-diorama-float: 0 12px 32px -10px rgba(20, 18, 16, 0.14), 0 4px 10px -4px rgba(20, 18, 16, 0.06);
-  --shadow-diorama-dark: 0 10px 24px -8px rgba(20, 18, 16, 0.28);
+  --shadow-diorama-lift: 0 10px 26px -12px rgba(20, 18, 16, 0.16), 0 3px 8px -4px rgba(20, 18, 16, 0.06);
+  --shadow-diorama-float: 0 16px 38px -12px rgba(20, 18, 16, 0.18), 0 6px 14px -6px rgba(20, 18, 16, 0.07);
+  --shadow-diorama-dark: 0 10px 24px -8px rgba(20, 18, 16, 0.3);
 
   /* Motion */
-  --ease-diorama: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-diorama: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-emph: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root {
@@ -64,6 +70,41 @@
   }
 }
 
+@keyframes flow-radar-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  75% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes flow-dash-travel {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes flow-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @layer base {
   html,
   body {
@@ -72,6 +113,7 @@
     background-color: var(--color-diorama-canvas);
     color: var(--color-diorama-ink);
     font-feature-settings: "cv02", "cv03", "cv04";
+    scrollbar-gutter: stable;
   }
 
   h1,
@@ -90,12 +132,12 @@
   select,
   textarea {
     transition-property: background-color, border-color, color, box-shadow, transform, opacity;
-    transition-duration: 160ms;
+    transition-duration: 150ms;
     transition-timing-function: var(--ease-diorama);
   }
 
   button:active:not(:disabled) {
-    transform: scale(0.985);
+    transform: scale(0.98);
   }
 
   :where(button, a, input, select, textarea, [tabindex]):focus-visible {
@@ -105,7 +147,22 @@
 }
 
 .flow-page-enter {
-  animation: flow-enter 200ms var(--ease-diorama) both;
+  animation: flow-enter 220ms var(--ease-diorama) both;
+}
+
+.flow-modal-enter {
+  animation: flow-modal-in 180ms var(--ease-emph) both;
+}
+
+/* Live vehicle marker radar pulse on active GPS pins */
+.flow-radar-pulse {
+  animation: flow-radar-ring 2.2s var(--ease-diorama) infinite;
+}
+
+/* Isometric corridor path animated stroke */
+.flow-corridor-dash {
+  stroke-dasharray: 8 6;
+  animation: flow-dash-travel 1.4s linear infinite;
 }
 
 /* Reusable warm ceramic surface primitives */
@@ -114,6 +171,22 @@
   border: 1px solid var(--color-diorama-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-diorama-sm);
+}
+
+.diorama-card-interactive {
+  background-color: var(--color-diorama-surface);
+  border: 1px solid var(--color-diorama-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-diorama-sm);
+  transition: transform 180ms var(--ease-diorama), border-color 180ms var(--ease-diorama), box-shadow 180ms var(--ease-diorama);
+}
+
+@media (hover: hover) {
+  .diorama-card-interactive:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-diorama-muted);
+    box-shadow: var(--shadow-diorama-lift);
+  }
 }
 
 .diorama-float {
@@ -148,6 +221,14 @@
 .diorama-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle architectural coordinate grid for hero canvas */
+.flow-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(20, 18, 16, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 18, 16, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 /* MapLibre warm ceramic control polish */

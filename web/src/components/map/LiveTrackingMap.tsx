@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Crosshair, Layers } from 'lucide-react';
 import maplibregl from 'maplibre-gl';
 import type {
   GeofenceResponse,
@@ -11,11 +12,14 @@ import { detectWebGLCapability } from '../../lib/webgl';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { MapFallback2D } from './MapFallback2D';
 import {
+  DEFAULT_3D_BEARING,
+  DEFAULT_3D_PITCH,
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
   FLOW_MAP_STYLE,
   FLOW_VECTOR_STYLE_URL,
-  applyCeramicMapStyle
+  applyCeramicMapStyle,
+  set3DBuildingsVisibility
 } from './mapStyle';
 
 interface LiveTrackingMapProps {
@@ -56,6 +60,11 @@ const DRAFT_POLY_LINE_LAYER_ID = 'flow-geofence-draft-poly-line';
 const DRAFT_PTS_SOURCE_ID = 'flow-geofence-draft-pts-src';
 const DRAFT_PTS_LAYER_ID = 'flow-geofence-draft-pts-circle';
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function getGeofenceHex(zoneType: GeofenceZoneType): {
   fill: string;
   line: string;
@@ -69,7 +78,7 @@ function getGeofenceHex(zoneType: GeofenceZoneType): {
       return { fill: '#b42318', line: '#141210' };
     case 'WAREHOUSE':
     default:
-      return { fill: '#00c27c', line: '#007a4e' };
+      return { fill: '#00b875', line: '#007248' };
   }
 }
 
@@ -267,8 +276,8 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': '#f94119',
-        'line-width': 10,
-        'line-opacity': 0.18
+        'line-width': 11,
+        'line-opacity': 0.2
       }
     });
   }
@@ -281,7 +290,7 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
       paint: {
         'line-color': '#f94119',
         'line-width': 4,
-        'line-opacity': 0.95
+        'line-opacity': 0.96
       }
     });
   }
@@ -365,6 +374,7 @@ function createEndpointMarkerEl(
 interface MarkerEntry {
   marker: maplibregl.Marker;
   pin: HTMLSpanElement;
+  pulse: HTMLSpanElement;
   dot: HTMLSpanElement;
   label: HTMLSpanElement;
 }
@@ -379,7 +389,7 @@ function LiveTrackingMapCanvas({
   selectedTripId,
   selectedTripCoordinates = [],
   onSelectTrip,
-  heightClassName = 'h-[440px]',
+  heightClassName = 'h-[480px]',
   fullBleed = false,
   showTopControls = true
 }: LiveTrackingMapProps) {
@@ -397,6 +407,10 @@ function LiveTrackingMapCanvas({
   const [styleVersion, setStyleVersion] = useState(0);
   const [mapReady, setMapReady] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
+  const [is3DMode, setIs3DMode] = useState(() => !prefersReducedMotion());
+  const is3DModeRef = useRef(is3DMode);
+  is3DModeRef.current = is3DMode;
+
   const [draftVertices, setDraftVertices] = useState<[number, number][]>([]);
   const [draftName, setDraftName] = useState('');
   const [draftZoneType, setDraftZoneType] = useState<GeofenceZoneType>('WAREHOUSE');
@@ -419,6 +433,7 @@ function LiveTrackingMapCanvas({
     const container = containerRef.current;
     if (!container) return;
 
+    const start3D = is3DModeRef.current;
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
@@ -426,8 +441,8 @@ function LiveTrackingMapCanvas({
         style: FLOW_VECTOR_STYLE_URL,
         center: DEFAULT_MAP_CENTER,
         zoom: DEFAULT_MAP_ZOOM,
-        pitch: 0,
-        bearing: 0,
+        pitch: start3D ? DEFAULT_3D_PITCH : 0,
+        bearing: start3D ? DEFAULT_3D_BEARING : 0,
         attributionControl: { compact: true }
       });
     } catch (err) {
@@ -445,12 +460,12 @@ function LiveTrackingMapCanvas({
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
     map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
-      fullBleed ? 'bottom-left' : 'top-right'
+      new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }),
+      'top-right'
     );
 
     map.on('style.load', () => {
-      applyCeramicMapStyle(map);
+      applyCeramicMapStyle(map, is3DModeRef.current);
       ensureNativeOverlayLayers(map);
       setMapReady(true);
       setStyleVersion((v) => v + 1);
@@ -492,8 +507,86 @@ function LiveTrackingMapCanvas({
       hasFittedRef.current = false;
       setMapReady(false);
     };
-  }, [fallbackReason, fullBleed]);
+  }, [fallbackReason]);
 
+  // Smooth camera transition between 2D Flat and 3D Architectural Perspective
+  const handleToggle3D = (next3D: boolean) => {
+    setIs3DMode(next3D);
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
+    set3DBuildingsVisibility(map, next3D);
+    map.easeTo({
+      pitch: next3D ? DEFAULT_3D_PITCH : 0,
+      bearing: next3D ? DEFAULT_3D_BEARING : 0,
+      zoom: next3D ? Math.max(map.getZoom(), 13.4) : map.getZoom(),
+      duration: 600
+    });
+  };
+
+  const handleRecenter = () => {
+    const map = mapRef.current;
+    if (!map || !mapReady || fallbackReason) return;
+    const bounds = new maplibregl.LngLatBounds();
+    let count = 0;
+
+    for (const trip of Array.isArray(trips) ? trips : []) {
+      if (
+        trip.status === 'IN_PROGRESS' &&
+        typeof trip.latitude === 'number' &&
+        typeof trip.longitude === 'number'
+      ) {
+        bounds.extend([trip.longitude, trip.latitude]);
+        count++;
+      }
+    }
+    if (selectedTrip) {
+      if (
+        typeof selectedTrip.originLatitude === 'number' &&
+        typeof selectedTrip.originLongitude === 'number'
+      ) {
+        bounds.extend([selectedTrip.originLongitude, selectedTrip.originLatitude]);
+        count++;
+      }
+      if (
+        typeof selectedTrip.destinationLatitude === 'number' &&
+        typeof selectedTrip.destinationLongitude === 'number'
+      ) {
+        bounds.extend([
+          selectedTrip.destinationLongitude,
+          selectedTrip.destinationLatitude
+        ]);
+        count++;
+      }
+    }
+
+    if (count > 1) {
+      map.fitBounds(bounds, {
+        padding: { top: 84, bottom: 92, left: 72, right: 72 },
+        maxZoom: 14.2,
+        pitch: is3DMode ? DEFAULT_3D_PITCH : 0,
+        bearing: is3DMode ? DEFAULT_3D_BEARING : 0,
+        duration: 650
+      });
+    } else if (count === 1 && selectedTrip?.latitude && selectedTrip?.longitude) {
+      map.easeTo({
+        center: [selectedTrip.longitude, selectedTrip.latitude],
+        zoom: is3DMode ? 14.4 : 13.2,
+        pitch: is3DMode ? DEFAULT_3D_PITCH : 0,
+        bearing: is3DMode ? DEFAULT_3D_BEARING : 0,
+        duration: 600
+      });
+    } else {
+      map.easeTo({
+        center: DEFAULT_MAP_CENTER,
+        zoom: DEFAULT_MAP_ZOOM,
+        pitch: is3DMode ? DEFAULT_3D_PITCH : 0,
+        bearing: is3DMode ? DEFAULT_3D_BEARING : 0,
+        duration: 600
+      });
+    }
+  };
+
+  // Switch to flat 2D automatically while drawing geofence polygons for geometric accuracy
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || fallbackReason) return;
@@ -502,6 +595,10 @@ function LiveTrackingMapCanvas({
       map.getCanvas().style.cursor = '';
       setDraftVertices([]);
       return;
+    }
+
+    if (is3DModeRef.current) {
+      map.easeTo({ pitch: 0, bearing: 0, duration: 400 });
     }
 
     map.getCanvas().style.cursor = 'crosshair';
@@ -522,10 +619,13 @@ function LiveTrackingMapCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || fallbackReason || !mapFocusTarget) return;
-    map.easeTo({
+    map.flyTo({
       center: [mapFocusTarget.longitude, mapFocusTarget.latitude],
-      zoom: Math.max(map.getZoom(), mapFocusTarget.zoom ?? 12.5),
-      duration: 500
+      zoom: Math.max(map.getZoom(), mapFocusTarget.zoom ?? 14),
+      pitch: is3DModeRef.current ? DEFAULT_3D_PITCH : 0,
+      bearing: is3DModeRef.current ? DEFAULT_3D_BEARING : 0,
+      speed: 1.4,
+      curve: 1.25
     });
   }, [mapFocusTarget, mapReady, fallbackReason]);
 
@@ -621,7 +721,7 @@ function LiveTrackingMapCanvas({
     }
   }, [mapReady, fallbackReason, selectedTrip]);
 
-  // Live Vehicle Markers + Smart Viewport Framing
+  // Live Vehicle Markers with Radar Pulse + Smart Viewport Framing
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || fallbackReason) return;
@@ -687,22 +787,32 @@ function LiveTrackingMapCanvas({
         label.className = 'diorama-mono';
         capsule.appendChild(label);
 
+        const pinWrap = document.createElement('span');
+        pinWrap.className = 'relative flex h-9 w-9 items-center justify-center';
+
+        const pulse = document.createElement('span');
+        pulse.className =
+          'flow-radar-pulse pointer-events-none absolute inset-0 rounded-full bg-diorama-coral/40';
+        pinWrap.appendChild(pulse);
+
         const pin = document.createElement('span');
         pin.className =
-          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-diorama-surface bg-diorama-coral text-xs font-extrabold text-diorama-surface shadow-md';
+          'relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-diorama-surface bg-diorama-coral text-xs font-extrabold text-diorama-surface shadow-md';
         pin.textContent = '▲';
+        pinWrap.appendChild(pin);
 
         root.appendChild(capsule);
-        root.appendChild(pin);
+        root.appendChild(pinWrap);
 
         const marker = new maplibregl.Marker({ element: root, anchor: 'bottom' })
           .setLngLat([lng, lat])
           .addTo(map);
-        entry = { marker, pin, dot, label };
+        entry = { marker, pin, pulse, dot, label };
         markersRef.current.set(trip.id, entry);
       }
 
       entry.dot.style.backgroundColor = signalDotColor;
+      entry.pulse.style.display = signal.state === 'fresh' || isSelected ? 'block' : 'none';
       entry.label.textContent =
         trip.etaMinutes > 0
           ? `${trip.vehiclePlate} · ETA ${trip.etaMinutes}m`
@@ -739,12 +849,16 @@ function LiveTrackingMapCanvas({
               activeWithCoords[0].longitude as number,
               activeWithCoords[0].latitude as number
             ],
-            zoom: 13
+            zoom: is3DModeRef.current ? 14.2 : 13.2,
+            pitch: is3DModeRef.current ? DEFAULT_3D_PITCH : 0,
+            bearing: is3DModeRef.current ? DEFAULT_3D_BEARING : 0
           });
         } else {
           map.fitBounds(bounds, {
-            padding: { top: 96, bottom: 80, left: 80, right: 80 },
-            maxZoom: 13.5,
+            padding: { top: 88, bottom: 92, left: 72, right: 72 },
+            maxZoom: 14,
+            pitch: is3DModeRef.current ? DEFAULT_3D_PITCH : 0,
+            bearing: is3DModeRef.current ? DEFAULT_3D_BEARING : 0,
             duration: 0
           });
         }
@@ -754,7 +868,7 @@ function LiveTrackingMapCanvas({
         if (target && target.longitude !== null && target.latitude !== null) {
           map.easeTo({
             center: [target.longitude, target.latitude],
-            duration: 450
+            duration: 480
           });
         }
       }
@@ -785,16 +899,13 @@ function LiveTrackingMapCanvas({
 
       {!mapReady && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-diorama-canvas/85 text-xs font-semibold text-diorama-muted">
-          Loading live fleet map…
+          Loading spatial fleet map…
         </div>
       )}
 
+      {/* Top-Left Compact Legend Pill */}
       {showTopControls && (
-        <div
-          className={`diorama-pill absolute z-10 flex w-fit max-w-[calc(100%-56px)] flex-wrap items-center gap-2.5 px-3 py-1.5 text-xs ${
-            fullBleed ? 'bottom-5 left-20 hidden sm:flex' : 'left-3 top-3'
-          }`}
-        >
+        <div className="diorama-pill absolute left-3 top-3 z-10 hidden max-w-[calc(100%-64px)] items-center gap-3 px-3 py-1.5 text-xs sm:inline-flex">
           <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-ink">
             <span className="h-2 w-2 rounded-full bg-diorama-mint" /> Origin (A)
           </span>
@@ -804,16 +915,66 @@ function LiveTrackingMapCanvas({
           <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-ink">
             <span className="h-2 w-2 rounded-full bg-diorama-ink" /> Destination (B)
           </span>
+        </div>
+      )}
+
+      {/* Spatial Control Dock (top-left on mobile away from bottom nav, bottom-left on sm+) */}
+      {showTopControls && !drawingGeofenceMode && (
+        <div className="diorama-float absolute left-3 top-3 z-10 flex max-w-[calc(100%-64px)] flex-wrap items-center gap-1.5 rounded-full p-1.5 text-xs sm:bottom-3 sm:top-auto">
+          <div
+            role="group"
+            aria-label="Map view mode"
+            className="inline-flex items-center rounded-full bg-diorama-canvas p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => handleToggle3D(false)}
+              aria-pressed={!is3DMode}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                !is3DMode
+                  ? 'bg-diorama-ink text-diorama-surface'
+                  : 'text-diorama-muted hover:text-diorama-ink'
+              }`}
+            >
+              <Layers className="h-3 w-3" />
+              <span>2D</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggle3D(true)}
+              aria-pressed={is3DMode}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                is3DMode
+                  ? 'bg-diorama-ink text-diorama-surface'
+                  : 'text-diorama-muted hover:text-diorama-ink'
+              }`}
+            >
+              <Box className="h-3 w-3 text-diorama-coral" />
+              <span>3D</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setAutoFollow((v) => !v)}
-            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            className={`rounded-full px-2.5 py-1 text-xs font-bold ${
               autoFollow
                 ? 'bg-diorama-apricot text-diorama-coral-ink'
                 : 'bg-diorama-canvas text-diorama-muted hover:text-diorama-ink'
             }`}
           >
             {autoFollow ? 'Auto-follow' : 'Free pan'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRecenter}
+            title="Recenter map on active fleet"
+            aria-label="Recenter map"
+            className="inline-flex items-center gap-1 rounded-full bg-diorama-canvas px-2.5 py-1 text-xs font-bold text-diorama-ink-soft hover:bg-diorama-apricot hover:text-diorama-ink"
+          >
+            <Crosshair className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Recenter</span>
           </button>
         </div>
       )}

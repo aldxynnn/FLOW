@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Bell,
+  Command,
   FileBarChart2,
   LogOut,
   Map as MapIcon,
@@ -27,6 +28,7 @@ import { type NavView, useOpsStore } from '../../stores/opsStore';
 import { ConnectionBadge } from '../common/ConnectionBadge';
 import { IssueAlertBanner } from '../common/IssueAlertBanner';
 import { FlowBrandMark } from '../diorama/CargoIllustrations';
+import { CommandPaletteModal } from './CommandPaletteModal';
 
 interface AppShellProps {
   onRefreshAll: () => void;
@@ -56,51 +58,64 @@ export function AppShell({
   const geofences = useOpsStore((s) => s.geofences);
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
   const dispatchAllowed = canCreateTrip(user?.role);
   const geofenceVisible = canDispatch(user?.role);
   const activeGeofenceCount = geofences.filter((g) => g.active).length;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const navItems: { id: NavView; label: string; icon: ReactNode; visible: boolean }[] = [
     {
       id: 'overview',
       label: 'Overview',
-      icon: <MapIcon className="h-4 w-4 shrink-0" />,
+      icon: <MapIcon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: true
     },
     {
       id: 'trips',
       label: 'Trips',
-      icon: <Route className="h-4 w-4 shrink-0" />,
+      icon: <Route className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: true
     },
     {
       id: 'vehicles',
       label: 'Vehicles',
-      icon: <Truck className="h-4 w-4 shrink-0" />,
+      icon: <Truck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: canViewVehicles(user?.role)
     },
     {
       id: 'reports',
       label: 'Reports',
-      icon: <FileBarChart2 className="h-4 w-4 shrink-0" />,
+      icon: <FileBarChart2 className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: canViewReports(user?.role)
     },
     {
       id: 'audit',
       label: 'Audit Log',
-      icon: <ShieldCheck className="h-4 w-4 shrink-0" />,
+      icon: <ShieldCheck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: canViewAuditLogs(user?.role)
     },
     {
       id: 'users',
       label: 'People',
-      icon: <Users className="h-4 w-4 shrink-0" />,
+      icon: <Users className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: canManageUsers(user?.role)
     },
     {
       id: 'profile',
       label: 'Profile',
-      icon: <UserCircle className="h-4 w-4 shrink-0" />,
+      icon: <UserCircle className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />,
       visible: true
     }
   ];
@@ -124,23 +139,23 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-diorama-canvas text-diorama-ink">
-      {/* Desktop Left Sidebar (lg: 224px labeled workspace nav; md: 68px icon rail) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden border-r border-diorama-border bg-diorama-surface md:flex md:w-[68px] md:flex-col lg:w-56">
-        <div className="flex h-14 items-center gap-2.5 border-b border-diorama-divider px-4">
-          <FlowBrandMark className="h-8 w-8" />
-          <div className="hidden min-w-0 lg:block">
-            <div className="text-sm font-extrabold tracking-tight text-diorama-ink">
-              FLOW
-            </div>
-            <div className="truncate text-xs text-diorama-muted">
-              Fleet Operations
-            </div>
-          </div>
-        </div>
+      {/* Slim Architectural Obsidian Rail (72px desktop/tablet — frees 152px for the 3D spatial map) */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col items-center justify-between border-r border-diorama-rail-border bg-diorama-rail py-3 text-diorama-surface md:flex">
+        {/* Top Brand Emblem */}
+        <button
+          type="button"
+          onClick={() => setActiveView('overview')}
+          title="FLOW Fleet Operations"
+          aria-label="FLOW Home"
+          className="diorama-tile flex h-11 w-11 items-center justify-center bg-diorama-rail-surface hover:bg-diorama-rail-border"
+        >
+          <FlowBrandMark inverted className="h-7 w-7" />
+        </button>
 
+        {/* Primary Icon Navigation with Coral Active Rail Indicator & Hover Labels */}
         <nav
           aria-label="Primary navigation"
-          className="flex-1 space-y-1 overflow-y-auto p-2.5"
+          className="my-3 flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2 py-1"
         >
           {visibleNavItems.map((item) => {
             const active = activeView === item.id;
@@ -152,49 +167,52 @@ export function AppShell({
                 aria-current={active ? 'page' : undefined}
                 title={item.label}
                 onClick={() => setActiveView(item.id)}
-                className={`diorama-control flex w-full items-center justify-center gap-3 px-3 py-2.5 text-sm font-semibold lg:justify-start ${
+                className={`group diorama-tile relative flex h-11 w-11 items-center justify-center ${
                   active
-                    ? 'bg-diorama-apricot text-diorama-ink'
-                    : 'text-diorama-ink-soft hover:bg-diorama-canvas hover:text-diorama-ink'
+                    ? 'bg-diorama-rail-surface text-diorama-surface'
+                    : 'text-diorama-rail-muted hover:bg-diorama-rail-surface/70 hover:text-diorama-surface'
                 }`}
               >
-                <span className={active ? 'text-diorama-coral' : 'text-diorama-muted'}>
-                  {item.icon}
-                </span>
-                <span className="hidden truncate lg:inline">{item.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-2 h-5 w-1 rounded-full bg-diorama-coral"
+                  />
+                )}
+                <span className={active ? 'text-diorama-coral' : undefined}>{item.icon}</span>
+                <span className="sr-only">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-diorama-divider p-2.5">
-          <div className="hidden items-center justify-between gap-2 px-2.5 pb-2 lg:flex">
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-diorama-ink">
-                {user?.username ?? 'operator'}
-              </div>
-              <div className="diorama-mono truncate text-xs text-diorama-muted">
-                {user?.role?.replace('_', ' ') ?? ''}
-              </div>
-            </div>
-          </div>
+        {/* Bottom Operator Badge + Sign out */}
+        <div className="flex flex-col items-center gap-2 border-t border-diorama-rail-border pt-3">
+          <button
+            type="button"
+            onClick={() => setActiveView('profile')}
+            title={`${user?.username ?? 'operator'} (${user?.role ?? ''})`}
+            aria-label="Open operator profile"
+            className="diorama-mono flex h-9 w-9 items-center justify-center rounded-full border border-diorama-rail-border bg-diorama-rail-surface text-xs font-extrabold uppercase tracking-wide text-diorama-surface hover:border-diorama-coral"
+          >
+            {(user?.username ?? 'OP').slice(0, 2)}
+          </button>
           <button
             type="button"
             onClick={handleLogout}
             aria-label="Sign out"
             title="Sign out"
-            className="diorama-control flex w-full items-center justify-center gap-2.5 px-3 py-2 text-xs font-semibold text-diorama-muted hover:bg-diorama-danger-soft hover:text-diorama-danger lg:justify-start"
+            className="diorama-control flex h-9 w-9 items-center justify-center text-diorama-rail-muted hover:bg-diorama-danger/20 hover:text-diorama-danger-soft"
           >
-            <LogOut className="h-4 w-4 shrink-0" />
-            <span className="hidden lg:inline">Sign out</span>
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Dock */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-diorama-border bg-diorama-surface/95 px-2 py-1.5 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 overflow-x-auto border-t border-diorama-border bg-diorama-surface/95 px-2 py-1.5 backdrop-blur-md md:hidden"
       >
         {visibleNavItems.map((item) => {
           const active = activeView === item.id;
@@ -205,28 +223,45 @@ export function AppShell({
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               onClick={() => setActiveView(item.id)}
-              className={`diorama-control flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-semibold ${
-                active ? 'text-diorama-coral-ink' : 'text-diorama-muted'
+              className={`diorama-control flex min-w-[60px] flex-1 flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 text-xs font-semibold ${
+                active ? 'bg-diorama-apricot text-diorama-coral-ink' : 'text-diorama-muted'
               }`}
             >
               {item.icon}
-              <span className="max-w-[60px] truncate text-xs leading-tight">
-                {item.label}
-              </span>
+              <span className="whitespace-nowrap text-xs leading-tight">{item.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Workspace Column (Top Bar + Content) — zero fixed overlaps at any breakpoint */}
-      <div className="flex min-h-dvh flex-col md:pl-[68px] lg:pl-56">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-diorama-border bg-diorama-surface/95 px-4 backdrop-blur-md lg:px-6">
-          {/* Left: Mobile brand + Active section heading */}
-          <div className="flex min-w-0 items-center gap-2.5">
+      {/* Main Workspace Canvas (Slim Top Command Bar + Wide Content Stage) */}
+      <div className="flex min-h-dvh flex-col md:pl-[72px]">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-diorama-border bg-diorama-surface/92 px-4 backdrop-blur-md lg:px-6">
+          {/* Left: Mobile logo + Active Section Title + Command Trigger */}
+          <div className="flex min-w-0 items-center gap-3">
             <FlowBrandMark className="h-7 w-7 md:hidden" />
-            <span className="truncate text-sm font-extrabold tracking-tight text-diorama-ink">
-              {activeNavLabel}
-            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="hidden text-xs font-extrabold tracking-tight text-diorama-muted sm:inline">
+                FLOW
+              </span>
+              <span className="hidden text-diorama-border sm:inline">/</span>
+              <span className="truncate text-sm font-extrabold tracking-tight text-diorama-ink">
+                {activeNavLabel}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              title="Quick command palette (Ctrl+K)"
+              className="diorama-control hidden items-center gap-2 border border-diorama-border bg-diorama-canvas px-2.5 py-1 text-xs text-diorama-muted hover:border-diorama-ink-soft hover:text-diorama-ink lg:inline-flex"
+            >
+              <Command className="h-3 w-3 text-diorama-coral" />
+              <span>Quick jump…</span>
+              <kbd className="diorama-control diorama-mono border border-diorama-border bg-diorama-surface px-1.5 py-0.5 text-xs font-semibold text-diorama-ink-soft">
+                Ctrl K
+              </kbd>
+            </button>
           </div>
 
           {/* Right: Live status, Refresh, Geofences, Dispatch */}
@@ -276,12 +311,14 @@ export function AppShell({
                   }
                   setGeofenceDrawerOpen(true);
                 }}
-                className="diorama-control inline-flex items-center gap-1.5 whitespace-nowrap border border-diorama-border bg-diorama-surface px-3 py-1.5 text-xs font-bold text-diorama-ink hover:border-diorama-ink-soft hover:bg-diorama-canvas"
+                className="diorama-control inline-flex items-center gap-1.5 whitespace-nowrap border border-diorama-border bg-diorama-surface px-2.5 py-1.5 text-xs font-bold text-diorama-ink hover:border-diorama-ink-soft hover:bg-diorama-canvas sm:px-3"
               >
                 <Pentagon className="h-3.5 w-3.5 shrink-0 text-diorama-coral" />
                 <span>
                   Geofences
-                  {activeGeofenceCount > 0 ? ` (${activeGeofenceCount})` : ''}
+                  {activeGeofenceCount > 0 ? (
+                    <span className="hidden sm:inline"> ({activeGeofenceCount})</span>
+                  ) : null}
                 </span>
               </button>
             )}
@@ -296,7 +333,7 @@ export function AppShell({
                     setActiveView('trips');
                   }
                 }}
-                className="diorama-dark-pill inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 text-xs font-bold hover:bg-diorama-ink-soft"
+                className="diorama-dark-pill inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-bold hover:bg-diorama-ink-soft sm:px-3.5"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0 text-diorama-coral" />
                 <span>Dispatch</span>
@@ -305,7 +342,11 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-5 px-4 pb-24 pt-5 md:pb-10 lg:px-6">
+        <main
+          className={`mx-auto w-full flex-1 space-y-5 px-4 pb-24 pt-4 md:pb-10 lg:px-6 ${
+            activeView === 'overview' ? 'max-w-[1600px]' : 'max-w-[1440px]'
+          }`}
+        >
           {issueAlerts.length > 0 && (
             <IssueAlertBanner
               alerts={issueAlerts}
@@ -321,6 +362,12 @@ export function AppShell({
           </div>
         </main>
       </div>
+
+      <CommandPaletteModal
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onOpenQuickDispatch={onOpenQuickDispatch}
+      />
     </div>
   );
 }

@@ -1,18 +1,18 @@
 # FLOW — Design Contract
 
 ## 1. Product Brief
-- **Product:** Offline-first native Android fleet driver app (Jetpack Compose) and real-time web operations console (React + Tailwind + MapLibre 2D) for freight dispatch and live delivery tracking.
-- **Users:** Field truck drivers checking assigned deliveries on cab phone mounts with intermittent cellular coverage, and dispatchers/fleet managers tracking vehicles, warehouse geofences, proof of delivery, and audit logs on desktop browsers.
-- **Primary job:** Dispatch trips with real pinned locations and monitor live fleet status in one glance (Web); start/complete deliveries safely offline, hand off turn-by-turn routing to Google Maps, and submit POD photos or road issues (Android).
-- **Three adjectives:** Clear, tactile, dependable.
-- **Two it must NOT feel like:** Generic dark-mode crypto/SaaS template, cluttered buzzword-heavy demo theater.
-- **Unified Brand Mark:** Crisp vector FLOW truck-ribbon "F" emblem rendered in Persimmon Coral (`#F94119`) + Espresso Ink (`#141210`) on light ceramic surfaces and Bright Coral (`#FF5A36`) + Ceramic White (`#FFFDFB`) on dark surfaces (`web/public/assets/flow_logo.svg`, `web/public/assets/flow_logo.png`, `android/app/src/main/res/drawable/ic_flow_logo_light.xml`, `ic_flow_logo_dark.xml`, and adaptive Espresso launcher icon).
+- **Product:** Offline-first native Android fleet driver app (Jetpack Compose) and real-time spatial web operations console (React + Tailwind + MapLibre 3D/2D) for freight dispatch and live delivery tracking.
+- **Users:** Field truck drivers checking assigned deliveries on cab phone mounts with intermittent cellular coverage, and dispatchers/fleet managers tracking vehicles, warehouse geofences, proof of delivery, and cryptographic audit logs on desktop browsers.
+- **Primary job:** Dispatch trips with real pinned A→B coordinates, explore active corridors on a 3D/2D live fleet map, and verify proof of delivery or SHA-256 audit integrity (Web); start/complete deliveries safely offline, hand off turn-by-turn routing to Google Maps, and submit POD photos or road issues (Android).
+- **Three adjectives:** Spatial, architectural, dependable.
+- **Two it must NOT feel like:** Generic SaaS KPI-card dashboard template, cluttered buzzword-heavy demo theater.
+- **Unified Brand Mark:** Crisp vector FLOW truck-ribbon "F" emblem rendered in Persimmon Coral (`#F94119`) + Espresso Ink (`#141210`) on bright ceramic surfaces (`#FFFDFB`), and Persimmon Coral + Ceramic White (`#FFFDFB`) on dark Obsidian rails (`web/public/assets/flow_logo.svg`, `web/public/assets/flow_logo.png`, `android/app/src/main/res/drawable/ic_flow_logo_light.xml`, `ic_flow_logo_dark.xml`, bright Ceramic White `#FFFDFB` adaptive Android launcher icon and splash screen).
 
 ## 2. Visual Direction & Signature Elements
-- **Direction (90 / 8 / 2 Color Discipline):** Warm Ceramic Neutrals (`#F6F2EC` canvas, `#FFFDFB` surfaces, `#E7DFD5` hairlines — 90%), Espresso Ink (`#141210` primary typography and primary CTAs — 8%), and Persimmon Coral (`#F94119` / `#C72E0C` exclusively for the brand emblem, active route trail, and active focus states — 2%). Semantic status colors (`mint`, `amber`, `danger`) are reserved strictly for small status badges and error states—never large pastel metric tiles.
+- **Direction (Architectural Spatial Command × Swiss Tactile Instrument — 90 / 8 / 2 Color Discipline):** Warm Ceramic Neutrals (`#F6F2EC` canvas, `#FFFDFB` surfaces, `#E7DFD5` hairlines — 90%), Obsidian Espresso (`#141210` primary rail anchor, display typography, and primary CTAs — 8%), and Persimmon Coral (`#F94119` / `#C72E0C` exclusively for brand emblem, active rail/route trail, live radar pulse, and active focus states — 2%). Semantic status colors (`mint`, `amber`, `danger`) are strictly limited to small badges, score bars, and error alerts.
 - **Signature elements:**
-  1. **Zero-Overlap Split Operations Stage (Web):** Structured left workspace sidebar (`224px` desktop, `68px` tablet rail, bottom tab bar mobile), slim `56px` sticky header with always-visible `Geofences` & `Dispatch` controls, normal-flow active route strip above the map, and a side-by-side 2D MapLibre fleet map + docked delivery inspector panel.
-  2. **Lightweight Native Driver Card Deck + 1s Hold-to-Confirm (Android):** Pure Jetpack Compose swipeable delivery cards (zero WebView on home screen, zero overlapping illustrations), vertical A→B route timeline, one-tap Google Maps navigation, full light & dark mode parity across every screen, and a 1-second haptic radial hold-to-confirm button.
+  1. **Obsidian Dock Rail + Spatial 3D/2D Fleet Command Stage (Web):** A slim `72px` Obsidian navigation rail frees `152px` of horizontal stage for a dominant MapLibre live fleet map featuring real OpenFreeMap 3D architectural building extrusions with instant `2D | 3D` switching, smooth `flyTo` camera choreography, a `Ctrl+K` Command Palette, an editorial Swiss instrument status bar (replacing generic KPI cards), a docked `360px` Mission Inspector with transparent Haversine route progress breakdown (`? Formula`), an interactive 3D isometric corridor diorama on the Login screen, and architectural vehicle blueprint cards in Vehicles.
+  2. **Lightweight Light-First Native Driver Deck + 1s Hold-to-Confirm (Android):** Opens in **Light Mode (`DAY`) by default** with a bright Ceramic White + Coral/Espresso app icon and splash screen; pure Jetpack Compose swipeable delivery cards (zero WebView on home screen), vertical A→B route timeline, one-tap Google Maps navigation, optional `NIGHT` / `AUTO` (follows device theme) toggle, and a 1-second haptic radial hold-to-confirm button.
 
 ## 3. Design Tokens
 
@@ -21,15 +21,17 @@
 | Role | Token (Web / Android) | Light | Dark (Android) | Contrast / Usage |
 | --- | --- | --- | --- | --- |
 | Warm Canvas | `--color-diorama-canvas` / `canvas` | `#F6F2EC` | `#110F0D` | Page backdrop, secondary wells |
-| Ceramic Surface | `--color-diorama-surface` / `surface` | `#FFFDFB` | `#1C1916` | Cards, sidebars, headers, drawers |
-| Warm Apricot | `--color-diorama-apricot` / `apricot` | `#FEF1E6` | `#2E2019` | Active nav surface, subtle accent chip |
+| Ceramic Surface | `--color-diorama-surface` / `surface` | `#FFFDFB` | `#1C1916` | Cards, headers, drawers, bright launcher icon |
+| Obsidian Rail | `--color-diorama-rail` / `capsuleBg` | `#141210` | `#24201C` | Web left navigation rail & dark inspector header |
+| Rail Surface | `--color-diorama-rail-surface` | `#221E1B` | — | Active rail button & dark badge wells |
+| Warm Apricot | `--color-diorama-apricot` / `apricot` | `#FEF1E6` | `#2E2019` | Active highlight chips, subtle accent surface |
 | Apricot Deep | `--color-diorama-apricot-deep` / `apricotDeep` | `#F9DCC7` | `#432B1E` | Hairline border for apricot chips |
-| Persimmon Coral | `--color-diorama-coral` / `coral` | `#F94119` | `#FF5A36` | Brand ribbons, GPS trail, active focus ring |
+| Persimmon Coral | `--color-diorama-coral` / `coral` | `#F94119` | `#FF5A36` | Brand ribbons, GPS trail, radar ring, focus ring |
 | Coral Ink | `--color-diorama-coral-ink` / `coralInk` | `#C72E0C` | `#FF8366` | Accessible coral text (≥ 4.6:1 WCAG AA) |
 | Espresso Ink | `--color-diorama-ink` / `ink` | `#141210` | `#F7F2EC` | Primary headings, primary text |
 | Espresso Soft | `--color-diorama-ink-soft` / `inkSoft` | `#463F3A` | `#CEC5BC` | Secondary body copy (≥ 8.5:1) |
 | Warm Muted | `--color-diorama-muted` / `muted` | `#6B625B` | `#A39990` | Labels, timestamps, metadata (≥ 5.1:1) |
-| Hairline Border | `--color-diorama-border` / `border` | `#E7DFD5` | `#332D28` | 1px card, sidebar, and input borders |
+| Hairline Border | `--color-diorama-border` / `border` | `#E7DFD5` | `#332D28` | 1px card, input, and divider hairlines |
 | Soft Divider | `--color-diorama-divider` / `divider` | `#F0E9E0` | `#27221E` | Table rows, internal hairlines |
 | Primary CTA | `.diorama-dark-pill` / `primaryActionBg` | `#141210` | `#F7F2EC` | Guaranteed high-contrast primary actions |
 | Mint Signal | `--color-diorama-mint` / `mint` | `#00B875` | `#2EDB96` | Active GPS, verified audit chain |
@@ -39,15 +41,15 @@
 | Danger Crimson | `--color-diorama-danger` / `danger` | `#B42318` | `#FF7A70` | Errors, integrity breach, cancel actions |
 
 ### Typography
-- **UI Sans:** `Plus Jakarta Sans` (`-0.025em` display tracking, plain readable copy, zero buzzwords).
+- **UI Sans:** `Plus Jakarta Sans` (`-0.025em` display tracking, balanced wraps, plain specific copy).
 - **Monospace:** `JetBrains Mono` with `tabular-nums` (`tnum` on Android) for plates, trip codes, coordinates, distances, ETAs, and SHA-256 digests.
 
 ### Radius & Motion
 - **Radius tokens (4 steps):** `10px` (controls), `14px` (tiles), `20px` (cards), `9999px` (pills).
-- **Motion:** `160ms cubic-bezier(0.2, 0.8, 0.2, 1)` micro-interactions + subtle `200ms` page entry transition, honoring `prefers-reduced-motion`.
+- **Motion:** `150ms–220ms cubic-bezier(0.22, 1, 0.36, 1)` micro-interactions, GPU-only `transform`/`opacity` page enter, live vehicle radar ring, tactile hover lift (`@media (hover: hover)` only), and smooth MapLibre `flyTo`/`easeTo` 2D↔3D camera transitions — all respecting `prefers-reduced-motion`.
 
 ## 4. Decision Log & Audit Justifications
-- **Unified Vector Brand Mark:** Replaced the legacy forest-green raster logo with a sharp vector FLOW truck-ribbon emblem in Persimmon Coral & Espresso Ink (plus adaptive dark-mode & Espresso Android launcher icon) so Web and Android share one cohesive brand identity.
-- **Structured Console Layout Over Floating Pill Soup:** Moved from floating fixed header/map overlays (which collided at 1024px–1366px and mobile 390px) to a structured sidebar + sticky header + normal-flow route bar + docked side-by-side map & inspector layout.
-- **Full Light & Dark Parity on Android:** Migrated `TripListScreen`, `TripListComponents`, `TripDetailScreen`, `TripPodSection`, `TripIssuesSection`, and `DashboardComponents` to `FlowThemeTokens.colors`, added reactive `WindowInsetsControllerCompat` status/navigation bar icon contrast, and introduced high-contrast `primaryActionBg`/`primaryActionInk` tokens.
-- **Sanitized Network Errors:** Mapped raw OkHttp/JVM exceptions (`UnknownHostException`, `SocketTimeoutException`) in Android `TripRepository` to plain human messages so internal hostnames are never shown to drivers.
+- **Architectural Obsidian Rail + 3D/2D Web Map Over Generic SaaS Dashboard:** Replaced the standard 224px white sidebar and 4-card KPI row with a slim 72px Obsidian navigation rail, editorial header + compact Swiss instrument ticker, interactive 3D isometric login diorama, and MapLibre 3D architectural building extrusions with a `2D | 3D` toggle — keeping Android 100% lightweight native Compose without WebView overhead.
+- **Transparent Delivery Progress Calculation:** Exposed exact Haversine distance breakdown (`(A→B − GPS→B) ÷ A→B`) and an inline `? Formula` disclosure in both the Web Mission Inspector and Public Customer Tracking page so operators and customers always know whether progress comes from real pinned A→B coordinates or legacy fallback estimation.
+- **Light-First Android Default & Bright Launcher Icon:** Switched Android default theme from time-forced dark (`NightCabMode.AUTO` after 18:00) to `NightCabMode.DAY` (with `AUTO` following system dark mode only), and changed `ic_launcher_background`, `ic_launcher_foreground`, `drawable-nodpi/flow_logo.png`, and `windowSplashScreenBackground` to bright Ceramic White (`#FFFDFB`) + Persimmon Coral & Espresso so the launcher icon and app launch stay crisp and bright.
+- **Static Audit Scores:** Web `slop-audit.mjs`: **98/100** (0 errors, 0 warnings; `backdrop-blur` used only on sticky header/mobile nav/modal overlay chrome, never on cards). Android `slop-audit.mjs`: **100/100** (0 errors, 0 warnings).

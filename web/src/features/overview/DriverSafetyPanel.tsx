@@ -10,6 +10,13 @@ function scoreBadgeTone(score: number): string {
   return 'border-diorama-danger/30 bg-diorama-danger-soft text-diorama-danger';
 }
 
+function scoreBarTone(score: number): string {
+  if (score >= 90) return 'bg-diorama-mint';
+  if (score >= 75) return 'bg-diorama-ink';
+  if (score >= 60) return 'bg-diorama-amber';
+  return 'bg-diorama-danger';
+}
+
 export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
   const safetyQuery = useQuery<DriverSafetyScoreResponse[]>({
     queryKey: ['driver-safety-scores'],
@@ -24,7 +31,7 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
     <section className="diorama-card min-w-0 p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="diorama-control flex h-9 w-9 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
+          <div className="diorama-control flex h-9 w-9 shrink-0 items-center justify-center bg-diorama-ink text-diorama-surface">
             <ShieldCheck className="h-4 w-4 text-diorama-coral" />
           </div>
           <div>
@@ -32,7 +39,7 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
               Driver Safety
             </h2>
             <p className="text-xs text-diorama-muted">
-              Braking, acceleration, and speed alerts recorded during trips
+              Telemetry score bars for braking, acceleration, and overspeed events
             </p>
           </div>
         </div>
@@ -42,9 +49,9 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
       </div>
 
       {safetyQuery.isLoading ? (
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 space-y-2.5">
           {[1, 2].map((slot) => (
-            <div key={slot} className="diorama-tile h-10 animate-pulse bg-diorama-canvas" />
+            <div key={slot} className="diorama-tile h-16 animate-pulse bg-diorama-canvas" />
           ))}
         </div>
       ) : rows.length === 0 ? (
@@ -52,50 +59,55 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
           No driver safety events recorded yet. Scores update automatically as drivers complete trips.
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-diorama-border font-bold uppercase tracking-wider text-diorama-muted">
-                <th className="pb-2.5 pr-2">Driver</th>
-                <th className="pb-2.5 pr-2">Score</th>
-                <th className="whitespace-nowrap pb-2.5 pr-2 text-right" title="Harsh braking">Brake</th>
-                <th className="whitespace-nowrap pb-2.5 pr-2 text-right" title="Rapid acceleration">Accel</th>
-                <th className="whitespace-nowrap pb-2.5 pr-2 text-right" title="Overspeed alerts">Speed</th>
-                <th className="pb-2.5 text-right">Pings</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-diorama-divider">
-              {rows.map((driver) => (
-                <tr key={driver.driverUsername} className="hover:bg-diorama-canvas/70">
-                  <td className="whitespace-nowrap py-2.5 pr-2 font-bold text-diorama-ink">
-                    {driver.driverUsername}
-                  </td>
-                  <td className="whitespace-nowrap py-2.5 pr-2">
-                    <span
-                      className={`diorama-mono inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${scoreBadgeTone(
-                        driver.safetyScore
-                      )}`}
-                    >
-                      <span>{driver.safetyScore}</span>
-                      <span className="font-semibold opacity-80">{driver.rating}</span>
+        <div className="mt-4 space-y-2.5">
+          {rows.map((driver) => {
+            const clampedScore = Math.max(0, Math.min(100, driver.safetyScore));
+            return (
+              <div
+                key={driver.driverUsername}
+                className="diorama-tile border border-diorama-border bg-diorama-canvas/60 p-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="diorama-mono flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-diorama-ink text-xs font-extrabold uppercase tracking-wide text-diorama-surface">
+                      {driver.driverUsername.slice(0, 2)}
                     </span>
-                  </td>
-                  <td className="diorama-mono py-2.5 pr-2 text-right font-semibold text-diorama-ink-soft">
-                    {driver.harshBrakingCount}
-                  </td>
-                  <td className="diorama-mono py-2.5 pr-2 text-right font-semibold text-diorama-ink-soft">
-                    {driver.rapidAccelerationCount}
-                  </td>
-                  <td className="diorama-mono py-2.5 pr-2 text-right font-semibold text-diorama-ink-soft">
-                    {driver.overspeedCount}
-                  </td>
-                  <td className="diorama-mono py-2.5 text-right text-diorama-muted">
-                    {driver.totalTelemetryPings.toLocaleString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <span className="text-sm font-extrabold text-diorama-ink">
+                      {driver.driverUsername}
+                    </span>
+                  </div>
+
+                  <span
+                    className={`diorama-mono inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${scoreBadgeTone(
+                      driver.safetyScore
+                    )}`}
+                  >
+                    <span>{driver.safetyScore}</span>
+                    <span className="font-semibold opacity-80">{driver.rating}</span>
+                  </span>
+                </div>
+
+                {/* Visual Safety Score Progress Bar */}
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-diorama-border/70">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-300 ${scoreBarTone(
+                      driver.safetyScore
+                    )}`}
+                    style={{ width: `${clampedScore}%` }}
+                  />
+                </div>
+
+                <div className="diorama-mono mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-diorama-muted">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span>Brake: {driver.harshBrakingCount}</span>
+                    <span>Accel: {driver.rapidAccelerationCount}</span>
+                    <span>Speed: {driver.overspeedCount}</span>
+                  </div>
+                  <span>{driver.totalTelemetryPings.toLocaleString()} pings</span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </section>

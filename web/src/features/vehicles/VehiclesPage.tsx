@@ -8,6 +8,7 @@ import {
 } from '../../api/vehicles';
 import type { VehicleResponse, VehicleStatus } from '../../api/types';
 import { VehicleStatusBadge } from '../../components/common/StatusBadge';
+import { VehicleBlueprintSvg } from '../../components/diorama/CargoIllustrations';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { canManageVehicles, VEHICLE_STATUS_LABELS } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
@@ -81,19 +82,19 @@ export function VehiclesPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header & Filter Bar */}
-      <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      {/* Editorial Fleet Bay Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-diorama-border pb-4">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+          <h1 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
             Vehicles
           </h1>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Manage fleet units, availability status, and scheduled maintenance logs.
+            Inspect active fleet units, change dispatch availability, and log scheduled maintenance.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="diorama-tile flex flex-wrap gap-1 border border-diorama-border bg-diorama-canvas p-1">
+          <div className="diorama-tile flex flex-wrap gap-1 border border-diorama-border bg-diorama-surface p-1">
             {(['ALL', 'AVAILABLE', 'ON_TRIP', 'MAINTENANCE'] as const).map((st) => (
               <button
                 key={st}
@@ -129,7 +130,7 @@ export function VehiclesPage() {
       {showCreate && editable && (
         <form
           onSubmit={handleCreate}
-          className="diorama-card grid gap-3 p-5 text-xs sm:grid-cols-4"
+          className="diorama-card flow-modal-enter grid gap-3 p-5 text-xs sm:grid-cols-4"
         >
           <label className="block font-bold text-diorama-ink-soft">
             Plate Number
@@ -196,13 +197,13 @@ export function VehiclesPage() {
         </div>
       )}
 
-      {/* Clean Architectural Fleet Grid */}
+      {/* Architectural Fleet Bay Grid */}
       {vehiclesQuery.isLoading ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="diorama-card h-56 animate-pulse bg-diorama-surface p-5"
+              className="diorama-card h-72 animate-pulse bg-diorama-surface p-5"
             />
           ))}
         </div>
@@ -226,88 +227,96 @@ export function VehiclesPage() {
           {filtered.map((vehicle) => (
             <article
               key={vehicle.id}
-              className="diorama-card flex flex-col justify-between p-5"
+              className="diorama-card-interactive flex flex-col justify-between overflow-hidden"
             >
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="diorama-control flex h-10 w-10 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
-                      <Truck className="h-5 w-5 text-diorama-coral" />
+              {/* Architectural Vehicle Blueprint Bay */}
+              <div className="flow-blueprint-grid border-b border-diorama-divider bg-diorama-canvas/80 px-5 pb-3 pt-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="diorama-mono text-sm font-extrabold text-diorama-ink">
+                      {vehicle.plateNumber}
                     </div>
-                    <div>
-                      <div className="diorama-mono text-sm font-extrabold text-diorama-ink">
-                        {vehicle.plateNumber}
-                      </div>
-                      <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-                        {vehicle.type}
-                      </div>
+                    <div className="diorama-mono text-xs font-semibold uppercase tracking-wider text-diorama-muted">
+                      {vehicle.type}
                     </div>
                   </div>
                   <VehicleStatusBadge status={vehicle.status} />
                 </div>
 
-                <h2 className="mt-4 text-base font-extrabold tracking-tight text-diorama-ink">
-                  {vehicle.model}
-                </h2>
-
-                <div className="diorama-tile mt-4 grid grid-cols-2 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas text-xs">
-                  <div className="p-3" title={formatTimestamp(vehicle.lastMaintenanceAt)}>
-                    <div className="flex items-center gap-1.5 text-diorama-muted">
-                      <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-                      <span>Last Service</span>
-                    </div>
-                    <div className="diorama-mono mt-1 font-bold text-diorama-ink">
-                      {formatShortDate(vehicle.lastMaintenanceAt)}
-                    </div>
-                  </div>
-                  <div className="p-3" title={formatTimestamp(vehicle.nextMaintenanceAt)}>
-                    <div className="flex items-center gap-1.5 text-diorama-muted">
-                      <Wrench className="h-3.5 w-3.5 shrink-0" />
-                      <span>Next Due</span>
-                    </div>
-                    <div className="diorama-mono mt-1 font-bold text-diorama-ink">
-                      {formatShortDate(vehicle.nextMaintenanceAt)}
-                    </div>
-                  </div>
+                <div className="mt-3">
+                  <VehicleBlueprintSvg
+                    bodyType={vehicle.type}
+                    active={vehicle.status === 'ON_TRIP'}
+                    className="h-20 w-full"
+                  />
                 </div>
-
-                {vehicle.maintenanceNotes && (
-                  <p className="diorama-control mt-3 border border-diorama-divider bg-diorama-surface px-3 py-2 text-xs text-diorama-ink-soft">
-                    {vehicle.maintenanceNotes}
-                  </p>
-                )}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-diorama-divider pt-3.5">
-                {editable ? (
-                  <select
-                    aria-label={`Status for ${vehicle.plateNumber}`}
-                    value={vehicle.status}
-                    disabled={statusMutation.isPending}
-                    onChange={(e) =>
-                      statusMutation.mutate({
-                        id: vehicle.id,
-                        status: e.target.value as VehicleStatus
-                      })
-                    }
-                    className="diorama-control border border-diorama-border bg-diorama-canvas px-2.5 py-1.5 text-xs font-semibold text-diorama-ink"
-                  >
-                    <option value="AVAILABLE">Available</option>
-                    <option value="ON_TRIP">On Trip (In Use)</option>
-                    <option value="MAINTENANCE">Maintenance</option>
-                  </select>
-                ) : (
-                  <span className="text-xs text-diorama-muted">Read-only status</span>
-                )}
+              <div className="flex flex-1 flex-col justify-between p-5">
+                <div>
+                  <h2 className="text-base font-extrabold tracking-tight text-diorama-ink">
+                    {vehicle.model}
+                  </h2>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedVehicle(vehicle)}
-                  className="diorama-control inline-flex items-center gap-1.5 bg-diorama-ink px-3.5 py-1.5 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
-                >
-                  <Wrench className="h-3.5 w-3.5 text-diorama-coral" />
-                  <span>Maintenance</span>
-                </button>
+                  <div className="diorama-tile mt-3.5 grid grid-cols-2 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas text-xs">
+                    <div className="p-3" title={formatTimestamp(vehicle.lastMaintenanceAt)}>
+                      <div className="flex items-center gap-1.5 text-diorama-muted">
+                        <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                        <span>Last Service</span>
+                      </div>
+                      <div className="diorama-mono mt-1 font-bold text-diorama-ink">
+                        {formatShortDate(vehicle.lastMaintenanceAt)}
+                      </div>
+                    </div>
+                    <div className="p-3" title={formatTimestamp(vehicle.nextMaintenanceAt)}>
+                      <div className="flex items-center gap-1.5 text-diorama-muted">
+                        <Wrench className="h-3.5 w-3.5 shrink-0" />
+                        <span>Next Due</span>
+                      </div>
+                      <div className="diorama-mono mt-1 font-bold text-diorama-ink">
+                        {formatShortDate(vehicle.nextMaintenanceAt)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {vehicle.maintenanceNotes && (
+                    <p className="diorama-control mt-3 border border-diorama-divider bg-diorama-surface px-3 py-2 text-xs text-diorama-ink-soft">
+                      {vehicle.maintenanceNotes}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-diorama-divider pt-3.5">
+                  {editable ? (
+                    <select
+                      aria-label={`Status for ${vehicle.plateNumber}`}
+                      value={vehicle.status}
+                      disabled={statusMutation.isPending}
+                      onChange={(e) =>
+                        statusMutation.mutate({
+                          id: vehicle.id,
+                          status: e.target.value as VehicleStatus
+                        })
+                      }
+                      className="diorama-control border border-diorama-border bg-diorama-canvas px-2.5 py-1.5 text-xs font-semibold text-diorama-ink"
+                    >
+                      <option value="AVAILABLE">Available</option>
+                      <option value="ON_TRIP">On Trip (In Use)</option>
+                      <option value="MAINTENANCE">Maintenance</option>
+                    </select>
+                  ) : (
+                    <span className="text-xs text-diorama-muted">Read-only status</span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedVehicle(vehicle)}
+                    className="diorama-control inline-flex items-center gap-1.5 bg-diorama-ink px-3.5 py-1.5 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
+                  >
+                    <Wrench className="h-3.5 w-3.5 text-diorama-coral" />
+                    <span>Maintenance</span>
+                  </button>
+                </div>
               </div>
             </article>
           ))}

@@ -61,7 +61,7 @@ private data class NoticeState(
 @Composable
 fun FlowApp(
     vm: FlowViewModel,
-    nightCabMode: NightCabMode = NightCabMode.AUTO,
+    nightCabMode: NightCabMode = NightCabMode.DAY,
     onCycleNightCabMode: () -> Unit = {},
     initialTripId: Long? = null,
     onConsumedInitialTripId: () -> Unit = {}

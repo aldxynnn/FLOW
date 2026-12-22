@@ -58,7 +58,7 @@ fun DashboardScreen(
     message: String?,
     pendingOfflineCount: Int = 0,
     safetyState: DrivingSafetyState = DrivingSafetyState(),
-    nightCabMode: NightCabMode = NightCabMode.AUTO,
+    nightCabMode: NightCabMode = NightCabMode.DAY,
     onCycleNightCabMode: () -> Unit = {},
     onRefresh: () -> Unit,
     onOpenTrip: (Trip) -> Unit,

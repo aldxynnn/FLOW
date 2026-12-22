@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         openTripIdState = extractTripId(intent)
 
         setContent {
-            var nightCabMode by rememberSaveable { mutableStateOf(NightCabMode.AUTO) }
+            var nightCabMode by rememberSaveable { mutableStateOf(NightCabMode.DAY) }
             FlowTheme(nightCabMode = nightCabMode) {
                 val vm: FlowViewModel = hiltViewModel()
                 FlowApp(
@@ -40,9 +40,9 @@ class MainActivity : ComponentActivity() {
                     nightCabMode = nightCabMode,
                     onCycleNightCabMode = {
                         nightCabMode = when (nightCabMode) {
-                            NightCabMode.AUTO -> NightCabMode.NIGHT
-                            NightCabMode.NIGHT -> NightCabMode.DAY
-                            NightCabMode.DAY -> NightCabMode.AUTO
+                            NightCabMode.DAY -> NightCabMode.NIGHT
+                            NightCabMode.NIGHT -> NightCabMode.AUTO
+                            NightCabMode.AUTO -> NightCabMode.DAY
                         }
                     },
                     initialTripId = openTripIdState,
