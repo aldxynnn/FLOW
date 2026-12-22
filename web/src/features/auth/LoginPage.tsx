@@ -59,30 +59,21 @@ export function LoginPage() {
               </span>
             </div>
           </div>
-
-          <span className="diorama-mono hidden rounded-full border border-diorama-border bg-diorama-surface px-3 py-1 text-xs font-semibold text-diorama-ink-soft sm:inline-flex">
-            Web + Android
-          </span>
         </header>
 
-        <div className="my-8 hidden max-w-2xl space-y-6 lg:block">
+        <div className="my-auto hidden max-w-2xl space-y-6 py-8 lg:block">
           <div>
             <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight text-diorama-ink xl:text-5xl">
-              Spatial fleet dispatch, built for real roads.
+              Fleet dispatch, built for real roads.
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-diorama-ink-soft">
-              Pin exact warehouse coordinates, follow vehicles on a 3D or 2D live map, monitor
-              PostGIS geofences, and verify proof of delivery in one place.
+              Pin exact pickup and drop-off locations, follow active vehicles on a 3D or 2D live
+              map, monitor warehouse geofences, and verify proof of delivery in one place.
             </p>
           </div>
 
           <IsometricCorridorStage />
         </div>
-
-        <footer className="hidden items-center justify-between border-t border-diorama-border pt-4 text-xs text-diorama-muted lg:flex">
-          <span>Spring Boot · PostGIS · React · MapLibre 3D · Jetpack Compose</span>
-          <span className="diorama-mono font-semibold text-diorama-ink-soft">v2.3.0</span>
-        </footer>
       </section>
 
       {/* Right Authentication Panel (5 cols desktop) */}

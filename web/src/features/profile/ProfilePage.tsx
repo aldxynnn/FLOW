@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, LogOut, ShieldCheck, X } from 'lucide-react';
 import { logout } from '../../api/auth';
 import {
@@ -12,6 +13,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 
 export function ProfilePage() {
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const clearSession = useAuthStore((s) => s.clearSession);
@@ -26,6 +28,7 @@ export function ProfilePage() {
     } catch {
       // Ignore error and clear local state
     } finally {
+      queryClient.clear();
       clearSession();
       resetOpsState();
     }
@@ -36,7 +39,7 @@ export function ProfilePage() {
     { label: 'Manage fleet vehicles & maintenance', allowed: canManageVehicles(user?.role) },
     { label: 'Create & edit warehouse geofences', allowed: canManageGeofences(user?.role) },
     { label: 'Export trip CSV reports', allowed: canViewReports(user?.role) },
-    { label: 'View & verify SHA-256 audit log', allowed: canViewAuditLogs(user?.role) },
+    { label: 'View & verify activity audit log', allowed: canViewAuditLogs(user?.role) },
     { label: 'Manage user accounts & roles', allowed: canManageUsers(user?.role) }
   ];
 
@@ -75,9 +78,8 @@ export function ProfilePage() {
                 <span>Session Security</span>
               </div>
               <p className="leading-relaxed text-diorama-ink-soft">
-                Authenticated with short-lived JWT access tokens and rotating refresh token
-                families. Revoking all devices immediately invalidates sessions on every
-                browser and Android device.
+                Your session refreshes automatically for security. Signing out all devices
+                immediately ends active sessions across every browser and mobile device.
               </p>
             </div>
           </div>
@@ -114,7 +116,7 @@ export function ProfilePage() {
                 Role Permissions
               </h2>
               <p className="text-xs text-diorama-muted">
-                Enforced server-side via Spring Security RBAC
+                Permissions assigned to your account role
               </p>
             </div>
           </div>

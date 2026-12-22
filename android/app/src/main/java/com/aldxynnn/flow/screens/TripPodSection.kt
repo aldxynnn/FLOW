@@ -165,7 +165,7 @@ internal fun PodSubmissionBottomSheet(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "Include the recipient name, handover notes, and a compressed delivery photo.",
+                text = "Enter the recipient name, optional handover notes, and a delivery photo.",
                 color = colors.muted,
                 fontSize = 12.sp,
                 lineHeight = 17.sp

@@ -160,7 +160,7 @@ private fun TripListHeaderCard(
 
                     Text(
                         text = when (role) {
-                            "DRIVER" -> "Assigned trips"
+                            "DRIVER" -> "My deliveries"
                             "DISPATCHER" -> "Assignment board"
                             else -> "Trip planning"
                         },
@@ -172,7 +172,7 @@ private fun TripListHeaderCard(
 
                     Text(
                         text = when (role) {
-                            "DRIVER" -> "Start your route, share live GPS, and submit proof of delivery."
+                            "DRIVER" -> "Track active assignments and review completed trips."
                             "DISPATCHER" -> "Assign drivers and monitor active deliveries."
                             else -> "Schedule routes and track fleet delivery progress."
                         },

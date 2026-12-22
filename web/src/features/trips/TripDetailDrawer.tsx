@@ -3,22 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, X } from 'lucide-react';
 import { issueTripTrackingToken } from '../../api/ops';
 import { getTrip, getTripRoute } from '../../api/trips';
-import type { TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { RoutePlaybackMap } from '../../components/map/RoutePlaybackMap';
 import { formatTimestamp } from '../../lib/format';
+import { isTrackingTokenUsable } from '../../lib/tracking';
 import { type TripDrawerTab, useOpsStore } from '../../stores/opsStore';
 import { TripIssuesPanel } from './TripIssuesPanel';
 import { TripPodCard } from './TripPodCard';
-
-function isTrackingTokenUsable(trip: TripResponse): boolean {
-  if (!trip.trackingToken) return false;
-  if (!trip.trackingTokenExpiresAt) return true;
-  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
-  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
-}
 
 export function TripDetailDrawer() {
   const selectedTripId = useOpsStore((s) => s.selectedTripId);
@@ -187,6 +180,7 @@ export function TripDetailDrawer() {
                   <LiveTrackingMap
                     trips={[trip]}
                     selectedTripId={trip.id}
+                    selectedTripCoordinates={routeQuery.data?.coordinates ?? []}
                     heightClassName="h-[240px]"
                     showTopControls={false}
                   />

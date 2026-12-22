@@ -1,47 +1,39 @@
 package com.aldxynnn.flow.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.UserSummary
 import com.aldxynnn.flow.core.network.Vehicle
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowAmber
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowRed
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.FlowSurfaceSubtle
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftGreen
-import com.aldxynnn.flow.ui.SoftRed
+import com.aldxynnn.flow.ui.FlowMonoFamily
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 internal fun AdminHeader(
     loading: Boolean,
     onRefresh: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
-            modifier = Modifier.padding(19.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -49,44 +41,26 @@ internal fun AdminHeader(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(FlowGreen, RoundedCornerShape(50))
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "FLOW",
-                            color = FlowGreenDark,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "•", color = Muted, fontSize = 11.sp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "ADMIN",
-                            color = Muted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.8.sp
-                        )
-                    }
-
                     Text(
-                        text = "Administration",
-                        color = FlowInk,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "FLOW · ADMIN",
+                        color = colors.coralInk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
                     )
 
                     Text(
-                        text = "Manage people, fleet and daily operations.",
-                        color = Muted,
+                        text = "Administration",
+                        color = colors.ink,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    Text(
+                        text = "Manage people, vehicles, and active dispatch.",
+                        color = colors.muted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
@@ -94,32 +68,28 @@ internal fun AdminHeader(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                Surface(shape = RoundedCornerShape(12.dp), color = SoftGreen) {
-                    IconButton(onClick = onRefresh) {
-                        Text(
-                            text = "↻",
-                            color = FlowGreenDark,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.canvas,
+                    border = BorderStroke(1.dp, colors.border)
+                ) {
+                    IconButton(onClick = onRefresh, enabled = !loading) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Refresh workspace",
+                            tint = if (loading) colors.coral else colors.ink,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(if (loading) FlowAmber else FlowGreen, RoundedCornerShape(50))
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (loading) "Syncing operational data…" else "Workspace synced",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = if (loading) "Syncing operational data…" else "Workspace synced",
+                color = if (loading) colors.coralInk else colors.muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -129,6 +99,7 @@ internal fun AdminTabs(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -138,9 +109,9 @@ internal fun AdminTabs(
             Surface(
                 modifier = Modifier.weight(1f),
                 onClick = { onTabSelected(index) },
-                shape = RoundedCornerShape(13.dp),
-                color = if (selected) FlowGreen else FlowSurface,
-                border = if (selected) null else BorderStroke(1.dp, Border)
+                shape = RoundedCornerShape(14.dp),
+                color = if (selected) colors.primaryActionBg else colors.surface,
+                border = if (selected) null else BorderStroke(1.dp, colors.border)
             ) {
                 Box(
                     modifier = Modifier.padding(vertical = 11.dp),
@@ -148,9 +119,9 @@ internal fun AdminTabs(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) Color.White else FlowInkSoft,
+                        color = if (selected) colors.primaryActionInk else colors.inkSoft,
                         fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                     )
                 }
             }
@@ -165,11 +136,12 @@ internal fun AdminMetric(
     iconText: String,
     modifier: Modifier
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = modifier,
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -182,23 +154,25 @@ internal fun AdminMetric(
             ) {
                 Text(
                     text = label,
-                    color = Muted,
+                    color = colors.muted,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = iconText,
-                    color = FlowGreenDark,
-                    fontSize = 9.sp,
+                    color = colors.coralInk,
+                    fontSize = 10.sp,
+                    fontFamily = FlowMonoFamily,
                     fontWeight = FontWeight.Bold
                 )
             }
 
             Text(
                 text = value,
-                color = FlowInk,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
+                color = colors.ink,
+                fontSize = 24.sp,
+                fontFamily = FlowMonoFamily,
+                fontWeight = FontWeight.ExtraBold
             )
         }
     }
@@ -211,14 +185,15 @@ internal fun AdminSectionAction(
     action: String,
     onAction: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
-            modifier = Modifier.padding(17.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
@@ -227,13 +202,13 @@ internal fun AdminSectionAction(
             ) {
                 Text(
                     text = title,
-                    color = FlowInk,
-                    fontSize = 17.sp,
+                    color = colors.ink,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = subtitle,
-                    color = Muted,
+                    color = colors.muted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
@@ -243,10 +218,10 @@ internal fun AdminSectionAction(
 
             Button(
                 onClick = onAction,
-                shape = RoundedCornerShape(11.dp),
+                shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White
+                    containerColor = colors.primaryActionBg,
+                    contentColor = colors.primaryActionInk
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
             ) {
@@ -262,21 +237,22 @@ internal fun AdminUserCard(
     isSelf: Boolean,
     onToggle: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(color = SoftGreen, shape = RoundedCornerShape(11.dp)) {
+            Surface(color = colors.apricot, shape = RoundedCornerShape(12.dp)) {
                 Text(
                     text = user.username.take(1).uppercase(),
-                    color = FlowGreenDark,
-                    fontWeight = FontWeight.Bold,
+                    color = colors.coralInk,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
@@ -290,14 +266,15 @@ internal fun AdminUserCard(
             ) {
                 Text(
                     text = user.username,
-                    color = FlowInk,
+                    color = colors.ink,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
                 Text(
                     text = user.role.replace('_', ' '),
-                    color = Muted,
-                    fontSize = 11.sp
+                    color = colors.muted,
+                    fontSize = 11.sp,
+                    fontFamily = FlowMonoFamily
                 )
             }
 
@@ -305,8 +282,12 @@ internal fun AdminUserCard(
             Surface(
                 onClick = onToggle,
                 enabled = canToggle,
-                shape = RoundedCornerShape(50),
-                color = if (user.enabled) SoftGreen else FlowSurfaceSubtle
+                shape = RoundedCornerShape(999.dp),
+                color = if (user.enabled) colors.mintSoft else colors.canvas,
+                border = BorderStroke(
+                    1.dp,
+                    if (user.enabled) colors.mint.copy(alpha = 0.35f) else colors.border
+                )
             ) {
                 Text(
                     text = when {
@@ -314,10 +295,10 @@ internal fun AdminUserCard(
                         user.enabled -> "Enabled"
                         else -> "Disabled"
                     },
-                    color = if (user.enabled) FlowGreenDark else Muted,
-                    fontSize = 10.sp,
+                    color = if (user.enabled) colors.mintInk else colors.muted,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                 )
             }
         }
@@ -326,23 +307,25 @@ internal fun AdminUserCard(
 
 @Composable
 internal fun AdminVehicleCard(vehicle: Vehicle) {
+    val colors = FlowThemeTokens.colors
     Surface(
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
             modifier = Modifier.padding(15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(color = SoftGreen, shape = RoundedCornerShape(11.dp)) {
-                Text(
-                    text = "CAR",
-                    color = FlowGreenDark,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+            Surface(color = colors.canvas, shape = RoundedCornerShape(12.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.LocalShipping,
+                    contentDescription = null,
+                    tint = colors.coral,
+                    modifier = Modifier
+                        .padding(10.dp)
+                        .size(19.dp)
                 )
             }
 
@@ -354,14 +337,15 @@ internal fun AdminVehicleCard(vehicle: Vehicle) {
             ) {
                 Text(
                     text = vehicle.plateNumber,
-                    color = FlowInk,
+                    color = colors.ink,
                     fontWeight = FontWeight.Bold,
+                    fontFamily = FlowMonoFamily,
                     fontSize = 15.sp
                 )
                 Text(
                     text = "${vehicle.model} · ${vehicle.type}",
-                    color = Muted,
-                    fontSize = 11.sp
+                    color = colors.muted,
+                    fontSize = 12.sp
                 )
             }
 
@@ -375,11 +359,12 @@ internal fun AdminTripCard(
     trip: Trip,
     onAssign: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(15.dp),
@@ -391,7 +376,8 @@ internal fun AdminTripCard(
             ) {
                 Text(
                     text = trip.code,
-                    color = FlowGreenDark,
+                    color = colors.coralInk,
+                    fontFamily = FlowMonoFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                     modifier = Modifier.weight(1f)
@@ -401,27 +387,29 @@ internal fun AdminTripCard(
 
             Text(
                 text = "${trip.origin} → ${trip.destination}",
-                color = FlowInk,
-                fontSize = 17.sp,
+                color = colors.ink,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
                 text = "${trip.driverUsername} · ${trip.vehiclePlate}",
-                color = Muted,
-                fontSize = 11.sp
+                color = colors.muted,
+                fontSize = 12.sp,
+                fontFamily = FlowMonoFamily
             )
 
             if (trip.status !in setOf("IN_PROGRESS", "COMPLETED", "CANCELLED")) {
                 OutlinedButton(
                     onClick = onAssign,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Border)
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink)
                 ) {
                     Text(
                         text = "Assign / reassign",
-                        color = FlowInkSoft,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -431,26 +419,28 @@ internal fun AdminTripCard(
 
 @Composable
 fun StatusPill(status: String) {
+    val colors = FlowThemeTokens.colors
     val container = when (status) {
-        "IN_PROGRESS" -> SoftGreen
-        "COMPLETED" -> FlowSurfaceSubtle
-        "CANCELLED" -> SoftRed
-        else -> FlowSurfaceSubtle
+        "IN_PROGRESS", "AVAILABLE" -> colors.mintSoft
+        "COMPLETED" -> colors.canvas
+        "CANCELLED" -> colors.dangerSoft
+        else -> colors.apricot
     }
     val content = when (status) {
-        "IN_PROGRESS" -> FlowGreenDark
-        "COMPLETED" -> Muted
-        "CANCELLED" -> FlowRed
-        else -> FlowGreenDark
+        "IN_PROGRESS", "AVAILABLE" -> colors.mintInk
+        "COMPLETED" -> colors.muted
+        "CANCELLED" -> colors.danger
+        else -> colors.coralInk
     }
 
-    Surface(color = container, shape = RoundedCornerShape(50)) {
+    Surface(color = container, shape = RoundedCornerShape(999.dp)) {
         Text(
             text = status.replace('_', ' '),
             color = content,
             fontSize = 10.sp,
+            fontFamily = FlowMonoFamily,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
 }

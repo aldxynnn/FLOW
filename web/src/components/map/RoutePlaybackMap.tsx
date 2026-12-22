@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { AlertOctagon, Info, Pause, Play, RotateCcw } from 'lucide-react';
 import type { TripLocationResponse, TripRouteResponse } from '../../api/types';
-import { formatDistance, formatDuration } from '../../lib/gps';
+import { formatDistance, formatDuration, haversineMeters } from '../../lib/gps';
 import { detectHarshBrakeEvents, type HarshBrakeEvent } from '../../lib/harshBrake';
 import { formatTimestamp } from '../../lib/format';
 import { detectWebGLCapability } from '../../lib/webgl';
@@ -194,6 +194,19 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
     [route?.coordinates]
   );
   const harshBrakes = useMemo(() => detectHarshBrakeEvents(points), [points]);
+  const computedDistanceMeters = useMemo(() => {
+    if (typeof route?.totalDistanceMeters === 'number' && route.totalDistanceMeters > 0) {
+      return route.totalDistanceMeters;
+    }
+    if (points.length < 2) return 0;
+    let sum = 0;
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1]!;
+      const curr = points[i]!;
+      sum += haversineMeters(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+    }
+    return sum;
+  }, [route?.totalDistanceMeters, points]);
   const hasPoints = points.length > 0;
   const maxIndex = Math.max(0, points.length - 1);
 
@@ -336,7 +349,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
 
     if (first) {
       if (!startMarkerRef.current) {
-        startMarkerRef.current = new maplibregl.Marker({ color: '#00c27c' })
+        startMarkerRef.current = new maplibregl.Marker({ color: '#00b875' })
           .setLngLat(first)
           .addTo(map);
       } else {
@@ -451,7 +464,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
         <div className="diorama-tile bg-diorama-canvas px-3 py-2.5">
           <div className="text-diorama-muted">Distance</div>
           <div className="diorama-mono mt-0.5 text-sm font-bold text-diorama-ink">
-            {formatDistance(route.totalDistanceMeters ?? 0)}
+            {formatDistance(computedDistanceMeters)}
           </div>
         </div>
         <div className="diorama-tile bg-diorama-canvas px-3 py-2.5">

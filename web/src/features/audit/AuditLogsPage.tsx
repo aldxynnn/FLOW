@@ -103,7 +103,7 @@ export function AuditLogsPage() {
             </span>
           </div>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Tamper-evident hash-chained activity ledger for trips, vehicles, users, geofences, and proof of delivery.
+            Tamper-evident activity ledger for trips, vehicles, users, geofences, and proof of delivery.
           </p>
         </div>
 

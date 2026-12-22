@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,15 +28,7 @@ import com.aldxynnn.flow.core.network.DriverSummary
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.Vehicle
 import com.aldxynnn.flow.core.network.VehicleRequest
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.FlowSurfaceSoft
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 private fun AdminFormDialog(
@@ -46,6 +41,7 @@ private fun AdminFormDialog(
     onConfirm: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -55,9 +51,9 @@ private fun AdminFormDialog(
                 .fillMaxWidth(0.94f)
                 .padding(horizontal = 8.dp, vertical = 18.dp)
                 .heightIn(max = 720.dp),
-            color = FlowSurface,
+            color = colors.surface,
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Border),
+            border = BorderStroke(1.dp, colors.border),
             shadowElevation = 14.dp
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -71,38 +67,38 @@ private fun AdminFormDialog(
                     ) {
                         Text(
                             text = eyebrow,
-                            color = FlowGreenDark,
-                            fontSize = 9.sp,
+                            color = colors.coralInk,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.2.sp
+                            letterSpacing = 1.sp
                         )
                         Text(
                             text = title,
-                            color = FlowInk,
-                            fontSize = 22.sp,
-                            lineHeight = 27.sp,
-                            fontWeight = FontWeight.Bold
+                            color = colors.ink,
+                            fontSize = 21.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = subtitle,
-                            color = Muted,
+                            color = colors.muted,
                             fontSize = 12.sp,
                             lineHeight = 18.sp
                         )
                     }
 
                     IconButton(onClick = onDismiss) {
-                        Text(
-                            text = "×",
-                            color = Muted,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Medium
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Close dialog",
+                            tint = colors.muted,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
                 Spacer(Modifier.height(14.dp))
-                HorizontalDivider(color = Border)
+                HorizontalDivider(color = colors.divider)
 
                 Column(
                     modifier = Modifier
@@ -126,9 +122,9 @@ private fun AdminFormDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(13.dp),
-                        border = BorderStroke(1.dp, Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowInkSoft)
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.inkSoft)
                     ) {
                         Text(text = "Cancel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -139,12 +135,12 @@ private fun AdminFormDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = FlowGreen,
-                            contentColor = Color.White,
-                            disabledContainerColor = FlowGreen.copy(alpha = 0.12f),
-                            disabledContentColor = Muted
+                            containerColor = colors.primaryActionBg,
+                            contentColor = colors.primaryActionInk,
+                            disabledContainerColor = colors.primaryActionBg.copy(alpha = 0.25f),
+                            disabledContentColor = colors.muted
                         )
                     ) {
                         Text(text = confirmLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -163,6 +159,7 @@ private fun AdminFormField(
     placeholder: String? = null,
     isPassword: Boolean = false
 ) {
+    val colors = FlowThemeTokens.colors
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -173,7 +170,7 @@ private fun AdminFormField(
             {
                 Text(
                     text = hint,
-                    color = Muted.copy(alpha = 0.7f),
+                    color = colors.muted.copy(alpha = 0.75f),
                     fontSize = 13.sp
                 )
             }
@@ -185,15 +182,15 @@ private fun AdminFormField(
         },
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = FlowSurfaceSoft,
-            unfocusedContainerColor = FlowSurfaceSoft,
-            focusedBorderColor = FlowGreen,
-            unfocusedBorderColor = Border,
-            focusedLabelColor = FlowGreenDark,
-            unfocusedLabelColor = Muted,
-            focusedTextColor = FlowInk,
-            unfocusedTextColor = FlowInk,
-            cursorColor = FlowGreen
+            focusedContainerColor = colors.canvas,
+            unfocusedContainerColor = colors.canvas,
+            focusedBorderColor = colors.coral,
+            unfocusedBorderColor = colors.border,
+            focusedLabelColor = colors.coralInk,
+            unfocusedLabelColor = colors.muted,
+            focusedTextColor = colors.ink,
+            unfocusedTextColor = colors.ink,
+            cursorColor = colors.coral
         )
     )
 }
@@ -203,17 +200,18 @@ private fun AdminSectionLabel(
     text: String,
     supporting: String? = null
 ) {
+    val colors = FlowThemeTokens.colors
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             text = text,
-            color = FlowInk,
+            color = colors.ink,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
         )
         supporting?.let {
             Text(
                 text = it,
-                color = Muted,
+                color = colors.muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
             )
@@ -228,14 +226,15 @@ private fun AdminChoiceRow(
     onClick: () -> Unit,
     supporting: String? = null
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        color = if (selected) SoftGreen else FlowSurfaceSoft,
+        color = if (selected) colors.apricot else colors.canvas,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             1.dp,
-            if (selected) FlowGreen.copy(alpha = 0.45f) else Border
+            if (selected) colors.coral.copy(alpha = 0.55f) else colors.border
         )
     ) {
         Row(
@@ -246,20 +245,20 @@ private fun AdminChoiceRow(
                 modifier = Modifier
                     .size(18.dp)
                     .background(
-                        color = if (selected) FlowGreen else Color.Transparent,
-                        shape = RoundedCornerShape(50)
+                        color = if (selected) colors.coral else Color.Transparent,
+                        shape = RoundedCornerShape(999.dp)
                     )
                     .then(
-                        if (!selected) Modifier.border(1.dp, Border, RoundedCornerShape(50)) else Modifier
+                        if (!selected) Modifier.border(1.dp, colors.border, RoundedCornerShape(999.dp)) else Modifier
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 if (selected) {
-                    Text(
-                        text = "✓",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
@@ -272,16 +271,16 @@ private fun AdminChoiceRow(
             ) {
                 Text(
                     text = label,
-                    color = FlowInk,
+                    color = colors.ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 supporting?.let {
                     Text(
                         text = it,
-                        color = Muted,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp
+                        color = colors.muted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
                     )
                 }
             }
@@ -301,7 +300,7 @@ fun CreateUserDialog(
     AdminFormDialog(
         eyebrow = "NEW ACCOUNT",
         title = "Create user",
-        subtitle = "Set up an operational account and its access level.",
+        subtitle = "Set up an account and assign its role.",
         confirmLabel = "Create user",
         confirmEnabled = username.isNotBlank() && password.length >= 8,
         onDismiss = onDismiss,
@@ -344,6 +343,7 @@ fun CreateVehicleDialog(
     onDismiss: () -> Unit,
     onCreate: (VehicleRequest) -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     var plate by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("") }
@@ -351,7 +351,7 @@ fun CreateVehicleDialog(
     AdminFormDialog(
         eyebrow = "FLEET",
         title = "Add vehicle",
-        subtitle = "Register a vehicle so it can be assigned to operational work.",
+        subtitle = "Register a vehicle so it can be assigned to deliveries.",
         confirmLabel = "Add vehicle",
         confirmEnabled = plate.isNotBlank() && model.isNotBlank() && type.isNotBlank(),
         onDismiss = onDismiss,
@@ -361,24 +361,24 @@ fun CreateVehicleDialog(
             value = plate,
             onValueChange = { plate = it.uppercase() },
             label = "Plate number",
-            placeholder = "e.g. B 1234 FLOW"
+            placeholder = "e.g. B 9104 FLW"
         )
         AdminFormField(
             value = model,
             onValueChange = { model = it },
             label = "Model",
-            placeholder = "e.g. Toyota Innova"
+            placeholder = "e.g. Isuzu Elf NMR 71"
         )
         AdminFormField(
             value = type,
             onValueChange = { type = it },
             label = "Vehicle type",
-            placeholder = "e.g. MPV"
+            placeholder = "e.g. TRUCK"
         )
-        Surface(color = SoftGreen.copy(alpha = 0.6f), shape = RoundedCornerShape(14.dp)) {
+        Surface(color = colors.apricot, shape = RoundedCornerShape(14.dp)) {
             Text(
-                text = "The vehicle starts as AVAILABLE and becomes ON TRIP when assigned to active work.",
-                color = FlowGreenDark,
+                text = "New vehicles start as available and switch to on trip when assigned.",
+                color = colors.coralInk,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.padding(12.dp)
@@ -406,7 +406,7 @@ fun CreateTripDialog(
     AdminFormDialog(
         eyebrow = "DISPATCH",
         title = "Create trip",
-        subtitle = "Build a route, then assign an available driver and vehicle.",
+        subtitle = "Enter the pickup and drop-off points, then assign a driver and vehicle.",
         confirmLabel = "Create trip",
         confirmEnabled = origin.isNotBlank() &&
             destination.isNotBlank() &&
@@ -454,7 +454,7 @@ fun CreateTripDialog(
         availableDrivers.forEach { item ->
             AdminChoiceRow(
                 label = item.username,
-                supporting = "Enabled driver",
+                supporting = "Active driver",
                 selected = driver == item.username,
                 onClick = { driver = item.username }
             )
@@ -464,7 +464,7 @@ fun CreateTripDialog(
             supporting = if (availableVehicles.isEmpty()) {
                 "No vehicles are currently available."
             } else {
-                "Select an AVAILABLE vehicle."
+                "Select an available vehicle."
             }
         )
         availableVehicles.forEach { item ->
@@ -485,22 +485,23 @@ fun AssignDialog(
     onDismiss: () -> Unit,
     onAssign: (String) -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     var selected by remember { mutableStateOf<String?>(trip.driverUsername.ifBlank { null }) }
     val availableDrivers = drivers.filter { it.enabled }
 
     AdminFormDialog(
         eyebrow = "ASSIGNMENT",
         title = "Assign ${trip.code}",
-        subtitle = "Choose the enabled driver who owns this work.",
+        subtitle = "Choose the driver responsible for this trip.",
         confirmLabel = "Save assignment",
         confirmEnabled = selected != null,
         onDismiss = onDismiss,
         onConfirm = { selected?.let(onAssign) }
     ) {
         Surface(
-            color = FlowSurfaceSoft,
+            color = colors.canvas,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Border)
+            border = BorderStroke(1.dp, colors.border)
         ) {
             Column(
                 modifier = Modifier.padding(13.dp),
@@ -508,13 +509,13 @@ fun AssignDialog(
             ) {
                 Text(
                     text = "${trip.origin} → ${trip.destination}",
-                    color = FlowInk,
+                    color = colors.ink,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "${trip.vehiclePlate} · ${trip.status.replace('_', ' ')}",
-                    color = Muted,
+                    color = colors.muted,
                     fontSize = 11.sp
                 )
             }
@@ -528,7 +529,7 @@ fun AssignDialog(
         availableDrivers.forEach { driver ->
             AdminChoiceRow(
                 label = driver.username,
-                supporting = "Enabled driver",
+                supporting = "Active driver",
                 selected = selected == driver.username,
                 onClick = { selected = driver.username }
             )
@@ -536,8 +537,8 @@ fun AssignDialog(
 
         if (availableDrivers.isEmpty()) {
             Text(
-                text = "There are no enabled drivers available for assignment.",
-                color = Muted,
+                text = "There are no active drivers available for assignment.",
+                color = colors.muted,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             )

@@ -59,7 +59,7 @@ function LocationSearchField({
       }
     } catch (err) {
       setSearchError(
-        err instanceof Error ? err.message : 'Unable to reach OpenStreetMap search.'
+        err instanceof Error ? err.message : 'Unable to reach address search. Try again shortly.'
       );
     } finally {
       setSearching(false);
@@ -93,6 +93,12 @@ function LocationSearchField({
             if (results.length > 0) setResults([]);
             if (searchError) setSearchError(null);
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !coords && value.trim().length >= 2) {
+              e.preventDefault();
+              void handleSearch();
+            }
+          }}
           placeholder={placeholder}
           className="diorama-control min-w-0 flex-1 border border-diorama-border bg-diorama-canvas px-3 py-2 text-sm text-diorama-ink"
         />
@@ -107,7 +113,7 @@ function LocationSearchField({
           ) : (
             <Search className="h-3.5 w-3.5 text-diorama-coral-ink" />
           )}
-          Pin
+          Search
         </button>
       </div>
 

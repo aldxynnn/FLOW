@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,6 +57,7 @@ fun TripDetailScreen(
     issueSubmitting: Boolean = false,
     podSuccessTick: Int = 0,
     issueSuccessTick: Int = 0,
+    initialAction: String? = null,
     podImageCompressor: PodImageCompressor,
     onBack: () -> Unit,
     onStart: () -> Unit,
@@ -151,6 +153,22 @@ fun TripDetailScreen(
     val canReportIssue = role == "DRIVER" &&
         (trip.status == "ASSIGNED" || trip.status == "IN_PROGRESS")
 
+    LaunchedEffect(trip.id, initialAction, canSubmitPod, canReportIssue) {
+        when (initialAction) {
+            "pod" -> if (canSubmitPod) showPodSheet = true
+            "issue" -> if (canReportIssue) showIssueSheet = true
+        }
+    }
+
+    val effectiveDistanceMeters = remember(route?.totalDistanceMeters, locations) {
+        val reported = route?.totalDistanceMeters
+        if (reported != null && reported > 0.0) {
+            reported
+        } else {
+            computeLocationsDistanceMeters(locations)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -171,13 +189,13 @@ fun TripDetailScreen(
         TripMapCard(
             trip = trip,
             locations = locations,
-            totalDistanceMeters = route?.totalDistanceMeters
+            totalDistanceMeters = effectiveDistanceMeters
         )
 
         TripStatusDetailsCard(
             trip = trip,
             role = role,
-            route = route,
+            distanceMeters = effectiveDistanceMeters,
             pendingOfflineCount = pendingOfflineCount
         )
 
@@ -295,8 +313,15 @@ private fun TripDetailTopBar(
             onClick = onBack,
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
         ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = null,
+                tint = colors.inkSoft,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(5.dp))
             Text(
-                text = "← Back",
+                text = "Back",
                 color = colors.inkSoft,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
@@ -384,7 +409,7 @@ private fun TripDetailHeaderCard(trip: Trip, role: String) {
 private fun TripStatusDetailsCard(
     trip: Trip,
     role: String,
-    route: TripRoute?,
+    distanceMeters: Double?,
     pendingOfflineCount: Int
 ) {
     val colors = FlowThemeTokens.colors
@@ -443,7 +468,7 @@ private fun TripStatusDetailsCard(
             TripDetailInfoDivider()
             TripDetailInfoLine(
                 label = "Distance",
-                value = route?.totalDistanceMeters?.let(::formatTripDistance) ?: "—"
+                value = distanceMeters?.takeIf { it > 0.0 }?.let(::formatTripDistance) ?: "—"
             )
             TripDetailInfoDivider()
             TripDetailInfoLine(
@@ -535,6 +560,27 @@ private fun formatTripDistance(meters: Double): String = if (meters >= 1000.0) {
     String.format(Locale.US, "%.2f km", meters / 1000.0)
 } else {
     String.format(Locale.US, "%.0f m", meters)
+}
+
+private fun computeLocationsDistanceMeters(locations: List<TripLocation>): Double? {
+    if (locations.size < 2) return null
+    val ordered = locations.sortedBy { it.recordedAt }
+    var sum = 0.0
+    for (i in 1 until ordered.size) {
+        val a = ordered[i - 1]
+        val b = ordered[i]
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(b.latitude - a.latitude)
+        val dLng = Math.toRadians(b.longitude - a.longitude)
+        val sinLat = kotlin.math.sin(dLat / 2)
+        val sinLng = kotlin.math.sin(dLng / 2)
+        val h = sinLat * sinLat +
+            kotlin.math.cos(Math.toRadians(a.latitude)) *
+            kotlin.math.cos(Math.toRadians(b.latitude)) *
+            sinLng * sinLng
+        sum += r * 2 * kotlin.math.atan2(kotlin.math.sqrt(h), kotlin.math.sqrt(1.0 - h))
+    }
+    return sum.takeIf { it > 0.0 }
 }
 
 @Composable

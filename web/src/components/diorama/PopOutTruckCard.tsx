@@ -193,9 +193,10 @@ export function PopOutTruckCard({
 
           {showFormula && (
             <div className="diorama-control mt-2.5 border border-diorama-divider bg-diorama-canvas px-2.5 py-2 text-xs leading-relaxed text-diorama-ink-soft">
-              <strong className="font-bold text-diorama-ink">Haversine formula:</strong>{' '}
-              <span className="diorama-mono">(A→B − GPS→B) ÷ A→B</span>. Requires pinned Origin
-              (A) &amp; Destination (B) coordinates plus a live driver GPS ping.
+              <strong className="font-bold text-diorama-ink">How it works:</strong>{' '}
+              <span className="diorama-mono">(A→B − GPS→B) ÷ A→B</span>. Compares straight-line
+              distance remaining from the latest vehicle GPS ping against total pinned route
+              distance.
             </div>
           )}
         </div>

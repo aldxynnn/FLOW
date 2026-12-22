@@ -16,31 +16,31 @@ const STAGES: WorkflowStage[] = [
     code: '01',
     label: 'Dispatch',
     title: 'Pin real pickup & drop-off locations',
-    detail: 'Search coordinates via Nominatim or pick a saved hub so distance and map pins stay exact.',
+    detail: 'Search any address or pick a saved warehouse hub so routes and distances stay exact.',
     icon: MapPin
   },
   {
     id: 'driver',
     code: '02',
     label: 'Driver GPS',
-    title: 'Offline-first Android companion',
-    detail: 'Drivers launch Google Maps, stream live GPS, and queue updates locally if signal drops.',
+    title: 'Live driver tracking on the road',
+    detail: 'Drivers open turn-by-turn maps, stream live GPS, and stay synced even when signal drops.',
     icon: Smartphone
   },
   {
     id: 'geofence',
     code: '03',
     label: 'Geofences',
-    title: 'PostGIS warehouse zone alerts',
-    detail: 'Draw polygon zones directly on the 3D/2D map to log automatic vehicle entry, exit, and dwell time.',
+    title: 'Warehouse geofence alerts',
+    detail: 'Draw warehouse zones directly on the map to automatically log vehicle arrival, departure, and dwell time.',
     icon: Pentagon
   },
   {
     id: 'pod',
     code: '04',
     label: 'Verified POD',
-    title: 'Proof of delivery & SHA-256 audit',
-    detail: 'Capture recipient sign-off with photos, share customer tracking links, and verify the audit hash chain.',
+    title: 'Proof of delivery & audit trail',
+    detail: 'Capture recipient sign-off with photos, share live customer tracking links, and verify every record.',
     icon: CheckCircle2
   }
 ];
@@ -78,7 +78,7 @@ export function IsometricCorridorStage() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="diorama-mono text-xs font-bold uppercase tracking-wider text-diorama-muted">
-            Interactive corridor architecture
+            Delivery workflow
           </div>
           <div className="diorama-mono rounded-full border border-diorama-border bg-diorama-surface px-2.5 py-0.5 text-xs font-bold text-diorama-ink">
             {activeStage.code} · {activeStage.label}

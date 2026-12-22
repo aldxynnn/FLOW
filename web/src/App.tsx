@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMe } from './api/auth';
 import { ApiClientError } from './api/client';
@@ -68,7 +68,13 @@ function AuthenticatedWorkspace() {
         }
       >
         <ErrorBoundary key={activeView} onReset={handleRefreshAll}>
-          {activeView === 'overview' && <OverviewPage />}
+          {activeView === 'overview' && (
+            <OverviewPage
+              onOpenQuickDispatch={
+                canQuickDispatch ? () => setQuickDispatchOpen(true) : undefined
+              }
+            />
+          )}
           {activeView === 'trips' && <TripsPage />}
           {activeView === 'vehicles' && <VehiclesPage />}
           {activeView === 'reports' && <ReportsPage />}
@@ -99,6 +105,16 @@ export function App() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
+
+  const queryClient = useQueryClient();
+  const prevAccessTokenRef = useRef<string | null>(accessToken);
+
+  useEffect(() => {
+    if (prevAccessTokenRef.current && !accessToken) {
+      queryClient.clear();
+    }
+    prevAccessTokenRef.current = accessToken;
+  }, [accessToken, queryClient]);
 
   useEffect(() => {
     const onPopState = () => {

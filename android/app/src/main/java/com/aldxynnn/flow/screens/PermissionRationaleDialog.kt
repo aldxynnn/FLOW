@@ -7,15 +7,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.Muted
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 fun PermissionRationaleDialog(
@@ -26,6 +21,7 @@ fun PermissionRationaleDialog(
     onOpenLocationSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     val title = when {
         gpsDisabled -> "Enable Device GPS"
         permanentlyDenied -> "Location & Notification Permissions Required"
@@ -36,19 +32,19 @@ fun PermissionRationaleDialog(
         gpsDisabled ->
             "Device GPS is currently turned off. Enable location services so FLOW can record accurate delivery routes."
         permanentlyDenied ->
-            "Location or notification permission was permanently denied. Open App Settings and enable Precise Location and Notifications so trip tracking stays active on Android 13–15+."
+            "Location or notification permission was denied. Open App Settings and enable Precise Location and Notifications so trip tracking keeps running reliably."
         else ->
-            "FLOW requires Precise Location and a persistent notification so GPS tracking keeps working while the screen is locked or the app is in the background during an active trip."
+            "FLOW needs Precise Location and notifications so GPS tracking keeps working while your screen is locked or the app is in the background during an active trip."
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = FlowSurface,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = colors.surface,
         title = {
             Text(
                 text = title,
-                color = FlowInk,
+                color = colors.ink,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -56,7 +52,7 @@ fun PermissionRationaleDialog(
         text = {
             Text(
                 text = body,
-                color = FlowInkSoft,
+                color = colors.inkSoft,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
             )
@@ -71,10 +67,10 @@ fun PermissionRationaleDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White
+                    containerColor = colors.primaryActionBg,
+                    contentColor = colors.primaryActionInk
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(999.dp)
             ) {
                 Text(
                     text = when {
@@ -82,7 +78,7 @@ fun PermissionRationaleDialog(
                         permanentlyDenied -> "Open App Settings"
                         else -> "Allow Now"
                     },
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         },
@@ -90,8 +86,8 @@ fun PermissionRationaleDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     text = "Later",
-                    color = Muted,
-                    fontWeight = FontWeight.Medium
+                    color = colors.muted,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }

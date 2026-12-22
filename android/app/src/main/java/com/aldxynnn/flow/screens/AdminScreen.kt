@@ -14,7 +14,7 @@ import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.UserSummary
 import com.aldxynnn.flow.core.network.Vehicle
 import com.aldxynnn.flow.core.network.VehicleRequest
-import com.aldxynnn.flow.ui.FlowBackground
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 fun AdminScreen(
@@ -31,6 +31,7 @@ fun AdminScreen(
     onAssign: (Trip, String) -> Unit,
     onRefresh: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     var tab by remember { mutableIntStateOf(0) }
     var createUser by remember { mutableStateOf(false) }
     var createVehicle by remember { mutableStateOf(false) }
@@ -40,8 +41,9 @@ fun AdminScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowBackground),
-        contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 28.dp),
+            .background(colors.canvas)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {

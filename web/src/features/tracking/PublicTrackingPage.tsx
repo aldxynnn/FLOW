@@ -267,7 +267,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
           Loading shipment map…
         </div>
       )}
-      <div className="diorama-float absolute bottom-3 left-3 z-10 inline-flex items-center rounded-full p-1 text-xs">
+      <div className="diorama-float absolute left-3 top-3 z-10 inline-flex items-center rounded-full p-1 text-xs">
         <button
           type="button"
           onClick={() => handleToggle3D(false)}
@@ -351,7 +351,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
       );
       return `Measured by GPS distance: ${formatDistance(remaining)} left of ${formatDistance(total)} corridor`;
     }
-    return 'Estimated from live GPS updates & current ETA (origin/destination coordinates not pinned)';
+    return 'Estimated from live GPS updates and current ETA.';
   })();
 
   return (
@@ -397,7 +397,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
             <p className="mx-auto mt-1.5 max-w-md text-xs text-diorama-muted">
               {errorStatus === 410
                 ? 'This customer tracking link has passed its expiration window. Please contact your logistics coordinator for an updated link.'
-                : 'We could not verify this shipment tracking token. Check that you opened the complete link.'}
+                : 'We could not find this shipment tracking link. Check that you opened the full URL.'}
             </p>
           </div>
         )}

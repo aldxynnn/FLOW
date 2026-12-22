@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   FileBarChart2,
   Map as MapIcon,
@@ -12,6 +13,7 @@ import {
   Users,
   X
 } from 'lucide-react';
+import type { TripResponse } from '../../api/types';
 import {
   canCreateTrip,
   canDispatch,
@@ -31,7 +33,7 @@ interface CommandPaletteModalProps {
 
 interface CommandItem {
   id: string;
-  group: 'Navigate' | 'Actions';
+  group: 'Navigate' | 'Actions' | 'Active Trips';
   label: string;
   hint: string;
   icon: typeof MapIcon;
@@ -43,9 +45,11 @@ export function CommandPaletteModal({
   onClose,
   onOpenQuickDispatch
 }: CommandPaletteModalProps) {
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const setActiveView = useOpsStore((s) => s.setActiveView);
   const setGeofenceDrawerOpen = useOpsStore((s) => s.setGeofenceDrawerOpen);
+  const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -83,7 +87,7 @@ export function CommandPaletteModal({
       items.push(nav('reports', 'Reports', 'Filter trips and export CSV', FileBarChart2));
     }
     if (canViewAuditLogs(user?.role)) {
-      items.push(nav('audit', 'Audit Log', 'Verify SHA-256 tamper-evident ledger', ShieldCheck));
+      items.push(nav('audit', 'Audit Log', 'Review activity history and verify integrity', ShieldCheck));
     }
     if (canManageUsers(user?.role)) {
       items.push(nav('users', 'People', 'Manage operator and driver accounts', Users));
@@ -95,7 +99,7 @@ export function CommandPaletteModal({
         id: 'act-geofences',
         group: 'Actions',
         label: 'Open Geofence Manager',
-        hint: 'Inspect or draw warehouse PostGIS polygons',
+        hint: 'Inspect or draw warehouse geofence zones',
         icon: Pentagon,
         onSelect: () => {
           setActiveView('overview');
@@ -119,8 +123,38 @@ export function CommandPaletteModal({
       });
     }
 
+    const cachedTrips = open
+      ? queryClient.getQueryData<TripResponse[]>(['trips']) ?? []
+      : [];
+    const activeTrips = cachedTrips
+      .filter((t) => t.status === 'IN_PROGRESS' || t.status === 'ASSIGNED')
+      .slice(0, 5);
+    for (const trip of activeTrips) {
+      items.push({
+        id: `trip-${trip.id}`,
+        group: 'Active Trips',
+        label: `${trip.code} · ${trip.vehiclePlate}`,
+        hint: `${trip.origin} → ${trip.destination}`,
+        icon: Route,
+        onSelect: () => {
+          setActiveView('trips');
+          openTripDrawer(trip.id, 'route');
+          onClose();
+        }
+      });
+    }
+
     return items;
-  }, [user?.role, setActiveView, setGeofenceDrawerOpen, onClose, onOpenQuickDispatch]);
+  }, [
+    open,
+    queryClient,
+    user?.role,
+    setActiveView,
+    setGeofenceDrawerOpen,
+    openTripDrawer,
+    onClose,
+    onOpenQuickDispatch
+  ]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -11,6 +11,7 @@ import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { formatShortDateTime, formatTimestamp } from '../../lib/format';
 import { computeTripGeoStats } from '../../lib/gps';
 import { canCreateTrip, canDispatch } from '../../lib/rbac';
+import { isTrackingTokenUsable } from '../../lib/tracking';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { CreateTripModal } from './CreateTripModal';
@@ -26,6 +27,7 @@ export function TripsPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | TripStatus>('ALL');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export function TripsPage() {
       void queryClient.invalidateQueries({ queryKey: ['trips'] });
       void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
+      setConfirmCancelId(null);
       addToast(`Cancelled ${updated.code}`, 'warning');
     },
     onError: (err: Error) => addToast(err.message || 'Cancel failed', 'error')
@@ -88,7 +91,7 @@ export function TripsPage() {
 
   const handleOpenCustomerView = async (trip: TripResponse) => {
     try {
-      let token = trip.trackingToken;
+      let token = isTrackingTokenUsable(trip) ? trip.trackingToken : null;
       if (!token) {
         const updated = await issueTripTrackingToken(trip.id);
         token = updated.trackingToken;
@@ -114,7 +117,7 @@ export function TripsPage() {
             Trips
           </h1>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Create trips with pinned A→B coordinates, reassign drivers, inspect GPS playback, and share customer tracking links.
+            Dispatch trips, reassign drivers, inspect GPS playback, and share customer tracking links.
           </p>
         </div>
 
@@ -314,18 +317,38 @@ export function TripsPage() {
                                     </option>
                                   ))}
                               </select>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  cancelMutation.mutate({
-                                    id: trip.id,
-                                    reason: 'Cancelled from Web Console'
-                                  })
-                                }
-                                className="diorama-control border border-diorama-danger/30 bg-diorama-danger-soft px-2.5 py-1 font-bold text-diorama-danger hover:opacity-90"
-                              >
-                                Cancel
-                              </button>
+                              {confirmCancelId === trip.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={cancelMutation.isPending}
+                                    onClick={() =>
+                                      cancelMutation.mutate({
+                                        id: trip.id,
+                                        reason: 'Cancelled from Web Console'
+                                      })
+                                    }
+                                    className="diorama-control bg-diorama-danger px-2.5 py-1 font-bold text-diorama-surface hover:opacity-90 disabled:opacity-50"
+                                  >
+                                    Confirm
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmCancelId(null)}
+                                    className="diorama-control border border-diorama-border bg-diorama-surface px-2 py-1 font-semibold text-diorama-muted hover:text-diorama-ink"
+                                  >
+                                    Keep
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmCancelId(trip.id)}
+                                  className="diorama-control border border-diorama-danger/30 bg-diorama-danger-soft px-2.5 py-1 font-bold text-diorama-danger hover:opacity-90"
+                                >
+                                  Cancel
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>

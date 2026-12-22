@@ -62,6 +62,8 @@ fun DashboardScreen(
     onCycleNightCabMode: () -> Unit = {},
     onRefresh: () -> Unit,
     onOpenTrip: (Trip) -> Unit,
+    onOpenTripAction: (Trip, String) -> Unit = { trip, _ -> onOpenTrip(trip) },
+    onOpenTripsTab: () -> Unit = {},
     onStartTrip: (Trip) -> Unit = {},
     onCompleteTrip: (Trip) -> Unit = {},
     onDismissMessage: () -> Unit
@@ -70,17 +72,26 @@ fun DashboardScreen(
     val role = session?.role.orEmpty()
 
     // Lightweight Native Driver Cockpit (zero WebView / zero 3D map overhead)
+    // Shows ONLY active (IN_PROGRESS) and newly assigned (ASSIGNED) trips on Home — completed history lives in Trips.
     if (role == "DRIVER") {
-        var activeDeckTrip by remember(trips) {
+        val dashboardTrips = remember(trips) {
+            trips.filter { it.status == "IN_PROGRESS" || it.status == "ASSIGNED" }
+        }
+        val completedTripCount = remember(trips) {
+            trips.count { it.status == "COMPLETED" }
+        }
+        var activeDeckTrip by remember(dashboardTrips) {
             mutableStateOf(
-                trips.firstOrNull { it.status == "IN_PROGRESS" } ?: trips.firstOrNull()
+                dashboardTrips.firstOrNull { it.status == "IN_PROGRESS" }
+                    ?: dashboardTrips.firstOrNull()
             )
         }
-        val activeTripCount = trips.count { it.status == "IN_PROGRESS" }
-        val assignedTripCount = trips.count { it.status == "ASSIGNED" }
+        val activeTripCount = dashboardTrips.count { it.status == "IN_PROGRESS" }
+        val assignedTripCount = dashboardTrips.count { it.status == "ASSIGNED" }
         val latestPoint = activeDeckTrip?.let { tripLocations[it.id]?.lastOrNull() }
-        val gpsLat = latestPoint?.latitude ?: activeDeckTrip?.latitude
-        val gpsLng = latestPoint?.longitude ?: activeDeckTrip?.longitude
+        val showLiveGpsCoords = activeDeckTrip?.status == "IN_PROGRESS"
+        val gpsLat = if (showLiveGpsCoords) latestPoint?.latitude ?: activeDeckTrip?.latitude else null
+        val gpsLng = if (showLiveGpsCoords) latestPoint?.longitude ?: activeDeckTrip?.longitude else null
 
         Column(
             modifier = Modifier
@@ -91,7 +102,7 @@ fun DashboardScreen(
                 .padding(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top bar: Offline FIFO Capsule + Refresh
+            // Top bar: Offline Sync Capsule + Refresh
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -101,7 +112,7 @@ fun DashboardScreen(
             ) {
                 DynamicIslandFifoCapsule(
                     pendingOfflineCount = pendingOfflineCount,
-                    deckSize = trips.size,
+                    deckSize = dashboardTrips.size,
                     nightCabMode = nightCabMode,
                     onCycleNightCabMode = onCycleNightCabMode,
                     modifier = Modifier.weight(1f)
@@ -233,12 +244,16 @@ fun DashboardScreen(
                 }
             }
 
-            // Swipeable Cargo Diorama Trip Deck (with Google Maps button, POD, Issue, Hold-to-Start/Complete)
+            // Swipeable Active & Assigned Trip Deck (completed deliveries stay archived in Trips tab)
             DriverWalletCardDeck(
-                trips = trips,
+                trips = dashboardTrips,
+                completedTripCount = completedTripCount,
                 safetyState = safetyState,
                 actionLoading = actionLoading,
                 onOpenTrip = onOpenTrip,
+                onOpenPod = { onOpenTripAction(it, "pod") },
+                onOpenIssue = { onOpenTripAction(it, "issue") },
+                onOpenTripsTab = onOpenTripsTab,
                 onStartTrip = onStartTrip,
                 onCompleteTrip = onCompleteTrip,
                 onActiveTripChanged = { activeDeckTrip = it }
@@ -304,20 +319,54 @@ fun DashboardScreen(
             OperationsPulseCard(trips)
         }
 
+        val operationalTrips = trips
+            .filter { it.status == "IN_PROGRESS" || it.status == "ASSIGNED" }
+            .sortedBy { if (it.status == "IN_PROGRESS") 0 else 1 }
+
         item {
             DashboardSectionTitle(
-                title = "Recent trips",
-                subtitle = "Tap a trip to view status and details"
+                title = "Active & assigned trips",
+                subtitle = "Completed trips remain archived in the Trips tab"
             )
         }
 
-        items(trips.take(6), key = { it.id }) { trip ->
+        items(operationalTrips.take(6), key = { it.id }) { trip ->
             DashboardTripRow(trip = trip, onOpenTrip = onOpenTrip)
         }
 
-        if (trips.isEmpty()) {
+        if (operationalTrips.isEmpty()) {
             item {
-                EmptyState(role)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, colors.border)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "ALL CLEAR",
+                            color = colors.mintInk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        )
+                        Text(
+                            text = "No active deliveries right now",
+                            color = colors.ink,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "New assignments appear here automatically. Open Trips to view completed history.",
+                            color = colors.muted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
             }
         }
 

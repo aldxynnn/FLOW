@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   Crosshair,
@@ -36,6 +36,7 @@ export function GeofenceManagerDrawer() {
   const removeGeofence = useOpsStore((s) => s.removeGeofence);
   const focusMapOn = useOpsStore((s) => s.focusMapOn);
   const addToast = useOpsStore((s) => s.addToast);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, active }: { id: number; active: boolean }) =>
@@ -55,6 +56,7 @@ export function GeofenceManagerDrawer() {
     mutationFn: (id: number) => deleteGeofence(id),
     onSuccess: (_data, id) => {
       removeGeofence(id);
+      setConfirmDeleteId(null);
       addToast('Geofence deleted', 'info');
     },
     onError: (err: Error) =>
@@ -62,7 +64,10 @@ export function GeofenceManagerDrawer() {
   });
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmDeleteId(null);
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
@@ -190,16 +195,36 @@ export function GeofenceManagerDrawer() {
                           >
                             <Power className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            title="Delete geofence"
-                            aria-label={`Delete ${gf.name}`}
-                            disabled={deleteMutation.isPending}
-                            onClick={() => deleteMutation.mutate(gf.id)}
-                            className="diorama-control border border-diorama-border bg-diorama-surface p-1.5 text-diorama-muted hover:border-diorama-danger hover:text-diorama-danger"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {confirmDeleteId === gf.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={deleteMutation.isPending}
+                                onClick={() => deleteMutation.mutate(gf.id)}
+                                className="diorama-control bg-diorama-danger px-2 py-1 text-xs font-bold text-diorama-surface hover:opacity-90 disabled:opacity-50"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="diorama-control border border-diorama-border bg-diorama-surface px-2 py-1 text-xs font-semibold text-diorama-muted hover:text-diorama-ink"
+                              >
+                                Keep
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Delete geofence"
+                              aria-label={`Delete ${gf.name}`}
+                              disabled={deleteMutation.isPending}
+                              onClick={() => setConfirmDeleteId(gf.id)}
+                              className="diorama-control border border-diorama-border bg-diorama-surface p-1.5 text-diorama-muted hover:border-diorama-danger hover:text-diorama-danger"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -215,8 +240,8 @@ export function GeofenceManagerDrawer() {
             </h3>
             {geofenceEvents.length === 0 ? (
               <div className="diorama-tile border border-dashed border-diorama-border p-4 text-center text-xs text-diorama-muted">
-                No geofence crossings recorded yet. Stream GPS telemetry from the Android
-                driver app to observe live ENTER/EXIT events.
+                No zone crossings recorded yet. Entry and exit logs appear automatically as
+                vehicles cross active zones.
               </div>
             ) : (
               <div className="space-y-2">

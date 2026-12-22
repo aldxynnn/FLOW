@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Navigation, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Navigation,
+  Plus,
+  RefreshCw,
+  Route,
+  ShieldCheck
+} from 'lucide-react';
 import { getDashboardSummary } from '../../api/dashboard';
 import { listDriverSafetyScores } from '../../api/drivers';
 import {
@@ -23,26 +31,23 @@ import {
   formatDistance,
   getGpsSignalStatus
 } from '../../lib/gps';
-import { canDispatch } from '../../lib/rbac';
+import { canCreateTrip, canDispatch } from '../../lib/rbac';
+import { isTrackingTokenUsable } from '../../lib/tracking';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { TripDetailDrawer } from '../trips/TripDetailDrawer';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 
-function isTrackingTokenUsable(trip: TripResponse): boolean {
-  if (!trip.trackingToken) return false;
-  if (!trip.trackingTokenExpiresAt) return true;
-  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
-  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
+interface OverviewPageProps {
+  onOpenQuickDispatch?: () => void;
 }
 
-export function OverviewPage() {
+export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const setActiveView = useOpsStore((s) => s.setActiveView);
-  const selectedTripId = useOpsStore((s) => s.selectedTripId);
   const geofences = useOpsStore((s) => s.geofences);
   const setGeofences = useOpsStore((s) => s.setGeofences);
   const upsertGeofence = useOpsStore((s) => s.upsertGeofence);
@@ -56,6 +61,7 @@ export function OverviewPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [focusedTripId, setFocusedTripId] = useState<number | null>(null);
   const dispatchEnabled = canDispatch(user?.role);
+  const createAllowed = canCreateTrip(user?.role);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 15_000);
@@ -151,6 +157,11 @@ export function OverviewPage() {
     setFocusedTripId(trip.id);
     if (typeof trip.latitude === 'number' && typeof trip.longitude === 'number') {
       focusMapOn(trip.latitude, trip.longitude, trip.code, 14.2);
+    } else if (
+      typeof trip.originLatitude === 'number' &&
+      typeof trip.originLongitude === 'number'
+    ) {
+      focusMapOn(trip.originLatitude, trip.originLongitude, trip.code, 13.4);
     }
   };
 
@@ -163,6 +174,18 @@ export function OverviewPage() {
     () => trips.filter((t) => t && t.status === 'IN_PROGRESS'),
     [trips]
   );
+  const assignedTrips = useMemo(
+    () => trips.filter((t) => t && t.status === 'ASSIGNED'),
+    [trips]
+  );
+  const operationalTrips = useMemo(
+    () => [...activeTrips, ...assignedTrips],
+    [activeTrips, assignedTrips]
+  );
+  const completedCount = useMemo(
+    () => summary?.completedTrips ?? trips.filter((t) => t && t.status === 'COMPLETED').length,
+    [summary?.completedTrips, trips]
+  );
   const vehicles = useMemo(
     () => (Array.isArray(vehiclesQuery.data) ? vehiclesQuery.data : []),
     [vehiclesQuery.data]
@@ -172,13 +195,14 @@ export function OverviewPage() {
     [safetyQuery.data]
   );
 
+  // Dashboard Overview ONLY focuses active (IN_PROGRESS) or queued (ASSIGNED) trips — never COMPLETED/CANCELLED.
   const featuredTrip = useMemo(() => {
     if (focusedTripId !== null) {
-      const found = activeTrips.find((t) => t.id === focusedTripId);
+      const found = operationalTrips.find((t) => t.id === focusedTripId);
       if (found) return found;
     }
-    return activeTrips[0] ?? trips[0] ?? null;
-  }, [activeTrips, trips, focusedTripId]);
+    return activeTrips[0] ?? assignedTrips[0] ?? null;
+  }, [activeTrips, assignedTrips, operationalTrips, focusedTripId]);
 
   const featuredVehicle = useMemo(
     () => vehicles.find((v) => v.plateNumber === featuredTrip?.vehiclePlate),
@@ -193,12 +217,16 @@ export function OverviewPage() {
   const featuredRouteQuery = useQuery({
     queryKey: ['trip', featuredTrip?.id, 'route'],
     queryFn: () => getTripRoute(featuredTrip!.id),
-    enabled: typeof featuredTrip?.id === 'number'
+    enabled:
+      typeof featuredTrip?.id === 'number' && featuredTrip.status === 'IN_PROGRESS'
   });
 
   const featuredRouteCoords = useMemo(
-    () => featuredRouteQuery.data?.coordinates ?? [],
-    [featuredRouteQuery.data]
+    () =>
+      featuredTrip?.status === 'IN_PROGRESS'
+        ? featuredRouteQuery.data?.coordinates ?? []
+        : [],
+    [featuredRouteQuery.data, featuredTrip?.status]
   );
 
   const hasLoadError = summaryQuery.isError || tripsQuery.isError;
@@ -311,13 +339,7 @@ export function OverviewPage() {
       </section>
 
       {/* Primary Spatial Stage: Dominant 3D/2D Fleet Map + Docked 360px Mission Inspector */}
-      <section
-        className={
-          featuredTrip
-            ? 'grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]'
-            : 'grid gap-5'
-        }
-      >
+      <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-3">
           {featuredTrip && (
             <CorridorDioramaRibbon
@@ -332,11 +354,9 @@ export function OverviewPage() {
                   : 'Assigned'
               }
               etaLabel={
-                featuredTrip.status === 'COMPLETED'
-                  ? 'Delivered'
-                  : featuredTrip.etaMinutes > 0
-                    ? `ETA ${featuredTrip.etaMinutes}m`
-                    : featuredTrip.status.replace('_', ' ')
+                featuredTrip.etaMinutes > 0
+                  ? `ETA ${featuredTrip.etaMinutes}m`
+                  : featuredTrip.status.replace('_', ' ')
               }
               vehiclePlate={featuredTrip.vehiclePlate}
               speedLabel={
@@ -353,13 +373,13 @@ export function OverviewPage() {
           )}
 
           <LiveTrackingMap
-            trips={trips}
+            trips={operationalTrips}
             geofences={geofences}
             drawingGeofenceMode={drawingGeofenceMode}
             onSaveDrawnGeofence={handleSaveDrawnGeofence}
             onCancelDrawing={() => setDrawingGeofenceMode(false)}
             mapFocusTarget={mapFocusTarget}
-            selectedTripId={featuredTrip?.id ?? selectedTripId}
+            selectedTripId={featuredTrip?.id ?? null}
             selectedTripCoordinates={featuredRouteCoords}
             onSelectTrip={(tripId) => {
               setFocusedTripId(tripId);
@@ -369,8 +389,8 @@ export function OverviewPage() {
           />
         </div>
 
-        {featuredTrip && (
-          <div className="min-w-0">
+        <div className="min-w-0">
+          {featuredTrip ? (
             <PopOutTruckCard
               trip={featuredTrip}
               vehicleModel={featuredVehicle?.model}
@@ -379,14 +399,98 @@ export function OverviewPage() {
               distanceLabel={featuredDistance.label}
               distanceCaption={featuredDistance.caption}
               nowMs={nowMs}
-              activeTrips={activeTrips}
+              activeTrips={operationalTrips}
               onSelectTrip={handleFocusTrip}
               onInspectPod={() => openTripDrawer(featuredTrip.id, 'pod')}
               onInspectRoute={() => openTripDrawer(featuredTrip.id, 'route')}
               onShareLive={() => void handleOpenCustomerView(featuredTrip)}
             />
-          </div>
-        )}
+          ) : (
+            <article
+              data-testid="overview-standby-card"
+              className="diorama-card flex h-full flex-col justify-between overflow-hidden"
+            >
+              <div className="bg-diorama-ink px-5 py-4 text-diorama-surface">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="diorama-control flex h-10 w-10 shrink-0 items-center justify-center bg-diorama-rail-surface text-diorama-mint">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-extrabold tracking-tight text-diorama-surface">
+                        Fleet Standby
+                      </h3>
+                      <p className="diorama-mono text-xs text-diorama-rail-muted">
+                        All deliveries clear
+                      </p>
+                    </div>
+                  </div>
+                  <span className="diorama-mono rounded-full border border-diorama-rail-border bg-diorama-rail-surface px-2.5 py-0.5 text-xs font-bold text-diorama-mint">
+                    READY
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-1 flex-col justify-center space-y-4 p-5">
+                <div className="diorama-tile border border-diorama-divider bg-diorama-canvas p-4 text-xs">
+                  <div className="text-sm font-extrabold text-diorama-ink">
+                    No active routes on the map
+                  </div>
+                  <p className="mt-1.5 leading-relaxed text-diorama-ink-soft">
+                    Completed trips are archived in the Trips tab so your live fleet map stays
+                    focused on moving and newly assigned deliveries.
+                  </p>
+                </div>
+
+                <div className="diorama-tile grid grid-cols-2 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas py-3 text-center">
+                  <div className="px-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                      Delivered
+                    </div>
+                    <div className="diorama-mono mt-0.5 text-lg font-extrabold text-diorama-ink">
+                      {completedCount}
+                    </div>
+                  </div>
+                  <div className="px-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                      Ready Fleet
+                    </div>
+                    <div className="diorama-mono mt-0.5 text-lg font-extrabold text-diorama-ink">
+                      {summary?.availableVehicles ?? '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-diorama-divider bg-diorama-canvas/50 px-5 py-4">
+                {createAllowed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenQuickDispatch) {
+                        onOpenQuickDispatch();
+                      } else {
+                        setActiveView('trips');
+                      }
+                    }}
+                    className="diorama-dark-pill inline-flex w-full items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold hover:bg-diorama-ink-soft"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-diorama-coral" />
+                    <span>Dispatch New Trip</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveView('trips')}
+                  className="diorama-control inline-flex w-full items-center justify-center gap-1.5 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-canvas"
+                >
+                  <Route className="h-3.5 w-3.5 text-diorama-muted" />
+                  <span>View Trip History</span>
+                </button>
+              </div>
+            </article>
+          )}
+        </div>
       </section>
 
       {/* Secondary Operations Grid: Active Trips + Visual Driver Safety */}
@@ -420,12 +524,12 @@ export function OverviewPage() {
                   />
                 ))}
               </div>
-            ) : activeTrips.length === 0 ? (
+            ) : operationalTrips.length === 0 ? (
               <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
-                No trips are currently in progress. Dispatch a trip to follow it live on the map.
+                No active or queued trips right now. Dispatch a trip to follow it live on the map.
               </div>
             ) : (
-              activeTrips.map((trip) => {
+              operationalTrips.map((trip) => {
                 const isFocused = featuredTrip?.id === trip.id;
                 const geo = computeTripGeoStats(trip);
                 return (

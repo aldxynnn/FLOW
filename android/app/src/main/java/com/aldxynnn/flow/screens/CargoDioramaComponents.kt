@@ -92,9 +92,9 @@ fun DynamicIslandFifoCapsule(
     val label = if (pendingOfflineCount > 0) {
         "$pendingOfflineCount offline update${if (pendingOfflineCount == 1) "" else "s"} pending"
     } else if (deckSize > 0) {
-        "All synced · $deckSize trip${if (deckSize == 1) "" else "s"}"
+        "All synced · $deckSize active"
     } else {
-        "All synced"
+        "All synced · Ready"
     }
 
     val nightIcon = when (nightCabMode) {
@@ -305,9 +305,13 @@ fun HoldToCompleteButton(
 @Composable
 fun DriverWalletCardDeck(
     trips: List<Trip>,
+    completedTripCount: Int = 0,
     safetyState: DrivingSafetyState,
     actionLoading: Boolean,
     onOpenTrip: (Trip) -> Unit,
+    onOpenPod: (Trip) -> Unit = onOpenTrip,
+    onOpenIssue: (Trip) -> Unit = onOpenTrip,
+    onOpenTripsTab: () -> Unit = {},
     onStartTrip: (Trip) -> Unit,
     onCompleteTrip: (Trip) -> Unit,
     onActiveTripChanged: (Trip?) -> Unit,
@@ -316,13 +320,15 @@ fun DriverWalletCardDeck(
     val colors = FlowThemeTokens.colors
     val context = LocalContext.current
     val ordered = remember(trips) {
-        trips.sortedBy {
-            when (it.status) {
-                "IN_PROGRESS" -> 0
-                "ASSIGNED" -> 1
-                else -> 2
+        trips
+            .filter { it.status == "IN_PROGRESS" || it.status == "ASSIGNED" }
+            .sortedBy {
+                when (it.status) {
+                    "IN_PROGRESS" -> 0
+                    "ASSIGNED" -> 1
+                    else -> 2
+                }
             }
-        }
     }
 
     if (ordered.isEmpty()) {
@@ -336,27 +342,44 @@ fun DriverWalletCardDeck(
         ) {
             Column(
                 modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "NO ASSIGNED TRIPS",
-                    color = colors.coralInk,
+                    text = "READY FOR DISPATCH",
+                    color = colors.mintInk,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp
                 )
                 Text(
-                    text = "You're all caught up",
+                    text = "No active deliveries",
                     color = colors.ink,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "When dispatch assigns a trip, it will appear here automatically.",
+                    text = "New trip assignments from dispatch will appear here automatically.",
                     color = colors.muted,
                     fontSize = 13.sp,
                     lineHeight = 19.sp
                 )
+                if (completedTripCount > 0) {
+                    Spacer(Modifier.height(2.dp))
+                    Surface(
+                        onClick = onOpenTripsTab,
+                        color = colors.canvas,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Text(
+                            text = "View Completed Trips ($completedTripCount)",
+                            color = colors.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
             }
         }
         return
@@ -389,6 +412,7 @@ fun DriverWalletCardDeck(
             }
 
             Surface(
+                onClick = { onOpenTrip(trip) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp),
@@ -582,7 +606,7 @@ fun DriverWalletCardDeck(
                         }
 
                         Surface(
-                            onClick = { onOpenTrip(trip) },
+                            onClick = { onOpenPod(trip) },
                             modifier = Modifier.weight(1f),
                             color = colors.canvas,
                             shape = RoundedCornerShape(14.dp),
@@ -610,7 +634,7 @@ fun DriverWalletCardDeck(
                         }
 
                         Surface(
-                            onClick = { onOpenTrip(trip) },
+                            onClick = { onOpenIssue(trip) },
                             modifier = Modifier.weight(1f),
                             color = colors.canvas,
                             shape = RoundedCornerShape(14.dp),

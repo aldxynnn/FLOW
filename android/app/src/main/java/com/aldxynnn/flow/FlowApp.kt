@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.PersonOutline
@@ -305,18 +306,18 @@ private fun FlowNoticeBanner(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                TextButton(
+                IconButton(
                     onClick = {
                         visible = false
                         onDismiss()
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
-                    Text(
-                        text = "×",
-                        color = colors.muted,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Dismiss notification",
+                        tint = colors.muted,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -418,21 +419,40 @@ private fun FlowShell(
 
     val isDriverCockpit = role == "DRIVER" && activeRoute == "home"
 
+    val navigateToTopLevel: (String) -> Unit = { route ->
+        val isOnDetail = currentDestinationRoute?.startsWith("trip/") == true
+        if (isOnDetail) {
+            val popped = nav.popBackStack(nav.graph.startDestinationId, inclusive = false)
+            if (!popped) {
+                nav.popBackStack()
+            }
+            if (route != "home") {
+                nav.navigate(route) {
+                    popUpTo(nav.graph.startDestinationId) {
+                        saveState = false
+                    }
+                    launchSingleTop = true
+                    restoreState = false
+                }
+            }
+        } else if (currentDestinationRoute != route) {
+            nav.navigate(route) {
+                popUpTo(nav.graph.startDestinationId) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     Scaffold(
         containerColor = colors.canvas,
         bottomBar = {
             FlowBottomBar(
                 routes = routes,
                 active = activeRoute,
-                onNavigate = { route ->
-                    nav.navigate(route) {
-                        popUpTo(nav.graph.startDestinationId) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
+                onNavigate = navigateToTopLevel
             )
         }
     ) { padding ->
@@ -493,6 +513,10 @@ private fun FlowShell(
                             onCycleNightCabMode = onCycleNightCabMode,
                             onRefresh = vm::refreshAll,
                             onOpenTrip = { nav.navigate("trip/${it.id}") },
+                            onOpenTripAction = { trip, action ->
+                                nav.navigate("trip/${trip.id}?action=$action")
+                            },
+                            onOpenTripsTab = { navigateToTopLevel("trips") },
                             onStartTrip = vm::startTrip,
                             onCompleteTrip = vm::completeTrip,
                             onDismissMessage = {}
@@ -544,10 +568,18 @@ private fun FlowShell(
                     }
 
                     composable(
-                        "trip/{tripId}",
-                        arguments = listOf(navArgument("tripId") { type = NavType.LongType })
+                        "trip/{tripId}?action={action}",
+                        arguments = listOf(
+                            navArgument("tripId") { type = NavType.LongType },
+                            navArgument("action") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            }
+                        )
                     ) { entry ->
                         val id = entry.arguments?.getLong("tripId") ?: return@composable
+                        val initialAction = entry.arguments?.getString("action")
 
                         LaunchedEffect(id) {
                             vm.loadTripDetails(id)
@@ -587,6 +619,7 @@ private fun FlowShell(
                                 issueSubmitting = uiState.issueSubmitting,
                                 podSuccessTick = podSuccessTick,
                                 issueSuccessTick = issueSuccessTick,
+                                initialAction = initialAction,
                                 podImageCompressor = vm.podImageCompressor,
                                 onBack = { nav.popBackStack() },
                                 onStart = { vm.startTrip(trip) },

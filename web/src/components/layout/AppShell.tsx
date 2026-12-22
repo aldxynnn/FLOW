@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Command,
@@ -43,6 +44,7 @@ export function AppShell({
   onOpenQuickDispatch,
   children
 }: AppShellProps) {
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const clearSession = useAuthStore((s) => s.clearSession);
@@ -59,6 +61,14 @@ export function AppShell({
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [railTooltip, setRailTooltip] = useState<{ label: string; top: number } | null>(null);
+
+  const showRailTooltip = (label: string, element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    setRailTooltip({ label, top: rect.top + rect.height / 2 });
+  };
+
+  const hideRailTooltip = () => setRailTooltip(null);
 
   const dispatchAllowed = canCreateTrip(user?.role);
   const geofenceVisible = canDispatch(user?.role);
@@ -127,11 +137,13 @@ export function AppShell({
     activeView.replace('-', ' ');
 
   const handleLogout = async () => {
+    hideRailTooltip();
     try {
       await logout({ refreshToken: refreshToken ?? undefined });
     } catch {
       // Ignore network errors on logout
     } finally {
+      queryClient.clear();
       clearSession();
       resetOpsState();
     }
@@ -144,15 +156,21 @@ export function AppShell({
         {/* Top Brand Emblem */}
         <button
           type="button"
-          onClick={() => setActiveView('overview')}
-          title="FLOW Fleet Operations"
+          onClick={() => {
+            hideRailTooltip();
+            setActiveView('overview');
+          }}
+          onMouseEnter={(e) => showRailTooltip('FLOW · Overview', e.currentTarget)}
+          onMouseLeave={hideRailTooltip}
+          onFocus={(e) => showRailTooltip('FLOW · Overview', e.currentTarget)}
+          onBlur={hideRailTooltip}
           aria-label="FLOW Home"
           className="diorama-tile flex h-11 w-11 items-center justify-center bg-diorama-rail-surface hover:bg-diorama-rail-border"
         >
           <FlowBrandMark inverted className="h-7 w-7" />
         </button>
 
-        {/* Primary Icon Navigation with Coral Active Rail Indicator & Hover Labels */}
+        {/* Primary Icon Navigation with Coral Active Rail Indicator & Instant Floating Tooltips */}
         <nav
           aria-label="Primary navigation"
           className="my-3 flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2 py-1"
@@ -165,8 +183,14 @@ export function AppShell({
                 type="button"
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
-                title={item.label}
-                onClick={() => setActiveView(item.id)}
+                onClick={() => {
+                  hideRailTooltip();
+                  setActiveView(item.id);
+                }}
+                onMouseEnter={(e) => showRailTooltip(item.label, e.currentTarget)}
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) => showRailTooltip(item.label, e.currentTarget)}
+                onBlur={hideRailTooltip}
                 className={`group diorama-tile relative flex h-11 w-11 items-center justify-center ${
                   active
                     ? 'bg-diorama-rail-surface text-diorama-surface'
@@ -190,8 +214,24 @@ export function AppShell({
         <div className="flex flex-col items-center gap-2 border-t border-diorama-rail-border pt-3">
           <button
             type="button"
-            onClick={() => setActiveView('profile')}
-            title={`${user?.username ?? 'operator'} (${user?.role ?? ''})`}
+            onClick={() => {
+              hideRailTooltip();
+              setActiveView('profile');
+            }}
+            onMouseEnter={(e) =>
+              showRailTooltip(
+                `${user?.username ?? 'Account'} · ${user?.role?.replace('_', ' ') ?? 'Operator'}`,
+                e.currentTarget
+              )
+            }
+            onMouseLeave={hideRailTooltip}
+            onFocus={(e) =>
+              showRailTooltip(
+                `${user?.username ?? 'Account'} · ${user?.role?.replace('_', ' ') ?? 'Operator'}`,
+                e.currentTarget
+              )
+            }
+            onBlur={hideRailTooltip}
             aria-label="Open operator profile"
             className="diorama-mono flex h-9 w-9 items-center justify-center rounded-full border border-diorama-rail-border bg-diorama-rail-surface text-xs font-extrabold uppercase tracking-wide text-diorama-surface hover:border-diorama-coral"
           >
@@ -200,14 +240,35 @@ export function AppShell({
           <button
             type="button"
             onClick={handleLogout}
+            onMouseEnter={(e) => showRailTooltip('Sign out', e.currentTarget)}
+            onMouseLeave={hideRailTooltip}
+            onFocus={(e) => showRailTooltip('Sign out', e.currentTarget)}
+            onBlur={hideRailTooltip}
             aria-label="Sign out"
-            title="Sign out"
             className="diorama-control flex h-9 w-9 items-center justify-center text-diorama-rail-muted hover:bg-diorama-danger/20 hover:text-diorama-danger-soft"
           >
             <LogOut className="h-4 w-4" />
           </button>
         </div>
       </aside>
+
+      {/* Non-clipping floating tooltip pill for the slim Obsidian navigation rail */}
+      {railTooltip && (
+        <div
+          role="tooltip"
+          data-testid="rail-nav-tooltip"
+          style={{ top: `${railTooltip.top}px` }}
+          className="pointer-events-none fixed left-[80px] z-50 hidden -translate-y-1/2 items-center md:flex"
+        >
+          <span
+            aria-hidden="true"
+            className="-mr-1 h-2 w-2 rotate-45 border-b border-l border-diorama-rail-border bg-diorama-ink"
+          />
+          <span className="diorama-control whitespace-nowrap border border-diorama-rail-border bg-diorama-ink px-2.5 py-1.5 text-xs font-bold text-diorama-surface shadow-lg">
+            {railTooltip.label}
+          </span>
+        </div>
+      )}
 
       {/* Mobile Bottom Navigation Dock */}
       <nav

@@ -333,7 +333,6 @@ fun TripMapCard(
                 String.format(Locale.US, "%.0f m", meters)
             }
         }
-        ?: "—"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -359,7 +358,8 @@ fun TripMapCard(
                     )
                     Text(
                         text = if (latest != null) {
-                            "${locations.size} GPS points recorded · $distanceText"
+                            val pointLabel = "${locations.size} GPS point${if (locations.size == 1) "" else "s"} recorded"
+                            if (distanceText != null) "$pointLabel · $distanceText" else pointLabel
                         } else {
                             "GPS tracking ready"
                         },

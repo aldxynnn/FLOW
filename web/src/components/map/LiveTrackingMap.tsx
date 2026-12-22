@@ -423,9 +423,16 @@ function LiveTrackingMapCanvas({
   const selectedTrip = useMemo(() => {
     if (!Array.isArray(trips) || trips.length === 0) return null;
     if (selectedTripId !== null && selectedTripId !== undefined) {
-      return trips.find((t) => t.id === selectedTripId) ?? null;
+      const found = trips.find((t) => t.id === selectedTripId);
+      return found && found.status !== 'COMPLETED' && found.status !== 'CANCELLED'
+        ? found
+        : null;
     }
-    return trips.find((t) => t.status === 'IN_PROGRESS') ?? trips[0] ?? null;
+    return (
+      trips.find((t) => t.status === 'IN_PROGRESS') ??
+      trips.find((t) => t.status === 'ASSIGNED') ??
+      null
+    );
   }, [trips, selectedTripId]);
 
   useEffect(() => {
@@ -509,6 +516,14 @@ function LiveTrackingMapCanvas({
     };
   }, [fallbackReason]);
 
+  const activeGeofences = useMemo(
+    () =>
+      (Array.isArray(geofences) ? geofences : []).filter(
+        (g) => g && g.active && Array.isArray(g.polygon) && g.polygon.length >= 3
+      ),
+    [geofences]
+  );
+
   // Smooth camera transition between 2D Flat and 3D Architectural Perspective
   const handleToggle3D = (next3D: boolean) => {
     setIs3DMode(next3D);
@@ -575,6 +590,16 @@ function LiveTrackingMapCanvas({
         bearing: is3DMode ? DEFAULT_3D_BEARING : 0,
         duration: 600
       });
+    } else if (activeGeofences.length > 0) {
+      const gfBounds = new maplibregl.LngLatBounds();
+      activeGeofences.forEach((gf) => gfBounds.extend([gf.centerLng, gf.centerLat]));
+      map.fitBounds(gfBounds, {
+        padding: { top: 88, bottom: 92, left: 72, right: 72 },
+        maxZoom: 13.2,
+        pitch: is3DMode ? DEFAULT_3D_PITCH : 0,
+        bearing: is3DMode ? DEFAULT_3D_BEARING : 0,
+        duration: 600
+      });
     } else {
       map.easeTo({
         center: DEFAULT_MAP_CENTER,
@@ -629,14 +654,6 @@ function LiveTrackingMapCanvas({
     });
   }, [mapFocusTarget, mapReady, fallbackReason]);
 
-  const activeGeofences = useMemo(
-    () =>
-      (Array.isArray(geofences) ? geofences : []).filter(
-        (g) => g && g.active && Array.isArray(g.polygon) && g.polygon.length >= 3
-      ),
-    [geofences]
-  );
-
   // Sync Geofences, Real Recorded GPS Trail, Real Destination Guide, and Draft Polygon
   useEffect(() => {
     const map = mapRef.current;
@@ -652,7 +669,11 @@ function LiveTrackingMapCanvas({
     const trailSource = map.getSource(TRAIL_SOURCE_ID) as
       | maplibregl.GeoJSONSource
       | undefined;
-    trailSource?.setData(buildRecordedTrailCollection(selectedTripCoordinates));
+    trailSource?.setData(
+      buildRecordedTrailCollection(
+        selectedTrip?.status === 'IN_PROGRESS' ? selectedTripCoordinates : []
+      )
+    );
 
     const guideSource = map.getSource(GUIDE_SOURCE_ID) as
       | maplibregl.GeoJSONSource
@@ -903,8 +924,8 @@ function LiveTrackingMapCanvas({
         </div>
       )}
 
-      {/* Top-Left Compact Legend Pill */}
-      {showTopControls && (
+      {/* Top-Left Compact Legend Pill (only shown when an active/assigned trip is focused) */}
+      {showTopControls && selectedTrip && (
         <div className="diorama-pill absolute left-3 top-3 z-10 hidden max-w-[calc(100%-64px)] items-center gap-3 px-3 py-1.5 text-xs sm:inline-flex">
           <span className="inline-flex items-center gap-1.5 font-semibold text-diorama-ink">
             <span className="h-2 w-2 rounded-full bg-diorama-mint" /> Origin (A)
