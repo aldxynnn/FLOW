@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,7 +149,7 @@ fun DashboardScreen(
                     ) {
                         Column {
                             Text(
-                                text = "DRIVER SHIFT",
+                                text = "DRIVER",
                                 color = colors.coralInk,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -219,28 +218,17 @@ fun DashboardScreen(
                     }
 
                     if (gpsLat != null && gpsLng != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (activeTripCount > 0) colors.mint else colors.muted)
-                            )
-                            Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Last GPS fix: %.5f, %.5f",
-                                    gpsLat,
-                                    gpsLng
-                                ),
-                                color = colors.muted,
-                                fontSize = 12.sp,
-                                fontFamily = FlowMonoFamily
-                            )
-                        }
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "Last GPS: %.5f, %.5f",
+                                gpsLat,
+                                gpsLng
+                            ),
+                            color = colors.muted,
+                            fontSize = 12.sp,
+                            fontFamily = FlowMonoFamily
+                        )
                     }
                 }
             }
@@ -318,8 +306,8 @@ fun DashboardScreen(
 
         item {
             DashboardSectionTitle(
-                title = "Recent operations",
-                subtitle = "Tap a trip to inspect live telemetry"
+                title = "Recent trips",
+                subtitle = "Tap a trip to view status and details"
             )
         }
 

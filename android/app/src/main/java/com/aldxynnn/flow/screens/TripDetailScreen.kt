@@ -513,21 +513,13 @@ private fun OperationsNoticeCard(driverUsername: String) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(FlowGreen, RoundedCornerShape(50))
-                )
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = "OPERATIONS VIEW",
-                    color = FlowGreenDark,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-            }
+            Text(
+                text = "OPERATIONS VIEW",
+                color = FlowGreenDark,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
             Text(
                 text = "Driver: $driverUsername",
                 color = FlowInk,

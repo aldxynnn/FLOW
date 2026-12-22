@@ -1,5 +1,17 @@
 # FLOW — Release Notes
 
+## v2.3.0 — Real Origin/Destination Coordinates, Clean Warm UI & Lightweight Native Android Driver Home
+
+- **Real Origin & Destination Coordinates (`V10`):** Added Flyway migration `V10__trip_origin_destination_coordinates.sql` to store optional `origin_latitude`, `origin_longitude`, `destination_latitude`, and `destination_longitude` on `trips`. `PublicTrackingService` now calculates delivery progress from real Haversine coordinates when available, and `DemoDataSeeder` backfills real Jakarta–Cikarang–Bandung coordinates on demo trips.
+- **Web Console (`web/`):**
+  - Added OpenStreetMap Nominatim location search (`Pin`) and 1-click saved Geofence hub selection in `CreateTripModal`.
+  - Switched live fleet, route playback, and public tracking maps to crisp flat 2D MapLibre rendering showing real Origin (A) / Destination (B) pins, live vehicle markers, and real recorded GPS trails (`GET /api/trips/{id}/route`), removing all fabricated route lines and hardcoded telemetry (`64 km/h`, estimated distances, default `96/100` safety scores).
+  - Promoted the `Geofences` button to the always-visible top header bar, restored the official FLOW logo across all pages, removed buzzwords and decorative AI status badges, and removed the unused dev-only `localPreview.ts` harness.
+- **Android Driver App (`versionCode = 7`, `versionName = 2.3.0`):**
+  - Replaced the full-screen 3D MapLibre WebView on the driver home screen with a lightweight 100% native Jetpack Compose dashboard (sync status pill, shift & GPS status, swipeable trip deck, 1-second haptic Hold-to-Start/Complete, driving safety & offline queue card).
+  - Added one-tap **Google Maps** navigation handoff (`launchExternalNavigation`) targeting real destination coordinates (with address fallback) and made the flat 2D GPS map preview opt-in inside Trip Detail.
+  - Restored the official `flow_logo.png` on Splash and Login screens and simplified all UI copy to clear, plain English.
+
 ## v2.2.2 — Android live map fix, driver UX polish & fresh visuals
 
 - **Fixed Android live map rendering (`flow_map.html`):** Fixed a top-level `return` syntax error inside the `<script type="module">` block that stopped MapLibre from initializing on Android WebView, switched to `maplibre-gl@5.20.0` (matching the web console) with OpenFreeMap Positron vector tiles and compact attribution, and unified all fallback messages to English.

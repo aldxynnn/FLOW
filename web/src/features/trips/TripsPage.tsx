@@ -107,10 +107,10 @@ export function TripsPage() {
       <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
-            Dispatch &amp; Trips
+            Trips
           </h1>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Inspect active corridors, replay GPS trajectories with harsh-brake detection, and share customer tracking
+            Create trips, assign drivers, replay recorded GPS routes, and share customer tracking links.
           </p>
         </div>
 
@@ -183,7 +183,7 @@ export function TripsPage() {
             <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
                 <th className="px-4 py-3">Trip</th>
-                <th className="px-4 py-3">Corridor Route</th>
+                <th className="px-4 py-3">Route</th>
                 <th className="px-4 py-3">Driver &amp; Vehicle</th>
                 <th className="px-4 py-3">Status &amp; GPS</th>
                 <th className="px-4 py-3">Updated</th>

@@ -316,7 +316,7 @@ export function OverviewPage() {
             className="diorama-float absolute left-4 right-4 top-32 z-20 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 border-diorama-amber/40 bg-diorama-amber-soft px-4 py-2.5 text-xs text-diorama-amber lg:top-20"
           >
             <span className="font-semibold">
-              Operational telemetry is temporarily unreachable (the server may be waking from idle).
+              Unable to reach the server right now (it may still be waking from idle).
             </span>
             <button
               type="button"
@@ -437,10 +437,10 @@ export function OverviewPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold tracking-tight text-diorama-ink">
-                    Active Execution
+                    Active Trips
                   </h2>
                   <p className="text-xs text-diorama-muted">
-                    Select an active trip to inspect its live position and GPS trail
+                    Select an active trip to focus its live location and GPS trail
                   </p>
                 </div>
                 <button
@@ -455,7 +455,7 @@ export function OverviewPage() {
               <div className="mt-4 space-y-2.5">
                 {tripsQuery.isLoading ? (
                   <div className="diorama-tile border border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
-                    Loading active corridors…
+                    Loading active trips…
                   </div>
                 ) : activeTrips.length === 0 ? (
                   <div className="diorama-tile border border-dashed border-diorama-border bg-diorama-canvas p-6 text-center text-xs text-diorama-muted">
@@ -539,10 +539,10 @@ export function OverviewPage() {
               <section className="diorama-card flex flex-col items-center justify-center p-6 text-center">
                 <ShieldCheck className="h-8 w-8 text-diorama-mint-ink" />
                 <h3 className="mt-2 text-sm font-bold text-diorama-ink">
-                  Corridor Telemetry Active
+                  Live Updates Connected
                 </h3>
                 <p className="mt-1 max-w-sm text-xs text-diorama-muted">
-                  Your live shipment stream is synced over WebSocket with automatic reconnect.
+                  Trip locations and status changes update automatically in real time.
                 </p>
               </section>
             )}

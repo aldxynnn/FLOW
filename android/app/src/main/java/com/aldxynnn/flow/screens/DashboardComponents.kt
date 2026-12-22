@@ -61,13 +61,6 @@ internal fun DashboardHeroHeader(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(FlowGreen)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
                         Text(
                             text = "FLOW",
                             color = FlowGreenDark,

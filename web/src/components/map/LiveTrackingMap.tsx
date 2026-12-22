@@ -822,10 +822,10 @@ function LiveTrackingMapCanvas({
         <div className="diorama-float absolute bottom-4 left-4 right-4 z-20 mx-auto max-w-2xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-bold text-diorama-ink">
-              Draw PostGIS Geofence Polygon{' '}
+              Draw Geofence Area{' '}
               <span className="diorama-mono font-normal text-diorama-muted">
                 ({draftVertices.length} point{draftVertices.length === 1 ? '' : 's'} — click map to
-                add vertices, min 3)
+                add corners, min 3)
               </span>
             </div>
             <div className="flex items-center gap-1.5">

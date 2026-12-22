@@ -38,8 +38,7 @@ export function ProfilePage() {
       </div>
 
       <p className="diorama-tile mt-5 border border-diorama-divider bg-diorama-canvas p-3.5 text-xs text-diorama-ink-soft">
-        Your session uses short-lived JWT access tokens with automatic refresh token rotation
-        and WebSocket ticket exchange.
+        Sign out of this browser or revoke your active session on all devices.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2.5">

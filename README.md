@@ -5,7 +5,7 @@
 Drivers use a native Android app to start trips, share GPS, and submit proof of delivery. If the phone goes offline in a tunnel or a rural area, every action is saved on the phone and sent in the original order once the connection is back. Dispatchers follow every trip live on a web console.
 
 [![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v2.2.2-112F25)](RELEASE-NOTES.md)
+[![Release](https://img.shields.io/badge/Release-v2.3.0-112F25)](RELEASE-NOTES.md)
 [![License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
 **Stack:** Android (Kotlin, Jetpack Compose, Hilt, Room, WorkManager) · Backend (Kotlin, Spring Boot 4, PostgreSQL 17 + PostGIS) · Web (React 19, TypeScript, MapLibre GL)
@@ -48,22 +48,25 @@ Drivers use a native Android app to start trips, share GPS, and submit proof of 
 ## What I built
 
 ### Android driver app (main focus)
+- **Lightweight native UI.** Built in pure Jetpack Compose with zero WebView overhead on the driver home screen, one-tap handoff to Google Maps for turn-by-turn navigation, an optional on-demand 2D route preview in trip detail, and automatic day/night appearance.
 - **Works offline.** Starting a trip, GPS points, and completing a trip are stored in a local Room queue and sent by WorkManager when the network returns. Actions for the same trip are always sent in order, so the server never gets "complete" before "start".
 - **Safe retries.** Each queued request carries an `Idempotency-Key`, so a request retried after a timeout is not counted twice on the server.
 - **Background GPS.** A foreground location service keeps tracking while the app is in the background and drops stale or inaccurate fixes.
 - **Secure login.** Tokens are encrypted with the Android Keystore. When many requests get `401` at the same time, only one token refresh is made.
 - **Proof of delivery.** Photos are resized and compressed to ≤ 1 MB before upload.
-- **Role-aware screens.** Built around the driver workflow, while automatically adapting navigation and tools if a dispatcher, fleet manager, or admin signs in.
+- **Role-aware screens.** Built around the driver workflow, while adapting navigation and tools if a dispatcher, fleet manager, or admin signs in.
 
 ### Backend
-- Trip lifecycle (create → assign → start → track → complete or cancel) with **role-based access**: admin, fleet manager, dispatcher, driver.
+- Trip lifecycle (create → assign → start → track → complete or cancel) with optional pinned **origin & destination coordinates** (`V10`) and **role-based access**: admin, fleet manager, dispatcher, driver.
 - Row locks so two dispatchers can't assign the same truck at the same time.
 - GPS points are written to PostgreSQL in batches every 3 seconds instead of one insert per point.
-- **Geofences** (hub, warehouse, restricted areas) checked with PostGIS.
-- JWT access + refresh tokens with rotation, rate limiting, and a tamper-evident audit log.
+- **Geofences** (hub, warehouse, cold storage, restricted areas) checked with PostGIS.
+- JWT access + refresh tokens with rotation, rate limiting, and a tamper-evident SHA-256 audit log.
 
 ### Web console
-- Live fleet map over WebSocket, trip route playback, geofence editor, vehicle maintenance, user management, CSV export.
+- Crisp 2D live fleet map over WebSocket showing real origin/destination pins, live vehicle positions, recorded GPS trails, and PostGIS geofences (always accessible from the top bar).
+- Dispatch modal with OpenStreetMap Nominatim place search and 1-click saved-geofence hub selection so trip endpoints map to real coordinates.
+- Trip route playback with harsh-brake markers, vehicle & maintenance management, user management, CSV export, and SHA-256 audit chain verification.
 - Public **customer tracking link** (`/track/:token`) that shows delivery progress without login and without the driver's personal data.
 
 ```mermaid
@@ -103,7 +106,7 @@ GitHub Actions runs every push on all three apps: [`ci.yml`](.github/workflows/c
 | :--- | :--- | :---: |
 | Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 41 |
 | Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
-| Web | Unit/component tests (Vitest) and end-to-end smoke tests (Playwright) | 34 |
+| Web | Unit/component tests (Vitest) and end-to-end smoke tests (Playwright) | 35 + 2 E2E |
 
 ---
 

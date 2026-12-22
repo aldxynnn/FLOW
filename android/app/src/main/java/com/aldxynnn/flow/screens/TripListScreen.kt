@@ -150,25 +150,17 @@ private fun TripListHeaderCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(FlowGreen, RoundedCornerShape(50))
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = when (role) {
-                                "DRIVER" -> "MY TRIPS"
-                                "DISPATCHER" -> "OPERATIONS"
-                                else -> "TRIPS"
-                            },
-                            color = FlowGreenDark,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                    }
+                    Text(
+                        text = when (role) {
+                            "DRIVER" -> "MY TRIPS"
+                            "DISPATCHER" -> "OPERATIONS"
+                            else -> "TRIPS"
+                        },
+                        color = FlowGreenDark,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
 
                     Text(
                         text = when (role) {

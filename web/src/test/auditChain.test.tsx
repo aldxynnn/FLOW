@@ -62,13 +62,13 @@ describe('SHA-256 audit ledger verification', () => {
     renderWithQuery(<AuditLogsPage />);
 
     const verifyButton = await screen.findByRole('button', {
-      name: /verify ledger integrity/i
+      name: /verify integrity/i
     });
     fireEvent.click(verifyButton);
 
     await waitFor(() => {
       expect(screen.getByTestId('audit-chain-verification-badge')).toHaveTextContent(
-        /Cryptographic Chain Verified/i
+        /Audit Chain Verified/i
       );
     });
     expect(screen.getByTestId('audit-chain-verification-badge')).toHaveTextContent(
@@ -92,7 +92,7 @@ describe('SHA-256 audit ledger verification', () => {
     renderWithQuery(<AuditLogsPage />);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /verify ledger integrity/i })
+      await screen.findByRole('button', { name: /verify integrity/i })
     );
 
     await waitFor(() => {

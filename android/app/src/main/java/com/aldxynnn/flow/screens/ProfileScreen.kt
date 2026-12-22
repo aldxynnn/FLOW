@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,16 +63,16 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = "Night-Cab Dark Mode",
+                        text = "Appearance",
                         color = colors.ink,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = when (nightCabMode) {
-                            NightCabMode.AUTO -> "Auto switches at dusk (18:00–06:00) or system dark"
-                            NightCabMode.NIGHT -> "Obsidian cab theme locked ON"
-                            NightCabMode.DAY -> "Ceramic daylight theme locked ON"
+                            NightCabMode.AUTO -> "Automatic (dark at night or follows system)"
+                            NightCabMode.NIGHT -> "Dark mode"
+                            NightCabMode.DAY -> "Light mode"
                         },
                         color = colors.muted,
                         fontSize = 12.sp,
@@ -130,14 +129,14 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 ProfileInfoRow(label = "Access", value = roleDescription(role))
                 ProfileDivider()
-                ProfileInfoRow(label = "Authentication", value = "Keystore-encrypted JWT session")
+                ProfileInfoRow(label = "Security", value = "Encrypted session on this device")
                 ProfileDivider()
                 ProfileInfoRow(
-                    label = "Driver sync",
+                    label = "Sync",
                     value = if (role == "DRIVER") {
-                        "Offline FIFO sync queue with automatic retry"
+                        "Saves updates offline and syncs automatically"
                     } else {
-                        "Server-backed live telemetry"
+                        "Live fleet sync enabled"
                     }
                 )
             }
@@ -215,22 +214,13 @@ private fun ProfileHeader(username: String, role: String) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(colors.mint)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "ACCOUNT",
-                        color = colors.coralInk,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp
-                    )
-                }
+                Text(
+                    text = "ACCOUNT",
+                    color = colors.coralInk,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp
+                )
                 Text(
                     text = username,
                     color = colors.ink,
@@ -273,6 +263,6 @@ private fun roleDescription(role: String) = when (role) {
     "ADMIN" -> "Users and system access"
     "FLEET_MANAGER" -> "Fleet planning and trip creation"
     "DISPATCHER" -> "Live assignment and operations"
-    "DRIVER" -> "Assigned corridors and GPS execution"
+    "DRIVER" -> "Assigned trips, GPS tracking, and delivery proof"
     else -> "Standard access"
 }

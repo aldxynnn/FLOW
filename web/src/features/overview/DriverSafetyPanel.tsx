@@ -29,10 +29,10 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
           </div>
           <div>
             <h2 className="text-base font-extrabold tracking-tight text-diorama-ink">
-              Driver Safety Score (Edge Telematics)
+              Driver Safety
             </h2>
             <p className="text-xs text-diorama-muted">
-              On-device accelerometer + GPS speed delta events synced idempotently
+              Braking, acceleration, and speed alerts recorded during trips
             </p>
           </div>
         </div>
@@ -43,7 +43,7 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
 
       {rows.length === 0 ? (
         <div className="diorama-tile mt-4 border border-dashed border-diorama-border bg-diorama-canvas px-4 py-6 text-center text-xs text-diorama-muted">
-          No driver safety telemetry recorded yet. Scores update automatically as mobile drivers stream trips.
+          No driver safety events recorded yet. Scores update automatically as drivers complete trips.
         </div>
       ) : (
         <div className="mt-4 overflow-x-auto">

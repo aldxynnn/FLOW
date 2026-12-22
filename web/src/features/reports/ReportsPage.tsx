@@ -82,7 +82,7 @@ export function ReportsPage() {
               Trip Reports &amp; CSV Export
             </h1>
             <p className="mt-0.5 text-xs text-diorama-muted">
-              Filter operational corridors by driver, vehicle plate, status, and dispatch window.
+              Filter trips by driver, vehicle plate, status, and date range.
             </p>
           </div>
           <button
@@ -108,7 +108,7 @@ export function ReportsPage() {
           </div>
           <div className="diorama-tile bg-diorama-canvas px-4 py-3">
             <div className="font-semibold uppercase tracking-wide text-diorama-muted">
-              In Corridor
+              In Progress
             </div>
             <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-ink">
               {activeCount}

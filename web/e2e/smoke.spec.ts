@@ -331,9 +331,9 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
 
   // 2. Live Fleet Map & zero horizontal overflow
   await expect(page.getByRole('heading', { name: 'Live Fleet Map' })).toBeVisible();
-  await expect(page.getByText('Active Execution')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Active Trips' })).toBeVisible();
   await expect(page.getByText('TRP-DEMO-001').first()).toBeVisible();
-  await expect(page.getByText('Driver Safety Score (Edge Telematics)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Driver Safety' })).toBeVisible();
   await expectNoHorizontalOverflow(page, 'Overview @ 1280x800');
 
   if (mock) {
@@ -344,9 +344,9 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
   await expectNoHorizontalOverflow(page, 'Overview @ 1920x1080');
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  // 3. Geofences drawer opens and displays configured PostGIS zones
+  // 3. Geofences drawer opens and displays configured zones
   await page.getByRole('button', { name: /Geofences/i }).click();
-  const geofenceDialog = page.getByRole('dialog', { name: 'PostGIS Geofence Manager' });
+  const geofenceDialog = page.getByRole('dialog', { name: 'Geofence Manager' });
   await expect(geofenceDialog).toBeVisible();
   await expect(geofenceDialog.getByText('Jakarta Logistics Hub')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -359,9 +359,9 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
     await expect(page.locator('header').getByText(tabLabel, { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page, `${tabLabel} @ 1280x800`);
     if (tabLabel === 'Audit Log') {
-      await page.getByRole('button', { name: /Verify Ledger Integrity/i }).click();
+      await page.getByRole('button', { name: /Verify Integrity/i }).click();
       await expect(page.getByTestId('audit-chain-verification-badge')).toContainText(
-        'Cryptographic Chain Verified'
+        'Audit Chain Verified'
       );
       await expect(page.getByTestId('audit-chain-verification-badge')).toContainText('HEAD ');
     }

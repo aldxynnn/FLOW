@@ -15,35 +15,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.core.location.DrivingSafetyState
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowAmber
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowRed
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
-import com.aldxynnn.flow.ui.SoftRed
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 internal fun DriverOfflineSyncAndSafetyCard(
     pendingOfflineCount: Int,
     safetyState: DrivingSafetyState
 ) {
+    val colors = FlowThemeTokens.colors
     val scoreColor = when {
-        safetyState.safetyScore >= 85 -> FlowGreen
-        safetyState.safetyScore >= 70 -> FlowAmber
-        else -> FlowRed
+        safetyState.safetyScore >= 85 -> colors.mintInk
+        safetyState.safetyScore >= 70 -> colors.amber
+        else -> colors.danger
     }
     val scoreBg = when {
-        safetyState.safetyScore >= 85 -> SoftGreen
-        safetyState.safetyScore >= 70 -> SoftAmber
-        else -> SoftRed
+        safetyState.safetyScore >= 85 -> colors.mintSoft
+        safetyState.safetyScore >= 70 -> colors.amberSoft
+        else -> colors.dangerSoft
     }
-    val syncColor = if (pendingOfflineCount == 0) FlowGreen else FlowAmber
+    val syncColor = if (pendingOfflineCount == 0) colors.mintInk else colors.amber
     val syncLabel = if (pendingOfflineCount == 0) {
         "All synced"
     } else {
@@ -52,9 +42,9 @@ internal fun DriverOfflineSyncAndSafetyCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = FlowSurface,
-        border = BorderStroke(1.dp, Border)
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -72,19 +62,19 @@ internal fun DriverOfflineSyncAndSafetyCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Offline Sync & Safety Score",
-                        color = FlowInk,
+                        text = "Driving Safety & Sync",
+                        color = colors.ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = if (safetyState.sensorActive) {
-                            "Edge telematics active (accelerometer + GPS)"
+                            "Monitoring braking and speed during trip"
                         } else {
-                            "Edge telematics ready for active trip"
+                            "Active automatically when a trip starts"
                         },
-                        color = Muted,
-                        fontSize = 11.sp
+                        color = colors.muted,
+                        fontSize = 12.sp
                     )
                 }
 
@@ -124,22 +114,22 @@ internal fun DriverOfflineSyncAndSafetyCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(FlowBackground)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.canvas)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Offline sync queue",
-                    color = FlowInkSoft,
-                    fontSize = 11.sp,
+                    color = colors.inkSoft,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = syncLabel,
                     color = syncColor,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -153,22 +143,23 @@ private fun SafetyMetricTile(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = FlowThemeTokens.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(FlowBackground)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.canvas)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label,
-            color = Muted,
-            fontSize = 10.sp,
+            color = colors.muted,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
         Text(
             text = value,
-            color = FlowInk,
+            color = colors.ink,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")

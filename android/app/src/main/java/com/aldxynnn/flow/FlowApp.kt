@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -465,7 +464,7 @@ private fun FlowShell(
                         )
                         val count = uiState.pendingOfflineCount
                         Text(
-                            text = "$count offline FIFO update${if (count == 1) "" else "s"} queued",
+                            text = "$count offline update${if (count == 1) "" else "s"} waiting to sync",
                             color = colors.capsuleInk,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -666,7 +665,7 @@ private fun FlowBottomItem(
 ) {
     val colors = FlowThemeTokens.colors
     val icon = when (route) {
-        "home" -> if (label == "Cockpit") Icons.Outlined.Map else Icons.Outlined.Dashboard
+        "home" -> Icons.Outlined.Dashboard
         "trips" -> Icons.AutoMirrored.Outlined.ListAlt
         else -> Icons.Outlined.PersonOutline
     }

@@ -43,7 +43,7 @@ export function VehiclesPage() {
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
-      addToast(`Vehicle ${created.plateNumber} added to garage`, 'success');
+      addToast(`Vehicle ${created.plateNumber} added`, 'success');
       setPlateNumber('');
       setModel('');
       setShowCreate(false);
@@ -84,14 +84,14 @@ export function VehiclesPage() {
 
   return (
     <div className="space-y-5">
-      {/* 3D Garage Header & Status Filter Bar */}
+      {/* Vehicles Header & Status Filter Bar */}
       <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
-            3D Fleet Garage
+            Vehicles
           </h1>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Inspect active bay readiness, status transitions, and maintenance schedules
+            Manage fleet vehicles, availability, and maintenance schedules.
           </p>
         </div>
 
@@ -172,7 +172,7 @@ export function VehiclesPage() {
               disabled={createMutation.isPending}
               className="diorama-dark-pill h-10 w-full px-4 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
             >
-              {createMutation.isPending ? 'Saving...' : 'Register Bay'}
+              {createMutation.isPending ? 'Saving...' : 'Save Vehicle'}
             </button>
           </div>
         </form>
@@ -212,10 +212,10 @@ export function VehiclesPage() {
         <div className="diorama-card p-10 text-center">
           <IsometricTruck className="mx-auto h-16 w-28 opacity-75" />
           <h2 className="mt-3 text-base font-bold text-diorama-ink">
-            No vehicles in this garage bay filter
+            No vehicles match this filter
           </h2>
           <p className="mt-1 text-xs text-diorama-muted">
-            Switch status filters or register a new vehicle unit to begin dispatching.
+            Switch status filters or add a new vehicle to get started.
           </p>
         </div>
       ) : (

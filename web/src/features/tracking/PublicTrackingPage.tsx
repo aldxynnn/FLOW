@@ -289,7 +289,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
         {query.isLoading && (
           <div className="diorama-card p-10 text-center text-sm text-diorama-muted">
-            Loading live shipment telemetry…
+            Loading shipment status…
           </div>
         )}
 
@@ -313,7 +313,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
 
         {query.data && (
           <>
-            {/* Living 3D Corridor Diorama Ribbon */}
+            {/* Active Route Summary Strip */}
             <CorridorDioramaRibbon
               origin={query.data.origin}
               destination={query.data.destination}

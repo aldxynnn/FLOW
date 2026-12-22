@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import type { WsConnectionStatus } from '../../stores/opsStore';
 
 interface ConnectionBadgeProps {
@@ -18,12 +18,6 @@ export function ConnectionBadge({
     offline: 'border-diorama-danger/30 bg-diorama-danger-soft text-diorama-danger'
   };
 
-  const dotStyles: Record<WsConnectionStatus, string> = {
-    online: 'bg-diorama-mint',
-    reconnecting: 'bg-diorama-amber',
-    offline: 'bg-diorama-danger'
-  };
-
   const label =
     status === 'online'
       ? 'Live'
@@ -33,10 +27,16 @@ export function ConnectionBadge({
 
   return (
     <div
-      className={`diorama-mono inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${styles[status]}`}
+      className={`diorama-mono inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${styles[status]}`}
       data-testid="connection-badge"
     >
-      <span className={`h-2 w-2 rounded-full ${dotStyles[status]}`} />
+      {status === 'online' ? (
+        <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+      ) : status === 'reconnecting' ? (
+        <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+      ) : (
+        <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
       <span>{label}</span>
       {status !== 'online' && onReconnect && (
         <button

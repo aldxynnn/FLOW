@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Navigation
@@ -80,8 +82,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Top Dynamic-Island Offline FIFO Capsule floating over the full-bleed 3D map.
- * Displays pending Room FIFO offline actions and lets drivers cycle Auto Night-Cab Dark Mode.
+ * Top sync status pill showing pending offline updates and appearance mode toggle.
  */
 @Composable
 fun DynamicIslandFifoCapsule(
@@ -93,11 +94,11 @@ fun DynamicIslandFifoCapsule(
 ) {
     val colors = FlowThemeTokens.colors
     val label = if (pendingOfflineCount > 0) {
-        "$pendingOfflineCount Offline Saved · Swipe Deck"
-    } else if (deckSize > 1) {
-        "FIFO Synced · $deckSize Trips in Deck"
+        "$pendingOfflineCount offline update${if (pendingOfflineCount == 1) "" else "s"} pending"
+    } else if (deckSize > 0) {
+        "All synced · $deckSize trip${if (deckSize == 1) "" else "s"}"
     } else {
-        "FIFO Synced · Live Corridor"
+        "All synced"
     }
 
     val nightIcon = when (nightCabMode) {
@@ -110,7 +111,7 @@ fun DynamicIslandFifoCapsule(
         modifier = modifier,
         color = colors.capsuleBg,
         shape = RoundedCornerShape(999.dp),
-        shadowElevation = 10.dp,
+        shadowElevation = 6.dp,
         border = BorderStroke(1.dp, colors.border.copy(alpha = 0.25f))
     ) {
         Row(
@@ -118,11 +119,11 @@ fun DynamicIslandFifoCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (pendingOfflineCount > 0) colors.coral else colors.mint)
+            Icon(
+                imageVector = if (pendingOfflineCount > 0) Icons.Outlined.CloudUpload else Icons.Outlined.CloudDone,
+                contentDescription = null,
+                tint = if (pendingOfflineCount > 0) colors.coral else colors.mint,
+                modifier = Modifier.size(16.dp)
             )
             Text(
                 text = label,
@@ -130,7 +131,8 @@ fun DynamicIslandFifoCapsule(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             IconButton(
                 onClick = onCycleNightCabMode,
@@ -138,7 +140,7 @@ fun DynamicIslandFifoCapsule(
             ) {
                 Icon(
                     imageVector = nightIcon,
-                    contentDescription = "Night-Cab mode: ${nightCabMode.name}",
+                    contentDescription = "Appearance mode: ${nightCabMode.name}",
                     tint = if (colors.isNightCab) colors.coral else colors.capsuleInk.copy(alpha = 0.85f),
                     modifier = Modifier.size(16.dp)
                 )
@@ -453,20 +455,20 @@ fun DriverWalletCardDeck(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "READY FOR DISPATCH",
+                    text = "NO ASSIGNED TRIPS",
                     color = colors.coralInk,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp
                 )
                 Text(
-                    text = "No assigned routes right now",
+                    text = "You're all caught up",
                     color = colors.ink,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "When dispatch assigns a corridor, your swipeable delivery deck will appear here automatically.",
+                    text = "When dispatch assigns a trip, it will appear here automatically.",
                     color = colors.muted,
                     fontSize = 13.sp,
                     lineHeight = 19.sp

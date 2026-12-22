@@ -87,15 +87,15 @@ export function AuditLogsPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
-                Security &amp; Operations Audit Ledger
+                Audit Log
               </h1>
               <span className="diorama-mono inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-apricot px-3 py-0.5 text-xs font-bold text-diorama-coral-ink">
                 <Lock className="h-3 w-3" />
-                SHA-256 Hash-Chained
+                SHA-256 Verified
               </span>
             </div>
             <p className="mt-1 text-xs text-diorama-muted">
-              Tamper-evident ledger cryptographically chaining every dispatch, geofence, and POD audit event.
+              Activity history for trips, vehicles, users, geofences, and proof of delivery.
             </p>
           </div>
 
@@ -110,7 +110,7 @@ export function AuditLogsPage() {
             ) : (
               <ShieldCheck className="h-3.5 w-3.5 text-diorama-mint" />
             )}
-            {verifyMutation.isPending ? 'Verifying Chain...' : 'Verify Ledger Integrity'}
+            {verifyMutation.isPending ? 'Verifying...' : 'Verify Integrity'}
           </button>
         </div>
 
@@ -143,7 +143,7 @@ export function AuditLogsPage() {
               <div>
                 <div className="text-sm font-extrabold">
                   {verification.valid
-                    ? 'Cryptographic Chain Verified — Zero Tampering Detected'
+                    ? 'Audit Chain Verified — No Tampering Detected'
                     : `Integrity Breach Detected at Record #${verification.firstBrokenRecordId ?? 'unknown'}`}
                 </div>
                 <div className="diorama-mono mt-0.5 text-xs opacity-90">
@@ -246,7 +246,7 @@ export function AuditLogsPage() {
                 <th className="px-4 py-3">Action</th>
                 <th className="px-4 py-3">Entity</th>
                 <th className="px-4 py-3">Details</th>
-                <th className="px-4 py-3">SHA-256 Chain Link</th>
+                <th className="px-4 py-3">Entry Hash</th>
                 <th className="px-4 py-3">IP</th>
               </tr>
             </thead>
@@ -254,7 +254,7 @@ export function AuditLogsPage() {
               {auditQuery.isLoading ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-diorama-muted">
-                    Loading cryptographic audit ledger…
+                    Loading audit logs…
                   </td>
                 </tr>
               ) : auditQuery.isError ? (

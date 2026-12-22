@@ -19,14 +19,12 @@ function compactLocation(name: string): string {
 }
 
 /**
- * FLOW v3.0 Signature Element: Top Living 3D Corridor Diorama Ribbon.
- * Port Crane -> Persimmon Coral Progress Rail with Espresso Telemetry Capsule -> Warehouse Hub.
- * Uses proportional flex rails so the dark telemetry capsule never collides with origin or hub text.
+ * Active route summary strip displayed at the top of the live map and customer tracking view.
  */
 export function CorridorDioramaRibbon({
   origin,
   destination,
-  departedLabel = 'Active trip',
+  departedLabel = 'Active',
   etaLabel,
   vehiclePlate,
   speedLabel,
@@ -64,11 +62,6 @@ export function CorridorDioramaRibbon({
           style={{ flexGrow: leftWeight, flexBasis: 0 }}
         />
         <div className="diorama-dark-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              live ? 'bg-diorama-mint' : 'bg-diorama-amber'
-            }`}
-          />
           <span className="diorama-mono">
             {speedLabel ? `${vehiclePlate} · ${speedLabel}` : vehiclePlate}
           </span>

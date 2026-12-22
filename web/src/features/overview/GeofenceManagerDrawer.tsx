@@ -77,7 +77,7 @@ export function GeofenceManagerDrawer() {
       className="fixed inset-0 z-40 flex justify-end bg-diorama-ink/35 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="PostGIS Geofence Manager"
+      aria-label="Geofence Manager"
       onClick={(e) => {
         if (e.target === e.currentTarget) setOpen(false);
       }}
@@ -87,13 +87,13 @@ export function GeofenceManagerDrawer() {
           <div>
             <div className="flex items-center gap-2">
               <Pentagon className="h-4 w-4 text-diorama-coral" />
-              <h2 className="text-base font-extrabold text-diorama-ink">PostGIS Geofences</h2>
+              <h2 className="text-base font-extrabold text-diorama-ink">Geofences</h2>
               <span className="diorama-mono rounded-full border border-diorama-border bg-diorama-canvas px-2.5 py-0.5 text-xs font-bold text-diorama-muted">
                 {geofences.filter((g) => g.active).length}/{geofences.length}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-diorama-muted">
-              SRID 4326 spatial zones &amp; live dwell-time telemetry
+              Draw warehouse or hub boundaries to log vehicle entries and exits
             </p>
           </div>
           <button
@@ -128,7 +128,7 @@ export function GeofenceManagerDrawer() {
 
           <section className="space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-diorama-muted">
-              Spatial Zones
+              Saved Zones
             </h3>
             {geofences.length === 0 ? (
               <div className="diorama-tile border border-dashed border-diorama-border p-4 text-center text-xs text-diorama-muted">

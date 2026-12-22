@@ -1,13 +1,8 @@
 import { type FormEvent, useState } from 'react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, MapPin, ShieldCheck, Smartphone } from 'lucide-react';
 import { login } from '../../api/auth';
 import { ApiClientError } from '../../api/client';
-import {
-  FlowBrandMark,
-  IsometricPortCrane,
-  IsometricTruck,
-  IsometricWarehouseHub
-} from '../../components/diorama/CargoIllustrations';
+import { FlowBrandMark } from '../../components/diorama/CargoIllustrations';
 import { useAuthStore } from '../../stores/authStore';
 
 export function LoginPage() {
@@ -49,121 +44,93 @@ export function LoginPage() {
 
   return (
     <main className="min-h-dvh w-full bg-diorama-canvas lg:grid lg:grid-cols-12">
-      {/* Left Cargo Diorama Stage (7 cols desktop) */}
+      {/* Left Brand & Product Overview Panel (7 cols desktop) */}
       <section className="relative flex flex-col justify-between overflow-hidden border-b border-diorama-border bg-diorama-apricot px-6 py-6 text-diorama-ink lg:col-span-7 lg:border-b-0 lg:border-r lg:px-14 lg:py-12">
-        {/* Subtle architectural diorama grid lines */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 960 900"
-          preserveAspectRatio="xMidYMid slice"
-          className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block"
-        >
-          <g stroke="var(--color-diorama-coral)" strokeOpacity="0.09" strokeWidth="1">
-            <line x1="160" y1="0" x2="160" y2="900" />
-            <line x1="320" y1="0" x2="320" y2="900" />
-            <line x1="480" y1="0" x2="480" y2="900" />
-            <line x1="640" y1="0" x2="640" y2="900" />
-            <line x1="800" y1="0" x2="800" y2="900" />
-            <line x1="0" y1="180" x2="960" y2="180" />
-            <line x1="0" y1="360" x2="960" y2="360" />
-            <line x1="0" y1="540" x2="960" y2="540" />
-            <line x1="0" y1="720" x2="960" y2="720" />
-          </g>
-          <path
-            d="M 110 590 C 260 470, 460 450, 790 270"
-            fill="none"
-            stroke="var(--color-diorama-coral)"
-            strokeOpacity="0.28"
-            strokeWidth="3"
-            strokeDasharray="6 6"
-          />
-          <path
-            d="M 110 590 C 260 470, 410 455, 560 390"
-            fill="none"
-            stroke="var(--color-diorama-coral)"
-            strokeOpacity="0.85"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        {/* Top Brand Pill */}
-        <header className="relative z-10 flex items-center justify-between gap-3">
+        {/* Top Brand Lockup with Official FLOW Logo */}
+        <header className="relative z-10 flex items-center gap-3">
           <div className="diorama-pill inline-flex items-center gap-2.5 px-3.5 py-1.5">
-            <FlowBrandMark className="h-8 w-8 text-sm" />
+            <FlowBrandMark className="h-8 w-8" />
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-extrabold tracking-tight text-diorama-ink">
                 FLOW
               </span>
               <span className="text-xs font-medium text-diorama-muted">
-                Cargo Diorama v3.0
+                Fleet Operations
               </span>
             </div>
           </div>
-          <span className="diorama-mono hidden rounded-full bg-diorama-surface px-3 py-1 text-xs font-semibold text-diorama-ink-soft sm:inline-flex">
-            -6.2475° S · 106.8768° E
-          </span>
         </header>
 
-        {/* Interactive Diorama Preview Card on Desktop */}
-        <div className="relative z-10 my-10 hidden lg:block">
-          <div className="diorama-float relative max-w-xl p-6">
-            <div className="pointer-events-none absolute -top-10 right-6">
-              <IsometricTruck className="h-20 w-32" variant="truck" />
-            </div>
+        {/* Clear Product Summary Card on Desktop */}
+        <div className="relative z-10 my-10 hidden max-w-xl lg:block">
+          <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-diorama-ink">
+            Fleet dispatch and live delivery tracking.
+          </h1>
+          <p className="mt-3 max-w-lg text-sm leading-relaxed text-diorama-ink-soft">
+            Assign vehicles, follow active deliveries on the map, monitor warehouse
+            geofences, and verify proof of delivery from one workspace.
+          </p>
 
-            <div className="diorama-mono inline-flex items-center gap-2 rounded-full bg-diorama-apricot px-3 py-1 text-xs font-bold text-diorama-coral-ink">
-              <span className="h-2 w-2 rounded-full bg-diorama-mint" />
-              CORRIDOR LIVE · JKT–CKR
-            </div>
-
-            <h1 className="mt-4 max-w-md text-4xl font-extrabold leading-tight tracking-tight text-diorama-ink">
-              Fleet operations, in real time.
-            </h1>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-diorama-ink-soft">
-              Monitor live 3D freight corridors, audit SHA-256 dispatch trails, and verify
-              proof of delivery from a single tactile console.
-            </p>
-
-            {/* Mini Living Corridor Strip */}
-            <div className="diorama-tile mt-6 flex items-center gap-3 border border-diorama-border bg-diorama-canvas px-4 py-3">
-              <IsometricPortCrane className="h-8 w-8 shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-diorama-ink">Tanjung Priok</div>
-                <div className="diorama-mono text-xs text-diorama-muted">Departed</div>
-              </div>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-diorama-border">
-                <div className="h-full w-2/3 rounded-full bg-diorama-coral" />
-              </div>
-              <div className="min-w-0 text-right">
-                <div className="text-xs font-bold text-diorama-ink">Cikarang Hub</div>
-                <div className="diorama-mono text-xs font-bold text-diorama-coral-ink">
-                  ETA 25m
+          <div className="mt-9 divide-y divide-diorama-border border-y border-diorama-border">
+            <div className="flex items-start gap-3.5 py-4">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-diorama-coral-ink" />
+              <div>
+                <div className="text-sm font-bold text-diorama-ink">
+                  Pinned origins, destinations &amp; geofences
                 </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                  Search addresses or select saved warehouse zones when dispatching trips,
+                  and track live GPS positions in real time.
+                </p>
               </div>
-              <IsometricWarehouseHub className="h-8 w-8 shrink-0" />
+            </div>
+
+            <div className="flex items-start gap-3.5 py-4">
+              <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-diorama-ink" />
+              <div>
+                <div className="text-sm font-bold text-diorama-ink">
+                  Offline-ready Android driver app
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                  Drivers start trips, open Google Maps navigation, record GPS, and upload
+                  delivery photos—even when cellular signal drops.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3.5 py-4">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-diorama-mint-ink" />
+              <div>
+                <div className="text-sm font-bold text-diorama-ink">
+                  Proof of delivery &amp; customer tracking links
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                  Share read-only shipment links with customers without exposing driver
+                  details, and keep a verified audit log for every dispatch.
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        <footer className="diorama-mono relative z-10 hidden flex-wrap items-center gap-x-5 gap-y-2 border-t border-diorama-border pt-5 text-xs text-diorama-ink-soft lg:flex">
-          <span>3D MapLibre Corridor</span>
+        <footer className="relative z-10 hidden flex-wrap items-center gap-x-4 gap-y-2 border-t border-diorama-border pt-5 text-xs font-medium text-diorama-ink-soft lg:flex">
+          <span>Live GPS tracking</span>
           <span aria-hidden="true">·</span>
-          <span>PostGIS Geofences</span>
+          <span>Warehouse geofences</span>
           <span aria-hidden="true">·</span>
-          <span>Offline-First Android FIFO</span>
+          <span>Offline Android sync</span>
         </footer>
       </section>
 
-      {/* Right Authentication Panel (5 cols desktop, Ceramic White) */}
-      <section className="flex min-h-[calc(100dvh-84px)] flex-col justify-center bg-diorama-surface px-6 py-10 sm:px-12 lg:col-span-5 lg:min-h-dvh lg:px-16">
+      {/* Right Authentication Panel (5 cols desktop) */}
+      <section className="flex min-h-[calc(100dvh-84px)] flex-col justify-start bg-diorama-surface px-6 pb-10 pt-10 sm:px-12 lg:col-span-5 lg:min-h-dvh lg:justify-center lg:px-16 lg:py-10">
         <div className="mx-auto w-full max-w-[380px]">
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
               Sign in
             </h2>
             <p className="mt-2 text-sm text-diorama-muted">
-              Enter your organization credentials to access the dispatch console.
+              Enter your account credentials to open the operations console.
             </p>
           </div>
 

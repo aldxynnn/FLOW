@@ -252,7 +252,7 @@ export function IsometricWarehouseHub({
 }
 
 /**
- * FLOW brand emblem matching the Espresso Ink circular badge with Persimmon Coral "F".
+ * Official FLOW logo asset.
  */
 export function FlowBrandMark({
   className = 'h-9 w-9'
@@ -260,11 +260,10 @@ export function FlowBrandMark({
   className?: string;
 }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-diorama-ink font-extrabold text-diorama-coral ${className}`}
-      aria-hidden="true"
-    >
-      F
-    </span>
+    <img
+      src="/assets/flow_logo.png"
+      alt="FLOW"
+      className={`shrink-0 object-contain ${className}`}
+    />
   );
 }

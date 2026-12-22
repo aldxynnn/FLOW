@@ -38,7 +38,7 @@ fun PermissionRationaleDialog(
         permanentlyDenied ->
             "Location or notification permission was permanently denied. Open App Settings and enable Precise Location and Notifications so trip tracking stays active on Android 13–15+."
         else ->
-            "FLOW requires Precise Location and a persistent notification so vehicle telemetry keeps syncing while the screen is locked or the app is minimized during an active trip."
+            "FLOW requires Precise Location and a persistent notification so GPS tracking keeps working while the screen is locked or the app is in the background during an active trip."
     }
 
     AlertDialog(

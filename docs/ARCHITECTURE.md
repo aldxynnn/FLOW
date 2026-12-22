@@ -1,4 +1,4 @@
-# FLOW — System Architecture (`v2.2.2`)
+# FLOW — System Architecture (`v2.3.0`)
 
 FLOW is a full-stack fleet dispatch and driver telemetry platform centered on an **offline-first native Android Driver App** (`Kotlin` + `Jetpack Compose`), backed by a **Spring Boot 4 / Kotlin** API (`PostgreSQL 17` + `PostGIS 3.5`) and a **React 19 + MapLibre GL** Web Operations Console.
 
@@ -32,7 +32,7 @@ flowchart TB
     end
 
     subgraph Data["Storage"]
-        PG[("PostgreSQL 17 + PostGIS 3.5 (Flyway V1-V9)")]
+        PG[("PostgreSQL 17 + PostGIS 3.5 (Flyway V1-V10)")]
         FS[("POD Media Volume")]
     end
 
@@ -74,7 +74,7 @@ flowchart TB
 
 ## 3. Backend Core Subsystems
 
-- **Schema Management:** Flyway migrations `V1` through `V9` govern users, refresh tokens, vehicles, maintenance logs, trips (including `idx_trips_vehicle_plate`), location history, PODs, issues, audit logs (`prev_hash`/`entry_hash`), geofences (PostGIS `SRID 4326` + GIST index), and driver safety telemetry (`idempotency_keys` + foreign keys to `users` and `trips`). `application-prod.properties` enforces `spring.jpa.hibernate.ddl-auto=validate`.
+- **Schema Management:** Flyway migrations `V1` through `V10` govern users, refresh tokens, vehicles, maintenance logs, trips (including `idx_trips_vehicle_plate` and optional real `origin`/`destination` coordinates in `V10`), location history, PODs, issues, audit logs (`prev_hash`/`entry_hash`), geofences (PostGIS `SRID 4326` + GIST index), and driver safety telemetry (`idempotency_keys` + foreign keys to `users` and `trips`). `application-prod.properties` enforces `spring.jpa.hibernate.ddl-auto=validate`.
 - **Transactional Concurrency & Real Batch Telemetry:**
   - `TripService`, `VehicleController`, `AuthService`, and `DriverSafetyService` acquire pessimistic row locks (`PESSIMISTIC_WRITE`) on mutable entities and execute WebSocket broadcasts, cache invalidations, and telemetry enqueues strictly in `TransactionSynchronization.afterCommit`.
   - `TelemetryBatchWriter` buffers GPS pings in a bounded `ArrayBlockingQueue` (`10,000` capacity) and flushes via **`JdbcTemplate.batchUpdate()`** (chunk size 200) every 3 seconds, isolating per-row integrity errors so one bad row never becomes a poison pill. An `inFlight` volatile snapshot eliminates any read-your-writes gap on `/locations`, `/route`, and `/api/public/track/{token}`.
@@ -126,7 +126,7 @@ flowchart TB
 - **Single-Use WebSocket Tickets:** Browser sessions exchange their Bearer token for a 30-second single-use ticket (`POST /api/auth/ws-ticket`) before upgrading `/ws/ops`, avoiding long-lived JWTs in URLs or proxy logs.
 - **Tamper-Evident SHA-256 Audit Ledger (`V7`):** Audit records execute inside `PROPAGATION_REQUIRES_NEW` with a PostgreSQL transaction advisory lock (`pg_advisory_xact_lock`) so concurrent transactions or rollbacks cannot fork the hash chain. `GET /api/audit/verify-chain` scans via keyset pagination (500 rows/page) and reports `firstBrokenRecordId` on tampering.
 - **Rate Limiting & Hardened Headers:** Bounded TTL/LRU `InMemoryRateLimiter` protects auth (`IP + username` keyed login buckets to prevent single-user DoS lockout), public tracking, WS ticket issuance, telemetry ingestion, POD uploads, and audit verification. Swagger/OpenAPI is **disabled by default** (`OPENAPI_ENABLED=false`). Web builds enforce `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy`, and gate demo login buttons behind `VITE_DEMO_MODE=true`.
-- **Fail-Fast Production Configuration (`ProductionConfigValidator`):** Under `SPRING_PROFILES_ACTIVE=prod`, boot fails if `DB_*`, `JWT_SECRET` (`>= 32` bytes, non-placeholder), or explicit non-wildcard CORS/WS allowlists are missing, or if static `FLOW_BOOTSTRAP_ADMIN_*` credentials are configured. `spring.jpa.hibernate.ddl-auto=validate` is enforced across `V1`–`V9`.
+- **Fail-Fast Production Configuration (`ProductionConfigValidator`):** Under `SPRING_PROFILES_ACTIVE=prod`, boot fails if `DB_*`, `JWT_SECRET` (`>= 32` bytes, non-placeholder), or explicit non-wildcard CORS/WS allowlists are missing, or if static `FLOW_BOOTSTRAP_ADMIN_*` credentials are configured. `spring.jpa.hibernate.ddl-auto=validate` is enforced across `V1`–`V10`.
 
 ### 5.4 Architecture Decisions & Trade-offs
 
@@ -142,5 +142,5 @@ flowchart TB
 4. **In-memory `RateLimitFilter` and WebSocket broadcaster instead of Redis:**
    - *Why:* Avoids an extra infrastructure dependency for a single-instance deployment.
    - *Trade-off:* Rate-limit buckets and `/ws/ops` broadcasts are instance-local; horizontal scaling beyond 1 backend replica requires moving both to Redis/PubSub.
-5. **Additive Flyway migrations (`V1`–`V9`) across releases:**
-   - *Why:* Live databases validate Flyway checksums on startup; keeping `V1`–`V8` immutable and adding `V9` (vehicle plate index + orphan-safe foreign keys on driver safety tables) preserves zero-downtime upgrade safety.
+5. **Additive Flyway migrations (`V1`–`V10`) across releases:**
+   - *Why:* Live databases validate Flyway checksums on startup; keeping `V1`–`V9` immutable and adding `V10` (optional origin/destination coordinate columns on `trips`) preserves zero-downtime upgrade safety.
