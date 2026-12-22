@@ -8,27 +8,23 @@
 
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F4F6F8</item>
-        <item name="android:navigationBarColor">#F4F6F8</item>
+        <item name="android:statusBarColor">#F6F2EC</item>
+        <item name="android:navigationBarColor">#F6F2EC</item>
         <item name="android:windowActionModeOverlay">true</item>
 
     </style>
 
     <!--
-        Android 12+ / AndroidX starting window.
-
-        The system splash uses the same FLOW logo asset as the
-        Compose splash. MainActivity then hands off immediately
-        to FlowSplashScreen.
+        Android 12+ / AndroidX starting window using the unified Espresso + Coral FLOW mark.
     -->
     <style
         name="Theme.FLOW.Starting"
         parent="Theme.SplashScreen">
 
-        <item name="windowSplashScreenBackground">#F4F8F6</item>
+        <item name="windowSplashScreenBackground">#141210</item>
 
         <item name="windowSplashScreenAnimatedIcon">
-            @drawable/flow_logo
+            @drawable/ic_launcher_foreground
         </item>
 
         <item name="postSplashScreenTheme">

@@ -1,7 +1,7 @@
-import { ArrowUpRight, FileCheck2, Route } from 'lucide-react';
+import { ArrowUpRight, FileCheck2, MapPin, Route, Truck } from 'lucide-react';
 import type { DriverSafetyScoreResponse, TripResponse } from '../../api/types';
-import { getGpsSignalStatus } from '../../lib/gps';
-import { IsometricTruck } from './CargoIllustrations';
+import { formatRelativeAge } from '../../lib/format';
+import { GpsSignalBadge } from '../common/GpsSignalBadge';
 
 interface PopOutTruckCardProps {
   trip: TripResponse;
@@ -16,8 +16,8 @@ interface PopOutTruckCardProps {
 }
 
 /**
- * Floating delivery summary card anchored above the live fleet map.
- * Displays strictly real telemetry from backend responses without fabricated defaults.
+ * Clean docked delivery inspector panel sitting alongside the live fleet map.
+ * Displays strictly real backend telemetry with disciplined warm-neutral styling.
  */
 export function PopOutTruckCard({
   trip,
@@ -30,7 +30,6 @@ export function PopOutTruckCard({
   onInspectRoute,
   onShareLive
 }: PopOutTruckCardProps) {
-  const signal = getGpsSignalStatus(trip, nowMs);
   const safetyLabel =
     typeof safety?.safetyScore === 'number' ? `${safety.safetyScore}/100` : '—';
   const remainingLabel =
@@ -46,99 +45,129 @@ export function PopOutTruckCard({
   return (
     <article
       data-testid="popout-truck-card"
-      className="diorama-float relative w-full max-w-[340px] px-5 pb-4 pt-5"
+      className="diorama-card flex h-full flex-col justify-between p-5"
     >
-      {/* 3D Isometric Truck popping cleanly above the top-right edge */}
-      <div className="pointer-events-none absolute -top-9 right-3">
-        <IsometricTruck className="h-18 w-28" variant="truck" />
-      </div>
-
-      {/* Plate & Trip Code */}
-      <div className="flex items-center gap-2 pr-24">
-        <span className="diorama-mono rounded-full bg-diorama-apricot px-2.5 py-0.5 text-xs font-bold text-diorama-coral-ink">
-          {trip.vehiclePlate}
-        </span>
-        <span
-          className={`h-2 w-2 rounded-full ${
-            signal.state === 'fresh'
-              ? 'bg-diorama-mint'
-              : signal.state === 'stale'
-                ? 'bg-diorama-amber'
-                : 'bg-diorama-danger'
-          }`}
-          title={signal.label}
-        />
-      </div>
-
-      {/* Vehicle Model & Driver */}
-      <div className="mt-2.5 pr-20">
-        <h3 className="truncate text-lg font-extrabold tracking-tight text-diorama-ink">
-          {displayTitle}
-        </h3>
-        <p className="diorama-mono truncate text-xs font-medium text-diorama-muted">
-          {trip.driverUsername} · {trip.code}
-        </p>
-      </div>
-
-      {/* 3 Compact Tinted Telemetry Tiles */}
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        <div className="diorama-tile bg-diorama-apricot px-2.5 py-2.5 text-center">
-          <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-            ETA
-          </div>
-          <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-coral-ink">
-            {remainingLabel}
+      <div className="space-y-4">
+        {/* Header: Vehicle icon, plate, live signal */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="diorama-tile flex h-10 w-10 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
+              <Truck className="h-5 w-5 text-diorama-coral" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-extrabold tracking-tight text-diorama-ink">
+                {displayTitle}
+              </h3>
+              <p className="diorama-mono truncate text-xs text-diorama-muted">
+                {trip.vehiclePlate} · {trip.driverUsername}
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="diorama-tile bg-diorama-canvas px-2.5 py-2.5 text-center">
-          <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-            {distanceCaption}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="diorama-mono rounded-full border border-diorama-border bg-diorama-canvas px-2.5 py-0.5 text-xs font-semibold text-diorama-ink-soft">
+            {trip.code}
+          </span>
+          <GpsSignalBadge trip={trip} nowMs={nowMs} />
+        </div>
+
+        {/* Route Origin -> Destination */}
+        <div className="diorama-tile space-y-2 border border-diorama-divider bg-diorama-canvas p-3 text-xs">
+          <div className="flex items-start gap-2">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-diorama-coral" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                Origin
+              </div>
+              <div className="truncate font-semibold text-diorama-ink" title={trip.origin}>
+                {trip.origin}
+              </div>
+            </div>
           </div>
-          <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-ink">
-            {distanceLabel}
+          <div className="border-t border-diorama-divider pt-2">
+            <div className="flex items-start gap-2">
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-diorama-ink" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                  Destination
+                </div>
+                <div
+                  className="truncate font-semibold text-diorama-ink"
+                  title={trip.destination}
+                >
+                  {trip.destination}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="diorama-tile bg-diorama-mint-soft px-2.5 py-2.5 text-center">
-          <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-            Safety
+        {/* Clean Monochrome Telemetry Row (no pastel rainbow tiles) */}
+        <div className="diorama-tile grid grid-cols-3 divide-x divide-diorama-divider border border-diorama-border bg-diorama-surface py-2.5 text-center">
+          <div className="px-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+              ETA
+            </div>
+            <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-ink">
+              {remainingLabel}
+            </div>
           </div>
-          <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-mint-ink">
-            {safetyLabel}
+
+          <div className="px-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+              {distanceCaption}
+            </div>
+            <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-ink">
+              {distanceLabel}
+            </div>
           </div>
+
+          <div className="px-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+              Safety
+            </div>
+            <div className="diorama-mono mt-0.5 text-sm font-extrabold text-diorama-ink">
+              {safetyLabel}
+            </div>
+          </div>
+        </div>
+
+        <div className="diorama-mono text-xs text-diorama-muted">
+          Last update: {formatRelativeAge(trip.lastLocationAt, nowMs)}
         </div>
       </div>
 
-      {/* Action Row */}
-      <div className="mt-3.5 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onInspectPod}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-diorama-canvas px-3 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-apricot"
-        >
-          <FileCheck2 className="h-3.5 w-3.5 text-diorama-coral-ink" />
-          Inspect POD
-        </button>
-
-        <button
-          type="button"
-          onClick={onInspectRoute}
-          aria-label={`Inspect route playback for ${trip.code}`}
-          title="Route playback"
-          className="inline-flex items-center justify-center rounded-full border border-diorama-border bg-diorama-surface p-2 text-diorama-ink hover:bg-diorama-canvas"
-        >
-          <Route className="h-3.5 w-3.5" />
-        </button>
-
+      {/* Clear Action Footer */}
+      <div className="mt-4 space-y-2 border-t border-diorama-divider pt-3.5">
         <button
           type="button"
           onClick={onShareLive}
-          className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-diorama-ink px-3 py-2 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
+          className="diorama-dark-pill inline-flex w-full items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft"
         >
-          <span>Share Live</span>
+          <span>Open Customer Tracking</span>
           <ArrowUpRight className="h-3.5 w-3.5 text-diorama-coral" />
         </button>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onInspectRoute}
+            className="diorama-control inline-flex items-center justify-center gap-1.5 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-canvas"
+          >
+            <Route className="h-3.5 w-3.5 text-diorama-muted" />
+            <span>Route</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onInspectPod}
+            className="diorama-control inline-flex items-center justify-center gap-1.5 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-canvas"
+          >
+            <FileCheck2 className="h-3.5 w-3.5 text-diorama-muted" />
+            <span>Inspect POD</span>
+          </button>
+        </div>
       </div>
     </article>
   );

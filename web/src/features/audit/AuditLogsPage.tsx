@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ChevronLeft,
   ChevronRight,
+  Copy,
   Link2,
   Lock,
   RefreshCw,
@@ -12,17 +13,19 @@ import {
 } from 'lucide-react';
 import { listAuditLogs, verifyAuditChain } from '../../api/audit';
 import type { AuditChainVerificationResponse } from '../../api/types';
-import { formatTimestamp } from '../../lib/format';
+import { formatShortDateTime, formatTimestamp } from '../../lib/format';
 import { canViewAuditLogs } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
+import { useOpsStore } from '../../stores/opsStore';
 
-function shortHash(hash?: string | null): string {
+function shortHash(hash?: string | null, length = 8): string {
   if (!hash) return '—';
-  return `${hash.slice(0, 12)}…`;
+  return `${hash.slice(0, length)}…`;
 }
 
 export function AuditLogsPage() {
   const user = useAuthStore((s) => s.user);
+  const addToast = useOpsStore((s) => s.addToast);
   const [actorUsername, setActorUsername] = useState('');
   const [action, setAction] = useState('');
   const [entityType, setEntityType] = useState('');
@@ -62,6 +65,12 @@ export function AuditLogsPage() {
     }
   });
 
+  const copyHash = (hash: string) => {
+    void navigator.clipboard?.writeText(hash).then(() => {
+      addToast('Entry hash copied to clipboard', 'info');
+    });
+  };
+
   if (!allowed) {
     return (
       <div className="diorama-card flex flex-col items-center justify-center border-diorama-danger/30 bg-diorama-danger-soft p-8 text-center">
@@ -81,7 +90,6 @@ export function AuditLogsPage() {
 
   return (
     <div className="space-y-5">
-      {/* Cryptographic Ledger Command Card */}
       <div className="diorama-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -89,13 +97,13 @@ export function AuditLogsPage() {
               <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
                 Audit Log
               </h1>
-              <span className="diorama-mono inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-apricot px-3 py-0.5 text-xs font-bold text-diorama-coral-ink">
-                <Lock className="h-3 w-3" />
-                SHA-256 Verified
+              <span className="diorama-mono inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-canvas px-2.5 py-0.5 text-xs font-semibold text-diorama-ink-soft">
+                <Lock className="h-3 w-3 text-diorama-coral" />
+                SHA-256 Chain
               </span>
             </div>
             <p className="mt-1 text-xs text-diorama-muted">
-              Activity history for trips, vehicles, users, geofences, and proof of delivery.
+              Tamper-evident activity ledger for trips, vehicles, users, geofences, and proof of delivery.
             </p>
           </div>
 
@@ -103,14 +111,14 @@ export function AuditLogsPage() {
             type="button"
             onClick={() => verifyMutation.mutate()}
             disabled={verifyMutation.isPending}
-            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-60"
+            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-60"
           >
             {verifyMutation.isPending ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin text-diorama-coral" />
             ) : (
-              <ShieldCheck className="h-3.5 w-3.5 text-diorama-mint" />
+              <ShieldCheck className="h-3.5 w-3.5 text-diorama-coral" />
             )}
-            {verifyMutation.isPending ? 'Verifying...' : 'Verify Integrity'}
+            <span>{verifyMutation.isPending ? 'Verifying...' : 'Verify Integrity'}</span>
           </button>
         </div>
 
@@ -159,59 +167,71 @@ export function AuditLogsPage() {
                 title={verification.latestEntryHash}
                 className="diorama-mono rounded-full bg-diorama-ink px-3 py-1 text-xs font-bold text-diorama-surface"
               >
-                HEAD {shortHash(verification.latestEntryHash)}
+                HEAD {shortHash(verification.latestEntryHash, 12)}
               </div>
             )}
           </div>
         )}
 
         <div className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
-          <input
-            type="text"
-            aria-label="Filter actor username"
-            placeholder="Filter actor username..."
-            value={actorUsername}
-            onChange={(e) => {
-              setActorUsername(e.target.value);
-              setPage(0);
-            }}
-            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
-          />
-          <input
-            type="text"
-            aria-label="Filter action"
-            placeholder="Action (e.g. TRIP_ASSIGNED)"
-            value={action}
-            onChange={(e) => {
-              setAction(e.target.value);
-              setPage(0);
-            }}
-            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
-          />
-          <input
-            type="text"
-            aria-label="Filter entity type"
-            placeholder="Entity (e.g. TRIP, VEHICLE)"
-            value={entityType}
-            onChange={(e) => {
-              setEntityType(e.target.value);
-              setPage(0);
-            }}
-            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
-          />
-          <select
-            value={size}
-            onChange={(e) => {
-              setSize(Number(e.target.value));
-              setPage(0);
-            }}
-            aria-label="Page size"
-            className="diorama-control border border-diorama-border bg-diorama-canvas px-3 py-2 font-semibold text-diorama-ink"
-          >
-            <option value={25}>25 per page</option>
-            <option value={50}>50 per page</option>
-            <option value={100}>100 per page</option>
-          </select>
+          <label className="block font-bold text-diorama-ink-soft">
+            Actor
+            <input
+              type="text"
+              aria-label="Filter actor username"
+              placeholder="e.g. demo_admin"
+              value={actorUsername}
+              onChange={(e) => {
+                setActorUsername(e.target.value);
+                setPage(0);
+              }}
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 font-normal text-diorama-ink"
+            />
+          </label>
+          <label className="block font-bold text-diorama-ink-soft">
+            Action
+            <input
+              type="text"
+              aria-label="Filter action"
+              placeholder="e.g. TRIP_ASSIGNED"
+              value={action}
+              onChange={(e) => {
+                setAction(e.target.value);
+                setPage(0);
+              }}
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 font-normal text-diorama-ink"
+            />
+          </label>
+          <label className="block font-bold text-diorama-ink-soft">
+            Entity
+            <input
+              type="text"
+              aria-label="Filter entity type"
+              placeholder="e.g. TRIP, VEHICLE"
+              value={entityType}
+              onChange={(e) => {
+                setEntityType(e.target.value);
+                setPage(0);
+              }}
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 font-normal text-diorama-ink"
+            />
+          </label>
+          <label className="block font-bold text-diorama-ink-soft">
+            Rows per page
+            <select
+              value={size}
+              onChange={(e) => {
+                setSize(Number(e.target.value));
+                setPage(0);
+              }}
+              aria-label="Page size"
+              className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 font-semibold text-diorama-ink"
+            >
+              <option value={25}>25 per page</option>
+              <option value={50}>50 per page</option>
+              <option value={100}>100 per page</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -235,19 +255,18 @@ export function AuditLogsPage() {
         </div>
       )}
 
-      {/* SHA-256 Chain Table */}
       <div className="diorama-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
-                <th className="px-4 py-3">Timestamp</th>
-                <th className="px-4 py-3">Actor</th>
-                <th className="px-4 py-3">Action</th>
-                <th className="px-4 py-3">Entity</th>
-                <th className="px-4 py-3">Details</th>
-                <th className="px-4 py-3">Entry Hash</th>
-                <th className="px-4 py-3">IP</th>
+                <th className="px-3 py-3">Time</th>
+                <th className="px-3 py-3">Actor</th>
+                <th className="px-3 py-3">Action</th>
+                <th className="px-3 py-3">Entity</th>
+                <th className="px-3 py-3">Details</th>
+                <th className="px-3 py-3">Hash</th>
+                <th className="px-3 py-3">IP</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-diorama-divider">
@@ -281,51 +300,58 @@ export function AuditLogsPage() {
                       className={
                         isBrokenRow
                           ? 'bg-diorama-danger-soft'
-                          : 'hover:bg-diorama-canvas'
+                          : 'hover:bg-diorama-canvas/70'
                       }
                     >
-                      <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
-                        {formatTimestamp(log.createdAt)}
+                      <td
+                        className="diorama-mono whitespace-nowrap px-3 py-3 text-diorama-muted"
+                        title={formatTimestamp(log.createdAt)}
+                      >
+                        {formatShortDateTime(log.createdAt)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-3 py-3">
                         <span className="font-bold text-diorama-ink">
                           {log.actorUsername}
                         </span>
-                        {log.actorRole && (
-                          <span className="ml-1.5 rounded-full bg-diorama-canvas px-2 py-0.5 text-xs font-semibold text-diorama-muted">
-                            {log.actorRole}
-                          </span>
-                        )}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="diorama-mono font-bold text-diorama-coral-ink">
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="diorama-mono font-bold text-diorama-ink">
                             {log.action}
                           </span>
                           {log.criticalEvent && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-diorama-mint-soft px-2 py-0.5 text-xs font-bold text-diorama-mint-ink">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-diorama-apricot px-2 py-0.5 text-xs font-bold text-diorama-coral-ink">
                               <Link2 className="h-3 w-3" />
                               Chained
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="diorama-mono px-4 py-3 text-diorama-ink-soft">
+                      <td className="diorama-mono whitespace-nowrap px-3 py-3 text-diorama-ink-soft">
                         {log.entityType}
                         {log.entityId ? ` #${log.entityId}` : ''}
                       </td>
-                      <td className="max-w-md px-4 py-3 text-diorama-ink-soft">
-                        {log.details ?? '—'}
+                      <td className="max-w-[200px] px-3 py-3 text-diorama-ink-soft">
+                        <div className="truncate" title={log.details ?? undefined}>
+                          {log.details ?? '—'}
+                        </div>
                       </td>
-                      <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-ink-soft">
-                        <span
-                          title={log.entryHash ?? undefined}
-                          className="rounded-full border border-diorama-border bg-diorama-canvas px-2.5 py-0.5 text-xs"
-                        >
-                          {shortHash(log.entryHash)}
-                        </span>
+                      <td className="diorama-mono whitespace-nowrap px-3 py-3 text-diorama-ink-soft">
+                        {log.entryHash ? (
+                          <button
+                            type="button"
+                            onClick={() => copyHash(log.entryHash!)}
+                            title={`Click to copy ${log.entryHash}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-canvas px-2 py-0.5 text-xs hover:border-diorama-ink-soft"
+                          >
+                            <span>{shortHash(log.entryHash)}</span>
+                            <Copy className="h-3 w-3 text-diorama-muted" />
+                          </button>
+                        ) : (
+                          '—'
+                        )}
                       </td>
-                      <td className="diorama-mono px-4 py-3 text-diorama-muted">
+                      <td className="diorama-mono whitespace-nowrap px-3 py-3 text-diorama-muted">
                         {log.ipAddress ?? '—'}
                       </td>
                     </tr>
@@ -347,18 +373,18 @@ export function AuditLogsPage() {
                 type="button"
                 disabled={page <= 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-surface px-3 py-1 font-bold text-diorama-ink disabled:opacity-40"
+                className="diorama-control inline-flex items-center gap-1 border border-diorama-border bg-diorama-surface px-3 py-1 font-bold text-diorama-ink disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-                Prev
+                <span>Prev</span>
               </button>
               <button
                 type="button"
                 disabled={page + 1 >= data.totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded-full border border-diorama-border bg-diorama-surface px-3 py-1 font-bold text-diorama-ink disabled:opacity-40"
+                className="diorama-control inline-flex items-center gap-1 border border-diorama-border bg-diorama-surface px-3 py-1 font-bold text-diorama-ink disabled:opacity-40"
               >
-                Next
+                <span>Next</span>
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>

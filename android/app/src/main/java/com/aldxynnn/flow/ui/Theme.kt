@@ -1,5 +1,6 @@
 package com.aldxynnn.flow.ui
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -8,15 +9,18 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import java.time.LocalTime
 
 /**
- * FLOW v3.0 "Cargo Diorama" color tokens — Ceramic daylight palette & Auto Night-Cab dark mode.
+ * FLOW unified Warm Ceramic (Day) & Warm Espresso (Night) color tokens.
  */
 @Immutable
 data class FlowColorPalette(
@@ -41,32 +45,36 @@ data class FlowColorPalette(
     val danger: Color,
     val dangerSoft: Color,
     val capsuleBg: Color,
-    val capsuleInk: Color
+    val capsuleInk: Color,
+    val primaryActionBg: Color,
+    val primaryActionInk: Color
 )
 
 val DayCargoDioramaPalette = FlowColorPalette(
     isNightCab = false,
-    canvas = Color(0xFFF7F3EE),
+    canvas = Color(0xFFF6F2EC),
     surface = Color(0xFFFFFDFB),
     surfaceElevated = Color(0xFFFFFFFF),
-    apricot = Color(0xFFFFF2E8),
-    apricotDeep = Color(0xFFFFE3D0),
+    apricot = Color(0xFFFEF1E6),
+    apricotDeep = Color(0xFFF9DCC7),
     coral = Color(0xFFF94119),
     coralInk = Color(0xFFC72E0C),
     ink = Color(0xFF141210),
     inkSoft = Color(0xFF463F3A),
     muted = Color(0xFF6B625B),
-    border = Color(0xFFE9E1D8),
-    divider = Color(0xFFF1EAE2),
-    mint = Color(0xFF00C27C),
-    mintInk = Color(0xFF007A4E),
-    mintSoft = Color(0xFFE8FAF2),
+    border = Color(0xFFE7DFD5),
+    divider = Color(0xFFF0E9E0),
+    mint = Color(0xFF00B875),
+    mintInk = Color(0xFF007248),
+    mintSoft = Color(0xFFEAF8F1),
     amber = Color(0xFF9A5B00),
-    amberSoft = Color(0xFFFEF4E2),
+    amberSoft = Color(0xFFFDF4E3),
     danger = Color(0xFFB42318),
     dangerSoft = Color(0xFFFEECEB),
     capsuleBg = Color(0xFF141210),
-    capsuleInk = Color(0xFFFFFDFB)
+    capsuleInk = Color(0xFFFFFDFB),
+    primaryActionBg = Color(0xFF141210),
+    primaryActionInk = Color(0xFFFFFDFB)
 )
 
 val NightCabDioramaPalette = FlowColorPalette(
@@ -75,8 +83,8 @@ val NightCabDioramaPalette = FlowColorPalette(
     surface = Color(0xFF1C1916),
     surfaceElevated = Color(0xFF26221E),
     apricot = Color(0xFF2E2019),
-    apricotDeep = Color(0xFF3D281D),
-    coral = Color(0xFFFF6240),
+    apricotDeep = Color(0xFF432B1E),
+    coral = Color(0xFFFF5A36),
     coralInk = Color(0xFFFF8366),
     ink = Color(0xFFF7F2EC),
     inkSoft = Color(0xFFCEC5BC),
@@ -90,8 +98,10 @@ val NightCabDioramaPalette = FlowColorPalette(
     amberSoft = Color(0xFF2D2212),
     danger = Color(0xFFFF7A70),
     dangerSoft = Color(0xFF331817),
-    capsuleBg = Color(0xFF26221E),
-    capsuleInk = Color(0xFFF7F2EC)
+    capsuleBg = Color(0xFF24201C),
+    capsuleInk = Color(0xFFF7F2EC),
+    primaryActionBg = Color(0xFFF7F2EC),
+    primaryActionInk = Color(0xFF141210)
 )
 
 enum class NightCabMode {
@@ -122,7 +132,7 @@ object FlowThemeTokens {
         get() = LocalFlowColors.current
 }
 
-// Cargo Diorama named constants (also mapped cleanly for shared utility usage)
+// Named day-mode constants for legacy/non-composable utility references
 val CeramicWhite = DayCargoDioramaPalette.surface
 val WarmCanvas = DayCargoDioramaPalette.canvas
 val WarmApricot = DayCargoDioramaPalette.apricot
@@ -137,7 +147,6 @@ val MintLive = DayCargoDioramaPalette.mint
 val MintInk = DayCargoDioramaPalette.mintInk
 val MintSoft = DayCargoDioramaPalette.mintSoft
 
-// Backward-compatible semantic aliases updated to Cargo Diorama v3.0 tokens
 val FlowGreen = PersimmonCoral
 val FlowGreenDark = CoralInk
 val FlowGreenLight = PersimmonCoral
@@ -210,6 +219,18 @@ fun FlowTheme(
 ) {
     val dark = resolveNightCabDark(nightCabMode)
     val palette = if (dark) NightCabDioramaPalette else DayCargoDioramaPalette
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
 
     val colorScheme = if (dark) {
         darkColorScheme(

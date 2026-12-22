@@ -68,6 +68,12 @@ class TripRepository @Inject constructor(
                 response
             } catch (error: HttpException) {
                 throw httpMessage(error)
+            } catch (error: java.net.UnknownHostException) {
+                throw IllegalStateException("No internet connection. Check your mobile data or Wi-Fi and try again.", error)
+            } catch (error: java.net.SocketTimeoutException) {
+                throw IllegalStateException("Server took too long to respond. Please try again in a moment.", error)
+            } catch (error: IOException) {
+                throw IllegalStateException("Unable to reach the server right now. Check your connection and try again.", error)
             }
         }
 

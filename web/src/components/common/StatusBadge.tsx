@@ -17,7 +17,7 @@ const TRIP_BADGES: Record<TripStatus, string> = {
 export function TripStatusBadge({ status }: { status: TripStatus }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TRIP_BADGES[status]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TRIP_BADGES[status]}`}
     >
       {status.replace('_', ' ')}
     </span>
@@ -33,7 +33,7 @@ const VEHICLE_BADGES: Record<VehicleStatus, string> = {
 export function VehicleStatusBadge({ status }: { status: VehicleStatus }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${VEHICLE_BADGES[status]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${VEHICLE_BADGES[status]}`}
     >
       {VEHICLE_STATUS_LABELS[status]}
     </span>
@@ -50,7 +50,7 @@ const MAINTENANCE_BADGES: Record<MaintenanceStatus, string> = {
 export function MaintenanceStatusBadge({ status }: { status: MaintenanceStatus }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${MAINTENANCE_BADGES[status]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${MAINTENANCE_BADGES[status]}`}
     >
       {status.replace('_', ' ')}
     </span>
@@ -67,7 +67,7 @@ const SEVERITY_BADGES: Record<TripIssueSeverity, string> = {
 export function IssueSeverityBadge({ severity }: { severity: TripIssueSeverity }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${SEVERITY_BADGES[severity]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${SEVERITY_BADGES[severity]}`}
     >
       {severity}
     </span>
@@ -83,7 +83,7 @@ const ISSUE_STATUS_BADGES: Record<TripIssueStatus, string> = {
 export function IssueStatusBadge({ status }: { status: TripIssueStatus }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${ISSUE_STATUS_BADGES[status]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${ISSUE_STATUS_BADGES[status]}`}
     >
       {status}
     </span>

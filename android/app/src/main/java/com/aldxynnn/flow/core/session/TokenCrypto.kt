@@ -44,7 +44,7 @@ object AndroidKeystoreTokenCipher : TokenCipher {
     override fun decrypt(stored: String): String? {
         if (stored.isEmpty()) return null
         if (!stored.startsWith(PREFIX)) {
-            // Migrate legacy unencrypted values seamlessly on read.
+            // Migrate legacy unencrypted values automatically on read.
             return stored
         }
         val payload = stored.removePrefix(PREFIX)

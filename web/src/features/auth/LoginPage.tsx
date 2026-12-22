@@ -1,5 +1,14 @@
 import { type FormEvent, useState } from 'react';
-import { Eye, EyeOff, Loader2, MapPin, ShieldCheck, Smartphone } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  MapPin,
+  Pentagon,
+  Smartphone
+} from 'lucide-react';
 import { login } from '../../api/auth';
 import { ApiClientError } from '../../api/client';
 import { FlowBrandMark } from '../../components/diorama/CargoIllustrations';
@@ -29,7 +38,7 @@ export function LoginPage() {
       if (err instanceof ApiClientError) {
         setError(err.message);
       } else {
-        setError('Unable to sign in. Please check your credentials.');
+        setError('Unable to reach the server. Please check your connection and try again.');
       }
     } finally {
       setSubmitting(false);
@@ -44,12 +53,11 @@ export function LoginPage() {
 
   return (
     <main className="min-h-dvh w-full bg-diorama-canvas lg:grid lg:grid-cols-12">
-      {/* Left Brand & Product Overview Panel (7 cols desktop) */}
-      <section className="relative flex flex-col justify-between overflow-hidden border-b border-diorama-border bg-diorama-apricot px-6 py-6 text-diorama-ink lg:col-span-7 lg:border-b-0 lg:border-r lg:px-14 lg:py-12">
-        {/* Top Brand Lockup with Official FLOW Logo */}
-        <header className="relative z-10 flex items-center gap-3">
-          <div className="diorama-pill inline-flex items-center gap-2.5 px-3.5 py-1.5">
-            <FlowBrandMark className="h-8 w-8" />
+      {/* Left Brand & Workflow Overview Panel (7 cols desktop) */}
+      <section className="relative flex flex-col justify-between border-b border-diorama-border bg-diorama-canvas px-6 py-6 text-diorama-ink lg:col-span-7 lg:border-b-0 lg:border-r lg:px-14 lg:py-12">
+        <header className="flex items-center gap-3">
+          <div className="diorama-card inline-flex items-center gap-3 rounded-full px-3.5 py-2">
+            <FlowBrandMark className="h-7 w-7" />
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-extrabold tracking-tight text-diorama-ink">
                 FLOW
@@ -61,64 +69,89 @@ export function LoginPage() {
           </div>
         </header>
 
-        {/* Clear Product Summary Card on Desktop */}
-        <div className="relative z-10 my-10 hidden max-w-xl lg:block">
-          <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-diorama-ink">
+        <div className="my-10 hidden max-w-xl lg:block">
+          <h1 className="text-4xl font-extrabold leading-[1.12] tracking-tight text-diorama-ink">
             Fleet dispatch and live delivery tracking.
           </h1>
-          <p className="mt-3 max-w-lg text-sm leading-relaxed text-diorama-ink-soft">
-            Assign vehicles, follow active deliveries on the map, monitor warehouse
-            geofences, and verify proof of delivery from one workspace.
+          <p className="mt-4 max-w-lg text-sm leading-relaxed text-diorama-ink-soft">
+            Pin real pickup and drop-off locations, track vehicles on a 2D map with
+            warehouse geofences, and verify proof of delivery from one workspace.
           </p>
 
-          <div className="mt-9 divide-y divide-diorama-border border-y border-diorama-border">
-            <div className="flex items-start gap-3.5 py-4">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-diorama-coral-ink" />
-              <div>
-                <div className="text-sm font-bold text-diorama-ink">
-                  Pinned origins, destinations &amp; geofences
-                </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
-                  Search addresses or select saved warehouse zones when dispatching trips,
-                  and track live GPS positions in real time.
-                </p>
-              </div>
+          {/* Clean Architectural Workflow Strip (honest product flow, zero fake telemetry) */}
+          <div className="diorama-card mt-9 p-5">
+            <div className="flex items-center justify-between border-b border-diorama-divider pb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-diorama-muted">
+                End-to-end delivery workflow
+              </span>
+              <span className="diorama-mono text-xs text-diorama-muted">
+                Web Console + Android Driver
+              </span>
             </div>
 
-            <div className="flex items-start gap-3.5 py-4">
-              <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-diorama-ink" />
-              <div>
-                <div className="text-sm font-bold text-diorama-ink">
-                  Offline-ready Android driver app
+            <ol className="mt-4 grid gap-4 sm:grid-cols-2">
+              <li className="flex items-start gap-3">
+                <span className="diorama-control mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-coral">
+                  <MapPin className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="text-xs font-bold text-diorama-ink">
+                    1. Dispatch with pinned addresses
+                  </div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                    Search real coordinates or pick a saved warehouse hub when creating trips.
+                  </p>
                 </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
-                  Drivers start trips, open Google Maps navigation, record GPS, and upload
-                  delivery photos—even when cellular signal drops.
-                </p>
-              </div>
-            </div>
+              </li>
 
-            <div className="flex items-start gap-3.5 py-4">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-diorama-mint-ink" />
-              <div>
-                <div className="text-sm font-bold text-diorama-ink">
-                  Proof of delivery &amp; customer tracking links
+              <li className="flex items-start gap-3">
+                <span className="diorama-control mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
+                  <Smartphone className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="text-xs font-bold text-diorama-ink">
+                    2. Offline-first Android driver app
+                  </div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                    Drivers open Google Maps, stream GPS, and queue updates when signal drops.
+                  </p>
                 </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
-                  Share read-only shipment links with customers without exposing driver
-                  details, and keep a verified audit log for every dispatch.
-                </p>
-              </div>
-            </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <span className="diorama-control mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
+                  <Pentagon className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="text-xs font-bold text-diorama-ink">
+                    3. PostGIS geofences &amp; route playback
+                  </div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                    Draw zone polygons on the map to log vehicle entry, exit, and dwell time.
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <span className="diorama-control mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
+                  <CheckCircle2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="text-xs font-bold text-diorama-ink">
+                    4. POD photos &amp; customer tracking
+                  </div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-diorama-muted">
+                    Share read-only shipment links with customers and verify every SHA-256 audit entry.
+                  </p>
+                </div>
+              </li>
+            </ol>
           </div>
         </div>
 
-        <footer className="relative z-10 hidden flex-wrap items-center gap-x-4 gap-y-2 border-t border-diorama-border pt-5 text-xs font-medium text-diorama-ink-soft lg:flex">
-          <span>Live GPS tracking</span>
-          <span aria-hidden="true">·</span>
-          <span>Warehouse geofences</span>
-          <span aria-hidden="true">·</span>
-          <span>Offline Android sync</span>
+        <footer className="hidden items-center justify-between border-t border-diorama-border pt-5 text-xs text-diorama-muted lg:flex">
+          <span>Spring Boot · PostGIS · React · Jetpack Compose</span>
+          <span className="diorama-mono">v2.3.0</span>
         </footer>
       </section>
 
@@ -129,7 +162,7 @@ export function LoginPage() {
             <h2 className="text-2xl font-extrabold tracking-tight text-diorama-ink">
               Sign in
             </h2>
-            <p className="mt-2 text-sm text-diorama-muted">
+            <p className="mt-1.5 text-sm text-diorama-muted">
               Enter your account credentials to open the operations console.
             </p>
           </div>
@@ -201,10 +234,13 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="diorama-dark-pill flex h-12 w-full items-center justify-center gap-2 px-5 text-sm font-bold hover:bg-diorama-ink-soft disabled:cursor-not-allowed disabled:opacity-60"
+              className="diorama-dark-pill flex h-11 w-full items-center justify-center gap-2 px-5 text-sm font-bold hover:bg-diorama-ink-soft disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : null}
               <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
+              {!submitting && <ArrowRight className="h-4 w-4 text-diorama-coral" />}
             </button>
           </form>
 
@@ -213,7 +249,7 @@ export function LoginPage() {
               <div className="flex items-center gap-3">
                 <div className="h-px flex-1 bg-diorama-divider" />
                 <span className="text-xs font-bold uppercase tracking-wide text-diorama-muted">
-                  Demo access
+                  Demo accounts
                 </span>
                 <div className="h-px flex-1 bg-diorama-divider" />
               </div>
@@ -229,7 +265,7 @@ export function LoginPage() {
                     Dispatcher
                   </span>
                   <span className="mt-0.5 text-xs text-diorama-muted">
-                    Trips &amp; dispatch
+                    Trips &amp; live dispatch
                   </span>
                 </button>
 

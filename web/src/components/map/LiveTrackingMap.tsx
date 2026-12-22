@@ -791,7 +791,7 @@ function LiveTrackingMapCanvas({
 
       {showTopControls && (
         <div
-          className={`diorama-pill absolute z-10 flex w-fit flex-wrap items-center gap-2.5 px-3 py-1.5 text-xs ${
+          className={`diorama-pill absolute z-10 flex w-fit max-w-[calc(100%-56px)] flex-wrap items-center gap-2.5 px-3 py-1.5 text-xs ${
             fullBleed ? 'bottom-5 left-20 hidden sm:flex' : 'left-3 top-3'
           }`}
         >

@@ -23,12 +23,12 @@ export function GpsSignalBadge({ trip, nowMs }: GpsSignalBadgeProps) {
 
   return (
     <span
-      className={`diorama-mono inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeStyle}`}
+      className={`diorama-mono inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeStyle}`}
       data-testid="gps-signal-badge"
       data-signal-state={signal.state}
     >
-      <Radio className="h-3 w-3" />
-      {signal.label}
+      <Radio className="h-3 w-3 shrink-0" />
+      <span>{signal.label}</span>
     </span>
   );
 }

@@ -85,16 +85,21 @@ fun LoginScreen(
     ) {
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Official FLOW Logo + Brand Header
+        // Official FLOW Vector Logo + Brand Header
+        val logoRes = if (colors.isNightCab) {
+            R.drawable.ic_flow_logo_dark
+        } else {
+            R.drawable.ic_flow_logo_light
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.flow_logo),
+                painter = painterResource(id = logoRes),
                 contentDescription = "FLOW logo",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
             )
             Column {
                 Text(
@@ -217,9 +222,9 @@ fun LoginScreen(
                     .height(52.dp),
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.capsuleBg,
-                    contentColor = colors.capsuleInk,
-                    disabledContainerColor = colors.capsuleBg.copy(alpha = 0.25f),
+                    containerColor = colors.primaryActionBg,
+                    contentColor = colors.primaryActionInk,
+                    disabledContainerColor = colors.primaryActionBg.copy(alpha = 0.28f),
                     disabledContentColor = colors.muted
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 1.dp)

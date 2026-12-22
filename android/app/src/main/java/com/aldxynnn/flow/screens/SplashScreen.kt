@@ -25,6 +25,12 @@ import com.aldxynnn.flow.ui.FlowThemeTokens
 @Composable
 fun FlowSplashScreen() {
     val colors = FlowThemeTokens.colors
+    val logoRes = if (colors.isNightCab) {
+        R.drawable.ic_flow_logo_dark
+    } else {
+        R.drawable.ic_flow_logo_light
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -36,10 +42,10 @@ fun FlowSplashScreen() {
             verticalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.flow_logo),
+                painter = painterResource(id = logoRes),
                 contentDescription = "FLOW logo",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(76.dp)
+                modifier = Modifier.size(72.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
@@ -47,7 +53,7 @@ fun FlowSplashScreen() {
                 color = colors.ink,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp
+                letterSpacing = (-0.4).sp
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(

@@ -1,5 +1,13 @@
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { Check, KeyRound, LogOut, ShieldCheck, X } from 'lucide-react';
 import { logout } from '../../api/auth';
+import {
+  canCreateTrip,
+  canManageGeofences,
+  canManageUsers,
+  canManageVehicles,
+  canViewAuditLogs,
+  canViewReports
+} from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 
@@ -23,42 +31,116 @@ export function ProfilePage() {
     }
   };
 
+  const permissions = [
+    { label: 'Create & dispatch trips', allowed: canCreateTrip(user?.role) },
+    { label: 'Manage fleet vehicles & maintenance', allowed: canManageVehicles(user?.role) },
+    { label: 'Create & edit warehouse geofences', allowed: canManageGeofences(user?.role) },
+    { label: 'Export trip CSV reports', allowed: canViewReports(user?.role) },
+    { label: 'View & verify SHA-256 audit log', allowed: canViewAuditLogs(user?.role) },
+    { label: 'Manage user accounts & roles', allowed: canManageUsers(user?.role) }
+  ];
+
   return (
-    <div className="diorama-card max-w-lg p-6">
-      <div className="flex items-center gap-3.5">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-diorama-apricot text-diorama-coral-ink">
-          <ShieldCheck className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-lg font-extrabold text-diorama-ink">{user?.username}</h1>
-          <p className="diorama-mono text-xs font-bold text-diorama-coral-ink">
-            {user?.role}
-          </p>
-        </div>
+    <div className="space-y-5">
+      <div className="diorama-card px-5 py-4">
+        <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
+          Account &amp; Security
+        </h1>
+        <p className="mt-0.5 text-xs text-diorama-muted">
+          Review your role permissions and manage your active authentication sessions.
+        </p>
       </div>
 
-      <p className="diorama-tile mt-5 border border-diorama-divider bg-diorama-canvas p-3.5 text-xs text-diorama-ink-soft">
-        Sign out of this browser or revoke your active session on all devices.
-      </p>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Identity & Session Controls */}
+        <section className="diorama-card flex flex-col justify-between p-6">
+          <div>
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-diorama-ink text-sm font-extrabold uppercase tracking-wide text-diorama-surface">
+                {(user?.username ?? 'OP').slice(0, 2)}
+              </div>
+              <div>
+                <h2 className="text-lg font-extrabold text-diorama-ink">
+                  {user?.username}
+                </h2>
+                <p className="diorama-mono text-xs font-bold text-diorama-coral-ink">
+                  {user?.role?.replace('_', ' ')}
+                </p>
+              </div>
+            </div>
 
-      <div className="mt-6 flex flex-wrap gap-2.5">
-        <button
-          type="button"
-          onClick={() => void handleLogout(false)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-diorama-border bg-diorama-surface px-4 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-canvas"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out this device
-        </button>
+            <div className="diorama-tile mt-5 space-y-2.5 border border-diorama-divider bg-diorama-canvas p-4 text-xs">
+              <div className="flex items-center gap-2 font-bold text-diorama-ink">
+                <KeyRound className="h-3.5 w-3.5 text-diorama-coral" />
+                <span>Session Security</span>
+              </div>
+              <p className="leading-relaxed text-diorama-ink-soft">
+                Authenticated with short-lived JWT access tokens and rotating refresh token
+                families. Revoking all devices immediately invalidates sessions on every
+                browser and Android device.
+              </p>
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => void handleLogout(true)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-diorama-danger px-4 py-2 text-xs font-bold text-diorama-surface hover:opacity-90"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out all devices
-        </button>
+          <div className="mt-6 flex flex-wrap gap-2.5 border-t border-diorama-divider pt-4">
+            <button
+              type="button"
+              onClick={() => void handleLogout(false)}
+              className="diorama-control inline-flex items-center gap-1.5 border border-diorama-border bg-diorama-surface px-4 py-2 text-xs font-bold text-diorama-ink hover:bg-diorama-canvas"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign out this device</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout(true)}
+              className="diorama-control inline-flex items-center gap-1.5 bg-diorama-danger px-4 py-2 text-xs font-bold text-diorama-surface hover:opacity-90"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign out all devices</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Role Capabilities */}
+        <section className="diorama-card p-6">
+          <div className="flex items-center gap-2.5">
+            <div className="diorama-control flex h-9 w-9 items-center justify-center bg-diorama-canvas text-diorama-ink">
+              <ShieldCheck className="h-4 w-4 text-diorama-coral" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-diorama-ink">
+                Role Permissions
+              </h2>
+              <p className="text-xs text-diorama-muted">
+                Enforced server-side via Spring Security RBAC
+              </p>
+            </div>
+          </div>
+
+          <ul className="mt-5 divide-y divide-diorama-divider border-t border-diorama-divider text-xs">
+            {permissions.map((perm) => (
+              <li
+                key={perm.label}
+                className="flex items-center justify-between gap-3 py-3"
+              >
+                <span className="font-medium text-diorama-ink-soft">{perm.label}</span>
+                {perm.allowed ? (
+                  <span className="inline-flex items-center gap-1 font-bold text-diorama-mint-ink">
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Allowed</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 font-semibold text-diorama-muted">
+                    <X className="h-3.5 w-3.5" />
+                    <span>Restricted</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );

@@ -5,6 +5,29 @@ export function formatTimestamp(value: string | null | undefined): string {
   return new Date(ms).toLocaleString();
 }
 
+export function formatShortDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return '—';
+  return new Date(ms).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+}
+
+export function formatShortDateTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return '—';
+  return new Date(ms).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
 export function formatRelativeAge(
   value: string | null | undefined,
   nowMs: number = Date.now()

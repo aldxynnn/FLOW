@@ -19,18 +19,7 @@ import com.aldxynnn.flow.core.network.TripIssue
 import com.aldxynnn.flow.core.network.TripIssueCategory
 import com.aldxynnn.flow.core.network.TripIssueSeverity
 import com.aldxynnn.flow.core.network.TripIssueStatus
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowAmber
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowRed
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
-import com.aldxynnn.flow.ui.SoftRed
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 internal fun TripIssuesCard(
@@ -38,11 +27,12 @@ internal fun TripIssuesCard(
     canReport: Boolean,
     onOpenReport: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -55,13 +45,13 @@ internal fun TripIssuesCard(
                 Icon(
                     imageVector = Icons.Outlined.ReportProblem,
                     contentDescription = null,
-                    tint = FlowAmber,
+                    tint = colors.amber,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "TRIP ISSUES (${issues.size})",
-                    color = FlowInk,
+                    color = colors.ink,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
@@ -72,16 +62,16 @@ internal fun TripIssuesCard(
             if (issues.isEmpty()) {
                 Text(
                     text = "No issues have been reported on this trip.",
-                    color = Muted,
+                    color = colors.muted,
                     fontSize = 13.sp
                 )
             } else {
                 issues.forEach { issue ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = FlowBackground,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Border)
+                        color = colors.canvas,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.divider)
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -93,25 +83,25 @@ internal fun TripIssuesCard(
                             ) {
                                 Text(
                                     text = "${issue.category.label} · ${issue.severity.label}",
-                                    color = FlowInk,
+                                    color = colors.ink,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(
                                     color = when (issue.status) {
-                                        TripIssueStatus.RESOLVED -> SoftGreen
-                                        TripIssueStatus.ACKNOWLEDGED -> SoftAmber
-                                        TripIssueStatus.OPEN -> SoftRed
+                                        TripIssueStatus.RESOLVED -> colors.mintSoft
+                                        TripIssueStatus.ACKNOWLEDGED -> colors.amberSoft
+                                        TripIssueStatus.OPEN -> colors.dangerSoft
                                     },
-                                    shape = RoundedCornerShape(50)
+                                    shape = RoundedCornerShape(999.dp)
                                 ) {
                                     Text(
                                         text = issue.status.name,
                                         color = when (issue.status) {
-                                            TripIssueStatus.RESOLVED -> FlowGreenDark
-                                            TripIssueStatus.ACKNOWLEDGED -> FlowAmber
-                                            TripIssueStatus.OPEN -> FlowRed
+                                            TripIssueStatus.RESOLVED -> colors.mintInk
+                                            TripIssueStatus.ACKNOWLEDGED -> colors.amber
+                                            TripIssueStatus.OPEN -> colors.danger
                                         },
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
@@ -121,13 +111,13 @@ internal fun TripIssuesCard(
                             }
                             Text(
                                 text = issue.description,
-                                color = FlowInkSoft,
+                                color = colors.inkSoft,
                                 fontSize = 13.sp
                             )
                             if (!issue.resolutionNote.isNullOrBlank()) {
                                 Text(
                                     text = "Resolution: ${issue.resolutionNote}",
-                                    color = FlowGreenDark,
+                                    color = colors.mintInk,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -143,12 +133,12 @@ internal fun TripIssuesCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, FlowRed.copy(alpha = 0.55f))
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
                 ) {
                     Text(
                         text = "Report issue",
-                        color = FlowRed,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -171,9 +161,10 @@ internal fun ReportIssueBottomSheet(
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = FlowSurface,
+        containerColor = colors.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
@@ -186,14 +177,14 @@ internal fun ReportIssueBottomSheet(
         ) {
             Text(
                 text = "Report trip issue",
-                color = FlowInk,
+                color = colors.ink,
                 fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
 
             Text(
                 text = "Issue category",
-                color = Muted,
+                color = colors.muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -213,7 +204,7 @@ internal fun ReportIssueBottomSheet(
 
             Text(
                 text = "Severity",
-                color = Muted,
+                color = colors.muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -247,9 +238,9 @@ internal fun ReportIssueBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowRed,
+                    containerColor = colors.danger,
                     contentColor = Color.White
                 )
             ) {

@@ -1,4 +1,4 @@
-import { IsometricPortCrane, IsometricWarehouseHub } from './CargoIllustrations';
+import { Flag, MapPin } from 'lucide-react';
 
 export interface CorridorDioramaRibbonProps {
   origin: string;
@@ -15,11 +15,12 @@ export interface CorridorDioramaRibbonProps {
 
 function compactLocation(name: string): string {
   const firstPart = name.split(',')[0]?.trim() || name;
-  return firstPart.length > 20 ? `${firstPart.slice(0, 19)}…` : firstPart;
+  return firstPart.length > 26 ? `${firstPart.slice(0, 25)}…` : firstPart;
 }
 
 /**
- * Active route summary strip displayed at the top of the live map and customer tracking view.
+ * Clean, responsive active route summary strip rendered in normal document flow
+ * above the live fleet map and customer tracking map — zero floating collisions.
  */
 export function CorridorDioramaRibbon({
   origin,
@@ -33,18 +34,19 @@ export function CorridorDioramaRibbon({
   onClick,
   className = ''
 }: CorridorDioramaRibbonProps) {
-  const safeProgress = progressPercent === null ? 50 : progressPercent;
-  const leftWeight = Math.max(15, Math.min(85, Math.round(safeProgress)));
-  const rightWeight = Math.max(15, 100 - leftWeight);
+  const clampedProgress =
+    progressPercent === null ? null : Math.max(4, Math.min(100, Math.round(progressPercent)));
 
   const content = (
     <div
-      className={`diorama-pill flex w-full max-w-full items-center gap-2.5 overflow-hidden px-3.5 py-2 sm:gap-3.5 sm:px-4 ${className}`}
+      className={`diorama-card flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 ${className}`}
       data-testid="corridor-diorama-ribbon"
     >
-      {/* Origin Port Diorama */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:shrink-0">
-        <IsometricPortCrane className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
+      {/* Origin (A) */}
+      <div className="flex min-w-0 items-center gap-2.5 sm:max-w-[260px]">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-diorama-canvas text-diorama-ink">
+          <MapPin className="h-3.5 w-3.5 text-diorama-coral" />
+        </span>
         <div className="min-w-0 text-left">
           <div className="truncate text-xs font-bold text-diorama-ink">
             {compactLocation(origin)}
@@ -55,26 +57,26 @@ export function CorridorDioramaRibbon({
         </div>
       </div>
 
-      {/* Center Coral Progress Corridor + Inline Espresso Telemetry Capsule (zero overlap) */}
-      <div className="hidden min-w-0 flex-1 items-center gap-1.5 sm:flex">
-        <div
-          className="h-1.5 min-w-[16px] rounded-full bg-diorama-coral"
-          style={{ flexGrow: leftWeight, flexBasis: 0 }}
-        />
-        <div className="diorama-dark-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold">
-          <span className="diorama-mono">
+      {/* Center Route Track + Plate & Telemetry Pill */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="diorama-mono truncate font-bold text-diorama-ink">
             {speedLabel ? `${vehiclePlate} · ${speedLabel}` : vehiclePlate}
           </span>
         </div>
-        <div
-          className="h-1.5 min-w-[16px] rounded-full bg-diorama-border"
-          style={{ flexGrow: rightWeight, flexBasis: 0 }}
-        />
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-diorama-canvas">
+          <div
+            className={`h-full rounded-full transition-[width] duration-300 ${
+              live ? 'bg-diorama-coral' : 'bg-diorama-ink-soft'
+            }`}
+            style={{ width: `${clampedProgress ?? (live ? 100 : 100)}%`, opacity: clampedProgress === null ? 0.35 : 1 }}
+          />
+        </div>
       </div>
 
-      {/* Destination Warehouse Hub Diorama */}
-      <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 sm:ml-0 sm:flex-none sm:shrink-0">
-        <div className="min-w-0 text-right">
+      {/* Destination (B) */}
+      <div className="flex min-w-0 items-center justify-between gap-2.5 sm:max-w-[260px] sm:justify-end">
+        <div className="min-w-0 text-left sm:text-right">
           <div className="truncate text-xs font-bold text-diorama-ink">
             {compactLocation(destination)}
           </div>
@@ -82,7 +84,9 @@ export function CorridorDioramaRibbon({
             {etaLabel}
           </div>
         </div>
-        <IsometricWarehouseHub className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" verified={live} />
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-diorama-ink text-diorama-surface">
+          <Flag className="h-3.5 w-3.5" />
+        </span>
       </div>
     </div>
   );
@@ -95,7 +99,7 @@ export function CorridorDioramaRibbon({
     <button
       type="button"
       onClick={onClick}
-      className="w-full cursor-pointer text-left focus-visible:rounded-full"
+      className="diorama-card w-full cursor-pointer border-0 bg-transparent p-0 text-left shadow-none"
     >
       {content}
     </button>

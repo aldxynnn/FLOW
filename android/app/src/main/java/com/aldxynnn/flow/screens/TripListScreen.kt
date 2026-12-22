@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,13 +18,7 @@ import com.aldxynnn.flow.core.network.DriverSummary
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.Vehicle
 import com.aldxynnn.flow.core.network.VehicleRequest
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.Muted
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 fun TripListScreen(
@@ -40,6 +33,7 @@ fun TripListScreen(
     onCreateTrip: (CreateTripRequest, (() -> Unit)?) -> Unit,
     onCreateVehicle: (VehicleRequest, (() -> Unit)?) -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     var showCreate by remember { mutableStateOf(false) }
     var showVehicle by remember { mutableStateOf(false) }
     var assignTrip by remember { mutableStateOf<Trip?>(null) }
@@ -55,12 +49,13 @@ fun TripListScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowBackground),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+            .background(colors.canvas)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TripListHeaderCard(
                     role = role,
                     canPlan = canPlan,
@@ -132,15 +127,16 @@ private fun TripListHeaderCard(
     onNewTrip: () -> Unit,
     onNewVehicle: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -148,7 +144,7 @@ private fun TripListHeaderCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = when (role) {
@@ -156,10 +152,10 @@ private fun TripListHeaderCard(
                             "DISPATCHER" -> "OPERATIONS"
                             else -> "TRIPS"
                         },
-                        color = FlowGreenDark,
+                        color = colors.coralInk,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
                     )
 
                     Text(
@@ -168,10 +164,10 @@ private fun TripListHeaderCard(
                             "DISPATCHER" -> "Assignment board"
                             else -> "Trip planning"
                         },
-                        color = FlowInk,
-                        fontSize = 25.sp,
-                        lineHeight = 30.sp,
-                        fontWeight = FontWeight.Bold
+                        color = colors.ink,
+                        fontSize = 23.sp,
+                        lineHeight = 28.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
 
                     Text(
@@ -180,7 +176,7 @@ private fun TripListHeaderCard(
                             "DISPATCHER" -> "Assign drivers and monitor active deliveries."
                             else -> "Schedule routes and track fleet delivery progress."
                         },
-                        color = Muted,
+                        color = colors.muted,
                         fontSize = 12.sp,
                         lineHeight = 17.sp
                     )
@@ -191,11 +187,11 @@ private fun TripListHeaderCard(
                 OutlinedButton(
                     onClick = onRefresh,
                     enabled = !loading,
-                    modifier = Modifier.height(42.dp),
+                    modifier = Modifier.height(40.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Border),
+                    border = BorderStroke(1.dp, colors.border),
                     contentPadding = PaddingValues(horizontal = 13.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowInk)
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink)
                 ) {
                     Text(
                         text = if (loading) "Syncing…" else "Refresh",
@@ -215,8 +211,8 @@ private fun TripListHeaderCard(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = FlowGreen,
-                            contentColor = Color.White
+                            containerColor = colors.primaryActionBg,
+                            contentColor = colors.primaryActionInk
                         )
                     ) {
                         Text(
@@ -230,8 +226,8 @@ private fun TripListHeaderCard(
                         onClick = onNewVehicle,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowInk)
+                        border = BorderStroke(1.dp, colors.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink)
                     ) {
                         Text(
                             text = "Vehicle",

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,10 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -109,25 +105,24 @@ fun DynamicIslandFifoCapsule(
 
     Surface(
         modifier = modifier,
-        color = colors.capsuleBg,
+        color = colors.surface,
         shape = RoundedCornerShape(999.dp),
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = if (pendingOfflineCount > 0) Icons.Outlined.CloudUpload else Icons.Outlined.CloudDone,
                 contentDescription = null,
-                tint = if (pendingOfflineCount > 0) colors.coral else colors.mint,
+                tint = if (pendingOfflineCount > 0) colors.coral else colors.mintInk,
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 text = label,
-                color = colors.capsuleInk,
+                color = colors.ink,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -136,13 +131,13 @@ fun DynamicIslandFifoCapsule(
             )
             IconButton(
                 onClick = onCycleNightCabMode,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     imageVector = nightIcon,
                     contentDescription = "Appearance mode: ${nightCabMode.name}",
-                    tint = if (colors.isNightCab) colors.coral else colors.capsuleInk.copy(alpha = 0.85f),
-                    modifier = Modifier.size(16.dp)
+                    tint = colors.coral,
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -150,119 +145,9 @@ fun DynamicIslandFifoCapsule(
 }
 
 /**
- * Native Compose Canvas 3D isometric cargo box truck breaking the top-right edge of the delivery card.
- */
-@Composable
-fun IsometricTruckArt(modifier: Modifier = Modifier) {
-    val colors = FlowThemeTokens.colors
-    val boxWall = colors.surfaceElevated
-    val boxRoof = colors.apricot
-    val boxSide = colors.canvas
-    val coral = colors.coral
-    val ink = colors.ink
-    val border = colors.border
-
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val sx = w / 140f
-        val sy = h / 90f
-
-        // Soft ambient shadow
-        drawOval(
-            color = ink.copy(alpha = 0.16f),
-            topLeft = Offset(18f * sx, 68f * sy),
-            size = Size(106f * sx, 16f * sy)
-        )
-
-        // Cargo Box left face
-        val boxLeft = Path().apply {
-            moveTo(16f * sx, 28f * sy)
-            lineTo(82f * sx, 12f * sy)
-            lineTo(82f * sx, 54f * sy)
-            lineTo(16f * sx, 68f * sy)
-            close()
-        }
-        drawPath(boxLeft, color = boxWall)
-        drawPath(boxLeft, color = border, style = Stroke(width = 1.5f * sx))
-
-        // Cargo Box roof
-        val roof = Path().apply {
-            moveTo(16f * sx, 28f * sy)
-            lineTo(44f * sx, 16f * sy)
-            lineTo(108f * sx, 3f * sy)
-            lineTo(82f * sx, 12f * sy)
-            close()
-        }
-        drawPath(roof, color = boxRoof)
-
-        // Cargo Box right face
-        val boxRight = Path().apply {
-            moveTo(82f * sx, 12f * sy)
-            lineTo(108f * sx, 3f * sy)
-            lineTo(108f * sx, 42f * sy)
-            lineTo(82f * sx, 54f * sy)
-            close()
-        }
-        drawPath(boxRight, color = boxSide)
-
-        // Persimmon Coral livery stripe
-        val stripe = Path().apply {
-            moveTo(16f * sx, 46f * sy)
-            lineTo(82f * sx, 31f * sy)
-            lineTo(82f * sx, 40f * sy)
-            lineTo(16f * sx, 55f * sy)
-            close()
-        }
-        drawPath(stripe, color = coral)
-
-        // Cab chassis
-        val cab = Path().apply {
-            moveTo(82f * sx, 36f * sy)
-            lineTo(114f * sx, 28f * sy)
-            lineTo(124f * sx, 42f * sy)
-            lineTo(124f * sx, 60f * sy)
-            lineTo(82f * sx, 70f * sy)
-            close()
-        }
-        drawPath(cab, color = boxWall)
-        drawPath(cab, color = border, style = Stroke(width = 1.4f * sx))
-
-        // Windshield
-        val glass = Path().apply {
-            moveTo(93f * sx, 38f * sy)
-            lineTo(112f * sx, 33f * sy)
-            lineTo(119f * sx, 43f * sy)
-            lineTo(93f * sx, 49f * sy)
-            close()
-        }
-        drawPath(glass, color = ink)
-
-        // Chassis undercarriage
-        val skirt = Path().apply {
-            moveTo(20f * sx, 68f * sy)
-            lineTo(82f * sx, 54f * sy)
-            lineTo(124f * sx, 58f * sy)
-            lineTo(124f * sx, 64f * sy)
-            lineTo(82f * sx, 73f * sy)
-            lineTo(20f * sx, 72f * sy)
-            close()
-        }
-        drawPath(skirt, color = ink)
-
-        // Wheels
-        listOf(Offset(42f * sx, 69f * sy), Offset(102f * sx, 65f * sy)).forEach { center ->
-            drawCircle(color = ink, radius = 9.5f * sx, center = center)
-            drawCircle(color = boxWall, radius = 4.4f * sx, center = center)
-            drawCircle(color = coral, radius = 1.8f * sx, center = center)
-        }
-    }
-}
-
-/**
- * 1-Second Haptic Hold-to-Complete Radial Ring CTA button.
+ * 1-Second Haptic Hold-to-Confirm CTA button.
  * Requires a deliberate 1000ms press-and-hold with haptic ticks to prevent accidental
- * completion taps on bumpy cab mounts.
+ * taps on bumpy cab mounts, with guaranteed WCAG AAA contrast in light and dark modes.
  */
 @Composable
 fun HoldToCompleteButton(
@@ -287,8 +172,8 @@ fun HoldToCompleteButton(
         label = "hold_radial_progress"
     )
 
-    val containerBg = if (enabled) colors.capsuleBg else colors.capsuleBg.copy(alpha = 0.45f)
-    val contentColor = colors.capsuleInk
+    val containerBg = if (enabled) colors.primaryActionBg else colors.primaryActionBg.copy(alpha = 0.45f)
+    val contentColor = colors.primaryActionInk
 
     Surface(
         modifier = modifier
@@ -342,7 +227,7 @@ fun HoldToCompleteButton(
             },
         color = containerBg,
         shape = RoundedCornerShape(999.dp),
-        shadowElevation = 6.dp
+        shadowElevation = 4.dp
     ) {
         Row(
             modifier = Modifier
@@ -373,7 +258,6 @@ fun HoldToCompleteButton(
                 }
             }
 
-            // Right-side Persimmon Coral Radial Ring + Icon
             Box(
                 modifier = Modifier.size(44.dp),
                 contentAlignment = Alignment.Center
@@ -381,7 +265,7 @@ fun HoldToCompleteButton(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val strokeWidth = 3.5.dp.toPx()
                     drawCircle(
-                        color = colors.coral.copy(alpha = 0.25f),
+                        color = colors.coral.copy(alpha = 0.28f),
                         style = Stroke(width = strokeWidth)
                     )
                     if (animatedProgress > 0f) {
@@ -415,7 +299,8 @@ fun HoldToCompleteButton(
 }
 
 /**
- * Apple-Wallet Swipeable Card Deck anchored over the bottom of the full-bleed 3D driver map.
+ * Clean, lightweight native swipeable delivery card deck for the driver home screen.
+ * Zero overlapping clipart, zero WebView overhead, full light & dark support.
  */
 @Composable
 fun DriverWalletCardDeck(
@@ -446,9 +331,8 @@ fun DriverWalletCardDeck(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp),
             color = colors.surface,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.dp, colors.border),
-            shadowElevation = 10.dp
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, colors.border)
         ) {
             Column(
                 modifier = Modifier.padding(22.dp),
@@ -457,7 +341,7 @@ fun DriverWalletCardDeck(
                 Text(
                     text = "NO ASSIGNED TRIPS",
                     color = colors.coralInk,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp
                 )
@@ -480,8 +364,6 @@ fun DriverWalletCardDeck(
 
     val pagerState = rememberPagerState(pageCount = { ordered.size })
     val currentTrip = ordered.getOrNull(pagerState.currentPage)
-    val nextTrip = ordered.getOrNull((pagerState.currentPage + 1) % ordered.size)
-        ?.takeIf { ordered.size > 1 }
 
     androidx.compose.runtime.LaunchedEffect(currentTrip?.id) {
         onActiveTripChanged(currentTrip)
@@ -489,47 +371,9 @@ fun DriverWalletCardDeck(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Apple-Wallet Peeking Next-Trip Card tucked cleanly behind the active front card
-        if (nextTrip != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .offset(y = 14.dp),
-                color = colors.apricotDeep,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                border = BorderStroke(1.dp, colors.border)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Next · ${compactHub(nextTrip.origin)} → ${compactHub(nextTrip.destination)} (${nextTrip.vehiclePlate})",
-                        color = colors.coralInk,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "${nextTrip.etaMinutes}m →",
-                        color = colors.coralInk,
-                        fontSize = 12.sp,
-                        fontFamily = FlowMonoFamily,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-        }
-
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth()
@@ -539,283 +383,320 @@ fun DriverWalletCardDeck(
             val realProgress = remember(trip, remainingMeters) { computeRealProgress(trip, remainingMeters) }
             val routeSummaryLabel = when {
                 trip.status == "COMPLETED" -> "Delivered"
-                trip.status == "ASSIGNED" -> "Ready to start"
+                trip.status == "ASSIGNED" -> "Ready to depart"
                 remainingMeters != null -> "${formatMetersCompact(remainingMeters)} to destination"
                 else -> "GPS tracking active"
             }
 
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 20.dp)
+                    .padding(horizontal = 14.dp),
+                color = colors.surface,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, colors.border)
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(28.dp),
-                    border = BorderStroke(1.dp, colors.border),
-                    shadowElevation = 6.dp
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    // Clean Header Row: Status Chip + Card Index (zero overlap)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Top status chip
+                        val isLive = trip.status == "IN_PROGRESS"
                         Surface(
-                            color = colors.apricot,
+                            color = if (isLive) colors.mintSoft else colors.apricot,
                             shape = RoundedCornerShape(999.dp)
                         ) {
                             Text(
                                 text = when {
-                                    trip.status == "IN_PROGRESS" && trip.etaMinutes > 0 ->
-                                        "ACTIVE TRIP · ETA ${trip.etaMinutes} MIN"
-                                    trip.status == "IN_PROGRESS" -> "ACTIVE TRIP"
+                                    isLive && trip.etaMinutes > 0 ->
+                                        "ACTIVE · ETA ${trip.etaMinutes} MIN"
+                                    isLive -> "ACTIVE TRIP"
                                     trip.status == "ASSIGNED" && trip.etaMinutes > 0 ->
                                         "ASSIGNED · ETA ${trip.etaMinutes} MIN"
-                                    trip.status == "ASSIGNED" -> "ASSIGNED"
-                                    else -> trip.status
+                                    else -> trip.status.replace('_', ' ')
                                 },
-                                color = colors.coralInk,
-                                fontSize = 12.sp,
+                                color = if (isLive) colors.mintInk else colors.coralInk,
+                                fontSize = 11.sp,
                                 fontFamily = FlowMonoFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
 
-                        // Destination Title + Plate & Code Subtitle
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = trip.destination,
-                                color = colors.ink,
-                                fontSize = 20.sp,
-                                lineHeight = 25.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${trip.vehiclePlate} · ${trip.code}",
-                                color = colors.muted,
-                                fontSize = 12.sp,
-                                fontFamily = FlowMonoFamily,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        // Honest Route Summary Box (shows real distance/progress only when coordinates exist)
-                        Surface(
-                            color = colors.canvas,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, colors.divider)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        if (ordered.size > 1) {
+                            Surface(
+                                color = colors.canvas,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, colors.divider)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = compactHub(trip.origin),
-                                        color = colors.ink,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Text(
-                                        text = " → ",
-                                        color = colors.muted,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = compactHub(trip.destination),
-                                        color = colors.ink,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                }
-
                                 Text(
-                                    text = routeSummaryLabel,
-                                    color = colors.coralInk,
-                                    fontSize = 12.sp,
+                                    text = "${pageIndex + 1} / ${ordered.size}",
+                                    color = colors.muted,
+                                    fontSize = 11.sp,
                                     fontFamily = FlowMonoFamily,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
-
-                                if (realProgress != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(colors.border)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(realProgress)
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(colors.coral)
-                                        )
-                                    }
-                                }
                             }
                         }
+                    }
 
-                        // Quick Action Pills: Navigate (Google Maps), POD Photo, Report Issue
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Destination Title + Plate & Code Subtitle
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = trip.destination,
+                            color = colors.ink,
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${trip.vehiclePlate} · ${trip.code}",
+                            color = colors.muted,
+                            fontSize = 12.sp,
+                            fontFamily = FlowMonoFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // Vertical Pickup -> Dropoff Timeline Box (clean, readable, zero truncation clash)
+                    Surface(
+                        color = colors.canvas,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.divider)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Surface(
-                                onClick = { launchExternalNavigation(context, trip) },
-                                modifier = Modifier.weight(1f),
-                                color = colors.apricot,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, colors.apricotDeep)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Navigation,
-                                        contentDescription = null,
-                                        tint = colors.coralInk,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "Maps",
-                                        color = colors.coralInk,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                onClick = { onOpenTrip(trip) },
-                                modifier = Modifier.weight(1f),
-                                color = colors.canvas,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, colors.border)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CameraAlt,
-                                        contentDescription = null,
-                                        tint = colors.ink,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "POD",
-                                        color = colors.ink,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                onClick = { onOpenTrip(trip) },
-                                modifier = Modifier.weight(1f),
-                                color = colors.canvas,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, colors.border)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.WarningAmber,
-                                        contentDescription = null,
-                                        tint = colors.ink,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "Issue",
-                                        color = colors.ink,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
-                        // 1-Second Haptic Hold-to-Complete / Hold-to-Start Ring CTA
-                        when (trip.status) {
-                            "IN_PROGRESS" -> HoldToCompleteButton(
-                                label = "Complete Delivery",
-                                isStartAction = false,
-                                loading = actionLoading,
-                                onConfirmed = { onCompleteTrip(trip) }
-                            )
-
-                            "ASSIGNED" -> HoldToCompleteButton(
-                                label = "Start Delivery",
-                                holdingLabel = "Hold 1s to start…",
-                                isStartAction = true,
-                                loading = actionLoading,
-                                onConfirmed = { onStartTrip(trip) }
-                            )
-
-                            else -> Surface(
-                                onClick = { onOpenTrip(trip) },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = colors.capsuleBg,
-                                shape = RoundedCornerShape(999.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(vertical = 15.dp),
-                                    contentAlignment = Alignment.Center
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.coral)
+                                )
+                                Text(
+                                    text = trip.origin,
+                                    color = colors.inkSoft,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.ink)
+                                )
+                                Text(
+                                    text = trip.destination,
+                                    color = colors.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Text(
+                                text = routeSummaryLabel,
+                                color = colors.coralInk,
+                                fontSize = 12.sp,
+                                fontFamily = FlowMonoFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            if (realProgress != null && trip.status == "IN_PROGRESS") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(colors.border)
                                 ) {
-                                    Text(
-                                        text = "Inspect Delivery Summary",
-                                        color = colors.capsuleInk,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(realProgress)
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(colors.coral)
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                // 3D Isometric Pop-Out Truck perched cleanly above the top-right edge!
-                IsometricTruckArt(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-10).dp, y = (-32).dp)
-                        .size(width = 116.dp, height = 74.dp)
-                )
+                    // Quick Action Pills: Google Maps, POD Photo, Report Issue
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            onClick = { launchExternalNavigation(context, trip) },
+                            modifier = Modifier.weight(1f),
+                            color = colors.apricot,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.apricotDeep)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Navigation,
+                                    contentDescription = null,
+                                    tint = colors.coralInk,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Maps",
+                                    color = colors.coralInk,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onOpenTrip(trip) },
+                            modifier = Modifier.weight(1f),
+                            color = colors.canvas,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.border)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CameraAlt,
+                                    contentDescription = null,
+                                    tint = colors.ink,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "POD",
+                                    color = colors.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onOpenTrip(trip) },
+                            modifier = Modifier.weight(1f),
+                            color = colors.canvas,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.border)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WarningAmber,
+                                    contentDescription = null,
+                                    tint = colors.ink,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Issue",
+                                    color = colors.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    // Primary 1s Hold-to-Start / Complete CTA
+                    when (trip.status) {
+                        "IN_PROGRESS" -> HoldToCompleteButton(
+                            label = "Complete Delivery",
+                            isStartAction = false,
+                            loading = actionLoading,
+                            onConfirmed = { onCompleteTrip(trip) }
+                        )
+
+                        "ASSIGNED" -> HoldToCompleteButton(
+                            label = "Start Delivery",
+                            holdingLabel = "Hold 1s to start…",
+                            isStartAction = true,
+                            loading = actionLoading,
+                            onConfirmed = { onStartTrip(trip) }
+                        )
+
+                        else -> Surface(
+                            onClick = { onOpenTrip(trip) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.primaryActionBg,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 15.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "View Delivery Summary",
+                                    color = colors.primaryActionInk,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clean minimalist pager indicator dots when driver has multiple trips
+        if (ordered.size > 1) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(ordered.size) { index ->
+                    val selected = index == pagerState.currentPage
+                    Box(
+                        modifier = Modifier
+                            .height(6.dp)
+                            .width(if (selected) 20.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) colors.coral else colors.border)
+                    )
+                }
             }
         }
     }
-}
-
-private fun compactHub(full: String): String {
-    val primary = full.substringBefore(',').trim()
-    return if (primary.length > 18) "${primary.take(17)}…" else primary
 }
 
 private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {

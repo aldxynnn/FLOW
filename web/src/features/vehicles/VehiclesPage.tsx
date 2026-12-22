@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Plus, Wrench } from 'lucide-react';
+import { CalendarClock, Plus, Truck, Wrench } from 'lucide-react';
 import {
   createVehicle,
   listVehicles,
@@ -8,17 +8,11 @@ import {
 } from '../../api/vehicles';
 import type { VehicleResponse, VehicleStatus } from '../../api/types';
 import { VehicleStatusBadge } from '../../components/common/StatusBadge';
-import { IsometricTruck } from '../../components/diorama/CargoIllustrations';
-import { formatTimestamp } from '../../lib/format';
+import { formatShortDate, formatTimestamp } from '../../lib/format';
 import { canManageVehicles, VEHICLE_STATUS_LABELS } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { VehicleMaintenanceModal } from './VehicleMaintenanceModal';
-
-function resolveTruckVariant(vehicle: VehicleResponse): 'truck' | 'van' | 'maintenance' {
-  if (vehicle.status === 'MAINTENANCE') return 'maintenance';
-  return vehicle.type.toUpperCase().includes('VAN') ? 'van' : 'truck';
-}
 
 export function VehiclesPage() {
   const user = useAuthStore((s) => s.user);
@@ -67,6 +61,9 @@ export function VehiclesPage() {
   });
 
   const vehicles = vehiclesQuery.data ?? [];
+  const countByStatus = (st: 'ALL' | VehicleStatus) =>
+    st === 'ALL' ? vehicles.length : vehicles.filter((v) => v.status === st).length;
+
   const filtered = vehicles.filter((v) =>
     statusFilter === 'ALL' ? true : v.status === statusFilter
   );
@@ -84,31 +81,34 @@ export function VehiclesPage() {
 
   return (
     <div className="space-y-5">
-      {/* Vehicles Header & Status Filter Bar */}
+      {/* Header & Filter Bar */}
       <div className="diorama-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-diorama-ink">
             Vehicles
           </h1>
           <p className="mt-0.5 text-xs text-diorama-muted">
-            Manage fleet vehicles, availability, and maintenance schedules.
+            Manage fleet units, availability status, and scheduled maintenance logs.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex flex-wrap gap-1 rounded-full border border-diorama-border bg-diorama-canvas p-1">
+          <div className="diorama-tile flex flex-wrap gap-1 border border-diorama-border bg-diorama-canvas p-1">
             {(['ALL', 'AVAILABLE', 'ON_TRIP', 'MAINTENANCE'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
+                className={`diorama-control inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold ${
                   statusFilter === st
                     ? 'bg-diorama-ink text-diorama-surface'
                     : 'text-diorama-muted hover:text-diorama-ink'
                 }`}
               >
-                {st === 'ALL' ? 'All' : VEHICLE_STATUS_LABELS[st]}
+                <span>{st === 'ALL' ? 'All' : VEHICLE_STATUS_LABELS[st]}</span>
+                <span className="diorama-mono text-xs opacity-75">
+                  {countByStatus(st)}
+                </span>
               </button>
             ))}
           </div>
@@ -119,10 +119,8 @@ export function VehiclesPage() {
               onClick={() => setShowCreate((s) => !s)}
               className="diorama-dark-pill inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft"
             >
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-diorama-coral text-diorama-surface">
-                <Plus className="h-3 w-3" />
-              </span>
-              Add Vehicle
+              <Plus className="h-3.5 w-3.5 text-diorama-coral" />
+              <span>Add Vehicle</span>
             </button>
           )}
         </div>
@@ -198,19 +196,21 @@ export function VehiclesPage() {
         </div>
       )}
 
-      {/* 3D Garage Bay Grid */}
+      {/* Clean Architectural Fleet Grid */}
       {vehiclesQuery.isLoading ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="diorama-card h-64 animate-pulse bg-diorama-surface p-5"
+              className="diorama-card h-56 animate-pulse bg-diorama-surface p-5"
             />
           ))}
         </div>
       ) : filtered.length === 0 ? (
         <div className="diorama-card p-10 text-center">
-          <IsometricTruck className="mx-auto h-16 w-28 opacity-75" />
+          <div className="diorama-tile mx-auto flex h-12 w-12 items-center justify-center bg-diorama-canvas text-diorama-muted">
+            <Truck className="h-5 w-5" />
+          </div>
           <h2 className="mt-3 text-base font-bold text-diorama-ink">
             No vehicles match this filter
           </h2>
@@ -221,59 +221,58 @@ export function VehiclesPage() {
       ) : (
         <div
           data-testid="vehicles-3d-garage-grid"
-          className="grid gap-6 pt-5 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
         >
           {filtered.map((vehicle) => (
             <article
               key={vehicle.id}
-              className="diorama-card relative flex flex-col justify-between p-5 pt-6"
+              className="diorama-card flex flex-col justify-between p-5"
             >
-              {/* Pop-Out 3D Isometric Truck / Van perched on the Garage Bay */}
-              <div className="pointer-events-none absolute -top-7 right-4">
-                <IsometricTruck
-                  variant={resolveTruckVariant(vehicle)}
-                  className="h-18 w-28"
-                />
-              </div>
-
               <div>
-                <div className="flex flex-wrap items-center gap-2 pr-24">
-                  <span className="diorama-mono rounded-full bg-diorama-apricot px-3 py-1 text-xs font-extrabold text-diorama-coral-ink">
-                    {vehicle.plateNumber}
-                  </span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="diorama-control flex h-10 w-10 shrink-0 items-center justify-center bg-diorama-canvas text-diorama-ink">
+                      <Truck className="h-5 w-5 text-diorama-coral" />
+                    </div>
+                    <div>
+                      <div className="diorama-mono text-sm font-extrabold text-diorama-ink">
+                        {vehicle.plateNumber}
+                      </div>
+                      <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                        {vehicle.type}
+                      </div>
+                    </div>
+                  </div>
                   <VehicleStatusBadge status={vehicle.status} />
                 </div>
 
-                <h2 className="mt-3 text-lg font-extrabold tracking-tight text-diorama-ink">
+                <h2 className="mt-4 text-base font-extrabold tracking-tight text-diorama-ink">
                   {vehicle.model}
                 </h2>
-                <p className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-                  {vehicle.type}
-                </p>
 
-                <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-                  <div className="diorama-tile bg-diorama-canvas p-3">
-                    <div className="flex items-center gap-1 text-diorama-muted">
-                      <CalendarClock className="h-3.5 w-3.5 shrink-0 text-diorama-coral-ink" />
-                      <span className="truncate">Last Service</span>
+                <div className="diorama-tile mt-4 grid grid-cols-2 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas text-xs">
+                  <div className="p-3" title={formatTimestamp(vehicle.lastMaintenanceAt)}>
+                    <div className="flex items-center gap-1.5 text-diorama-muted">
+                      <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                      <span>Last Service</span>
                     </div>
-                    <div className="diorama-mono mt-1 truncate font-bold text-diorama-ink">
-                      {formatTimestamp(vehicle.lastMaintenanceAt)}
+                    <div className="diorama-mono mt-1 font-bold text-diorama-ink">
+                      {formatShortDate(vehicle.lastMaintenanceAt)}
                     </div>
                   </div>
-                  <div className="diorama-tile bg-diorama-canvas p-3">
-                    <div className="flex items-center gap-1 text-diorama-muted">
-                      <Wrench className="h-3.5 w-3.5 shrink-0 text-diorama-mint-ink" />
-                      <span className="truncate">Next Due</span>
+                  <div className="p-3" title={formatTimestamp(vehicle.nextMaintenanceAt)}>
+                    <div className="flex items-center gap-1.5 text-diorama-muted">
+                      <Wrench className="h-3.5 w-3.5 shrink-0" />
+                      <span>Next Due</span>
                     </div>
-                    <div className="diorama-mono mt-1 truncate font-bold text-diorama-ink">
-                      {formatTimestamp(vehicle.nextMaintenanceAt)}
+                    <div className="diorama-mono mt-1 font-bold text-diorama-ink">
+                      {formatShortDate(vehicle.nextMaintenanceAt)}
                     </div>
                   </div>
                 </div>
 
                 {vehicle.maintenanceNotes && (
-                  <p className="diorama-tile mt-2.5 bg-diorama-apricot px-3 py-2 text-xs text-diorama-ink-soft">
+                  <p className="diorama-control mt-3 border border-diorama-divider bg-diorama-surface px-3 py-2 text-xs text-diorama-ink-soft">
                     {vehicle.maintenanceNotes}
                   </p>
                 )}
@@ -304,10 +303,10 @@ export function VehiclesPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedVehicle(vehicle)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-diorama-ink px-3.5 py-1.5 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
+                  className="diorama-control inline-flex items-center gap-1.5 bg-diorama-ink px-3.5 py-1.5 text-xs font-bold text-diorama-surface hover:bg-diorama-ink-soft"
                 >
                   <Wrench className="h-3.5 w-3.5 text-diorama-coral" />
-                  Maintenance
+                  <span>Maintenance</span>
                 </button>
               </div>
             </article>

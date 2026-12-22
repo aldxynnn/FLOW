@@ -36,20 +36,8 @@ import com.aldxynnn.flow.core.network.TripIssueSeverity
 import com.aldxynnn.flow.core.network.TripLocation
 import com.aldxynnn.flow.core.network.TripPod
 import com.aldxynnn.flow.core.network.TripRoute
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowAmber
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowRed
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.FlowSurfaceSubtle
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
-import com.aldxynnn.flow.ui.SoftRed
+import com.aldxynnn.flow.ui.FlowMonoFamily
+import com.aldxynnn.flow.ui.FlowThemeTokens
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -88,12 +76,12 @@ fun TripDetailScreen(
         longitude: Double?
     ) -> Unit = { _, _, _, _, _ -> }
 ) {
+    val colors = FlowThemeTokens.colors
     val scope = rememberCoroutineScope()
 
     var showPodSheet by rememberSaveable { mutableStateOf(false) }
     var showIssueSheet by remember { mutableStateOf(false) }
 
-    // POD form state (kept across retries if network fails)
     var recipientName by remember(trip.id, pod?.recipientName) {
         mutableStateOf(pod?.recipientName.orEmpty())
     }
@@ -104,7 +92,6 @@ fun TripDetailScreen(
     var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var photoError by remember { mutableStateOf<String?>(null) }
 
-    // Issue form state (kept across retries if network fails)
     var selectedCategory by remember(trip.id) { mutableStateOf(TripIssueCategory.TRAFFIC_DELAY) }
     var selectedSeverity by remember(trip.id) { mutableStateOf(TripIssueSeverity.MEDIUM) }
     var issueDescription by remember(trip.id) { mutableStateOf("") }
@@ -133,7 +120,7 @@ fun TripDetailScreen(
                 compressedPhoto = result
             }.onFailure { err ->
                 Log.e("TripDetailScreen", "Failed to process POD photo: $uri", err)
-                photoError = err.message ?: "Failed to process POD photo (${err::class.java.simpleName})."
+                photoError = "Failed to process delivery photo. Please try another image."
             }
         }
     }
@@ -154,7 +141,7 @@ fun TripDetailScreen(
                 handlePickedUri(uri)
             } else {
                 Log.e("TripDetailScreen", "TakePicture succeeded but pendingCameraUri was null (tripId=${trip.id})")
-                photoError = "Camera photo URI was lost. Please retake the photo."
+                photoError = "Camera photo could not be read. Please retake the photo."
             }
         }
     }
@@ -167,9 +154,10 @@ fun TripDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowBackground)
+            .background(colors.canvas)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         TripDetailTopBar(
@@ -241,7 +229,7 @@ fun TripDetailScreen(
                 }.onFailure { err ->
                     Log.e("TripDetailScreen", "Failed to open camera for POD", err)
                     pendingCameraUri = null
-                    photoError = err.message ?: "Unable to open camera (${err::class.java.simpleName})."
+                    photoError = "Unable to open camera on this device."
                 }
             },
             onPickGallery = {
@@ -252,7 +240,7 @@ fun TripDetailScreen(
                     )
                 }.onFailure { err ->
                     Log.e("TripDetailScreen", "Failed to open gallery for POD", err)
-                    photoError = err.message ?: "Unable to open photo gallery (${err::class.java.simpleName})."
+                    photoError = "Unable to open photo gallery on this device."
                 }
             },
             onSubmit = {
@@ -298,6 +286,7 @@ private fun TripDetailTopBar(
     isTrackingThisTrip: Boolean,
     onBack: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -308,8 +297,8 @@ private fun TripDetailTopBar(
         ) {
             Text(
                 text = "← Back",
-                color = FlowInkSoft,
-                fontSize = 13.sp,
+                color = colors.inkSoft,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -318,69 +307,73 @@ private fun TripDetailTopBar(
 
         if (isTrackingThisTrip) {
             Surface(
-                color = SoftGreen,
-                shape = RoundedCornerShape(50),
+                color = colors.mintSoft,
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.padding(end = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.GpsFixed,
                         contentDescription = null,
-                        tint = FlowGreenDark,
+                        tint = colors.mintInk,
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
                         text = "GPS LIVE",
-                        color = FlowGreenDark,
+                        color = colors.mintInk,
                         fontSize = 10.sp,
+                        fontFamily = FlowMonoFamily,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
 
-        TripDetailStatusPill(status = tripStatus)
+        TripListStatusPill(status = tripStatus)
     }
 }
 
 @Composable
 private fun TripDetailHeaderCard(trip: Trip, role: String) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
+        color = colors.surface,
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
-            modifier = Modifier.padding(19.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Text(
                 text = trip.code,
-                color = FlowGreenDark,
+                color = colors.coralInk,
                 fontSize = 11.sp,
+                fontFamily = FlowMonoFamily,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
+                letterSpacing = 0.8.sp
             )
             Text(
                 text = "${trip.origin} → ${trip.destination}",
-                color = FlowInk,
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
-                fontWeight = FontWeight.Bold
+                color = colors.ink,
+                fontSize = 21.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.ExtraBold
             )
             Text(
                 text = if (role == "DRIVER") {
                     "Vehicle ${trip.vehiclePlate}"
                 } else {
-                    "${trip.vehiclePlate}  •  ${trip.driverUsername}"
+                    "${trip.vehiclePlate} · ${trip.driverUsername}"
                 },
-                color = Muted,
+                color = colors.muted,
                 fontSize = 13.sp,
+                fontFamily = FlowMonoFamily,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -394,22 +387,23 @@ private fun TripStatusDetailsCard(
     route: TripRoute?,
     pendingOfflineCount: Int
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Text(
-                text = "TRIP STATUS",
-                color = Muted,
-                fontSize = 10.sp,
+                text = "TRIP DETAILS",
+                color = colors.muted,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
+                letterSpacing = 1.sp
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             AnimatedContent(
                 targetState = trip.status,
@@ -419,13 +413,13 @@ private fun TripStatusDetailsCard(
                 Text(
                     text = state.replace('_', ' '),
                     color = tripStatusColor(state),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = Border)
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = colors.divider)
             Spacer(modifier = Modifier.height(4.dp))
 
             TripDetailInfoLine(label = "Origin", value = trip.origin)
@@ -503,32 +497,33 @@ private fun TripDriverActionButton(
 
 @Composable
 private fun OperationsNoticeCard(driverUsername: String) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "OPERATIONS VIEW",
-                color = FlowGreenDark,
+                color = colors.coralInk,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
             Text(
                 text = "Driver: $driverUsername",
-                color = FlowInk,
+                color = colors.ink,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "Use the assignment board to change ownership of this trip.",
-                color = Muted,
+                color = colors.muted,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             )
@@ -543,30 +538,8 @@ private fun formatTripDistance(meters: Double): String = if (meters >= 1000.0) {
 }
 
 @Composable
-private fun TripDetailStatusPill(status: String) {
-    val color = tripStatusColor(status)
-    Surface(
-        color = when (status) {
-            "IN_PROGRESS" -> SoftGreen
-            "COMPLETED" -> FlowSurfaceSubtle
-            "CANCELLED" -> SoftRed
-            else -> SoftAmber
-        },
-        shape = RoundedCornerShape(50)
-    ) {
-        Text(
-            text = status.replace('_', ' '),
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-            color = color,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
-        )
-    }
-}
-
-@Composable
 internal fun TripDetailInfoLine(label: String, value: String) {
+    val colors = FlowThemeTokens.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -575,8 +548,8 @@ internal fun TripDetailInfoLine(label: String, value: String) {
     ) {
         Text(
             text = label,
-            modifier = Modifier.width(82.dp),
-            color = Muted,
+            modifier = Modifier.width(86.dp),
+            color = colors.muted,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
@@ -584,7 +557,7 @@ internal fun TripDetailInfoLine(label: String, value: String) {
         Text(
             text = value,
             modifier = Modifier.weight(1f),
-            color = FlowInk,
+            color = colors.ink,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -593,12 +566,16 @@ internal fun TripDetailInfoLine(label: String, value: String) {
 
 @Composable
 internal fun TripDetailInfoDivider() {
-    HorizontalDivider(color = Border)
+    HorizontalDivider(color = FlowThemeTokens.colors.divider)
 }
 
-private fun tripStatusColor(status: String): Color = when (status) {
-    "IN_PROGRESS" -> FlowGreen
-    "COMPLETED" -> Muted
-    "CANCELLED" -> FlowRed
-    else -> FlowAmber
+@Composable
+private fun tripStatusColor(status: String): Color {
+    val colors = FlowThemeTokens.colors
+    return when (status) {
+        "IN_PROGRESS" -> colors.mintInk
+        "COMPLETED" -> colors.muted
+        "CANCELLED" -> colors.danger
+        else -> colors.coralInk
+    }
 }

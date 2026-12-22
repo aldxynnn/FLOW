@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { exportTripsCsv, listTrips } from '../../api/trips';
 import type { TripStatus } from '../../api/types';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
-import { formatTimestamp, triggerBlobDownload } from '../../lib/format';
+import { formatShortDateTime, formatTimestamp, triggerBlobDownload } from '../../lib/format';
 import { useOpsStore } from '../../stores/opsStore';
 
 export function ReportsPage() {
@@ -31,6 +31,8 @@ export function ReportsPage() {
     [trips]
   );
 
+  const hasFilters = Boolean(status || driverUsername || vehiclePlate || from || to);
+
   const filtered = trips.filter((t) => {
     if (status && t.status !== status) return false;
     const cleanDriver = driverUsername.trim();
@@ -52,6 +54,14 @@ export function ReportsPage() {
 
   const completedCount = filtered.filter((t) => t.status === 'COMPLETED').length;
   const activeCount = filtered.filter((t) => t.status === 'IN_PROGRESS').length;
+
+  const handleResetFilters = () => {
+    setStatus('');
+    setDriverUsername('');
+    setVehiclePlate('');
+    setFrom('');
+    setTo('');
+  };
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -82,43 +92,49 @@ export function ReportsPage() {
               Trip Reports &amp; CSV Export
             </h1>
             <p className="mt-0.5 text-xs text-diorama-muted">
-              Filter trips by driver, vehicle plate, status, and date range.
+              Filter completed and active trips by driver, vehicle plate, status, and date range.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={handleExportCsv}
-            className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5 text-diorama-coral" />
-            {exporting ? 'Exporting...' : 'Export CSV'}
-          </button>
+          <div className="flex items-center gap-2">
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="diorama-control inline-flex items-center gap-1.5 border border-diorama-border bg-diorama-surface px-3 py-2 text-xs font-bold text-diorama-ink-soft hover:bg-diorama-canvas hover:text-diorama-ink"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleExportCsv}
+              className="diorama-dark-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-bold hover:bg-diorama-ink-soft disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5 text-diorama-coral" />
+              <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Summary Band */}
-        <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
-          <div className="diorama-tile bg-diorama-apricot px-4 py-3">
-            <div className="font-semibold uppercase tracking-wide text-diorama-muted">
-              Matching Trips
-            </div>
-            <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-coral-ink">
+        {/* Clean Monochrome Summary Band */}
+        <div className="diorama-tile mt-4 grid grid-cols-3 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas text-xs">
+          <div className="px-4 py-3">
+            <div className="font-semibold text-diorama-muted">Matching Trips</div>
+            <div className="diorama-mono mt-0.5 text-xl font-extrabold text-diorama-ink">
               {filtered.length}
             </div>
           </div>
-          <div className="diorama-tile bg-diorama-canvas px-4 py-3">
-            <div className="font-semibold uppercase tracking-wide text-diorama-muted">
-              In Progress
-            </div>
-            <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-ink">
+          <div className="px-4 py-3">
+            <div className="font-semibold text-diorama-muted">In Progress</div>
+            <div className="diorama-mono mt-0.5 text-xl font-extrabold text-diorama-coral-ink">
               {activeCount}
             </div>
           </div>
-          <div className="diorama-tile bg-diorama-mint-soft px-4 py-3">
-            <div className="font-semibold uppercase tracking-wide text-diorama-muted">
-              Delivered
-            </div>
-            <div className="diorama-mono mt-1 text-xl font-extrabold text-diorama-mint-ink">
+          <div className="px-4 py-3">
+            <div className="font-semibold text-diorama-muted">Delivered</div>
+            <div className="diorama-mono mt-0.5 text-xl font-extrabold text-diorama-ink">
               {completedCount}
             </div>
           </div>
@@ -132,11 +148,11 @@ export function ReportsPage() {
               onChange={(e) => setStatus(e.target.value as '' | TripStatus)}
               className="diorama-control mt-1 w-full border border-diorama-border bg-diorama-canvas px-3 py-2 text-diorama-ink"
             >
-              <option value="">All Statuses</option>
-              <option value="ASSIGNED">ASSIGNED</option>
-              <option value="IN_PROGRESS">IN_PROGRESS</option>
-              <option value="COMPLETED">COMPLETED</option>
-              <option value="CANCELLED">CANCELLED</option>
+              <option value="">All statuses</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="IN_PROGRESS">In progress</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </label>
 
@@ -220,13 +236,13 @@ export function ReportsPage() {
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-diorama-border bg-diorama-canvas font-bold uppercase tracking-wider text-diorama-muted">
               <tr>
-                <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Origin → Destination</th>
-                <th className="px-4 py-3">Driver</th>
-                <th className="px-4 py-3">Plate</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Started</th>
-                <th className="px-4 py-3">Completed</th>
+                <th className="px-3 py-3">Code</th>
+                <th className="px-3 py-3">Route</th>
+                <th className="px-3 py-3">Driver</th>
+                <th className="px-3 py-3">Plate</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Started</th>
+                <th className="px-3 py-3">Completed</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-diorama-divider">
@@ -244,27 +260,37 @@ export function ReportsPage() {
                 </tr>
               ) : (
                 filtered.map((trip) => (
-                  <tr key={trip.id} className="hover:bg-diorama-canvas">
-                    <td className="diorama-mono px-4 py-3 font-bold text-diorama-ink">
-                      {trip.code}
+                  <tr key={trip.id} className="hover:bg-diorama-canvas/70">
+                    <td className="diorama-mono max-w-[140px] px-3 py-3 font-bold text-diorama-ink">
+                      <div className="truncate" title={trip.code}>
+                        {trip.code}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-diorama-ink-soft">
-                      {trip.origin} → {trip.destination}
+                    <td className="max-w-[200px] px-3 py-3 text-diorama-ink-soft">
+                      <div className="truncate" title={`${trip.origin} → ${trip.destination}`}>
+                        {trip.origin} → {trip.destination}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 font-semibold text-diorama-ink">
+                    <td className="whitespace-nowrap px-3 py-3 font-semibold text-diorama-ink">
                       {trip.driverUsername}
                     </td>
-                    <td className="diorama-mono px-4 py-3 font-semibold text-diorama-coral-ink">
+                    <td className="diorama-mono whitespace-nowrap px-3 py-3 font-semibold text-diorama-ink-soft">
                       {trip.vehiclePlate}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-3 py-3">
                       <TripStatusBadge status={trip.status} />
                     </td>
-                    <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
-                      {formatTimestamp(trip.startedAt)}
+                    <td
+                      className="diorama-mono whitespace-nowrap px-3 py-3 text-diorama-muted"
+                      title={formatTimestamp(trip.startedAt)}
+                    >
+                      {formatShortDateTime(trip.startedAt)}
                     </td>
-                    <td className="diorama-mono whitespace-nowrap px-4 py-3 text-diorama-muted">
-                      {formatTimestamp(trip.completedAt)}
+                    <td
+                      className="diorama-mono whitespace-nowrap px-3 py-3 text-diorama-muted"
+                      title={formatTimestamp(trip.completedAt)}
+                    >
+                      {formatShortDateTime(trip.completedAt)}
                     </td>
                   </tr>
                 ))

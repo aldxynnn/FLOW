@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -26,15 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.core.media.CompressedPhoto
 import com.aldxynnn.flow.core.network.TripPod
-import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
-import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowRed
-import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.FlowThemeTokens
 
 @Composable
 internal fun ProofOfDeliveryCard(
@@ -42,11 +33,12 @@ internal fun ProofOfDeliveryCard(
     canSubmit: Boolean,
     onOpenForm: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, Border)
+        color = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -59,23 +51,23 @@ internal fun ProofOfDeliveryCard(
                 Icon(
                     imageVector = if (pod != null) Icons.Outlined.Verified else Icons.Outlined.CheckCircle,
                     contentDescription = null,
-                    tint = FlowGreenDark,
+                    tint = if (pod != null) colors.mintInk else colors.coral,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "PROOF OF DELIVERY",
-                    color = FlowGreenDark,
+                    color = colors.ink,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (pod != null) {
-                    Surface(color = SoftGreen, shape = RoundedCornerShape(50)) {
+                    Surface(color = colors.mintSoft, shape = RoundedCornerShape(999.dp)) {
                         Text(
                             text = "SUBMITTED",
-                            color = FlowGreenDark,
+                            color = colors.mintInk,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -108,7 +100,7 @@ internal fun ProofOfDeliveryCard(
             } else {
                 Text(
                     text = "No Proof of Delivery submitted for this trip yet.",
-                    color = Muted,
+                    color = colors.muted,
                     fontSize = 13.sp
                 )
             }
@@ -119,12 +111,15 @@ internal fun ProofOfDeliveryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, FlowGreen)
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.canvas,
+                        contentColor = colors.ink
+                    )
                 ) {
                     Text(
                         text = if (pod == null) "Upload Proof of Delivery" else "Update Proof of Delivery",
-                        color = FlowGreenDark,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -149,9 +144,10 @@ internal fun PodSubmissionBottomSheet(
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = FlowThemeTokens.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = FlowSurface,
+        containerColor = colors.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
@@ -164,13 +160,13 @@ internal fun PodSubmissionBottomSheet(
         ) {
             Text(
                 text = "Proof of Delivery (POD)",
-                color = FlowInk,
+                color = colors.ink,
                 fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "Include the recipient name, handover notes, and an automatically compressed delivery photo.",
-                color = Muted,
+                text = "Include the recipient name, handover notes, and a compressed delivery photo.",
+                color = colors.muted,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             )
@@ -202,37 +198,37 @@ internal fun PodSubmissionBottomSheet(
                     onClick = onCaptureCamera,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Border)
+                    border = BorderStroke(1.dp, colors.border)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.CameraAlt,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = FlowGreenDark
+                        tint = colors.coral
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Camera", color = FlowInk, fontSize = 13.sp)
+                    Text("Camera", color = colors.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
                     onClick = onPickGallery,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Border)
+                    border = BorderStroke(1.dp, colors.border)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.PhotoLibrary,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = FlowGreenDark
+                        tint = colors.coral
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Gallery", color = FlowInk, fontSize = 13.sp)
+                    Text("Gallery", color = colors.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
             photoError?.let { err ->
-                Text(text = err, color = FlowRed, fontSize = 12.sp)
+                Text(text = err, color = colors.danger, fontSize = 12.sp)
             }
 
             compressedPhoto?.let { photo ->
@@ -241,9 +237,9 @@ internal fun PodSubmissionBottomSheet(
                 }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = FlowBackground,
+                    color = colors.canvas,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Border)
+                    border = BorderStroke(1.dp, colors.border)
                 ) {
                     Row(
                         modifier = Modifier.padding(10.dp),
@@ -263,13 +259,13 @@ internal fun PodSubmissionBottomSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Photo ready to upload (${photo.sizeBytes / 1024} KB)",
-                                color = FlowInk,
+                                color = colors.ink,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = "Captured: ${photo.capturedAtIso.take(19).replace('T', ' ')}",
-                                color = Muted,
+                                color = colors.muted,
                                 fontSize = 11.sp
                             )
                         }
@@ -283,10 +279,10 @@ internal fun PodSubmissionBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White
+                    containerColor = colors.primaryActionBg,
+                    contentColor = colors.primaryActionInk
                 )
             ) {
                 Text(
