@@ -798,7 +798,7 @@ function LiveTrackingMapCanvas({
 
         const capsule = document.createElement('span');
         capsule.className =
-          'diorama-dark-pill inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-xs font-semibold';
+          'diorama-pill inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-xs font-bold text-diorama-ink shadow-md';
 
         const dot = document.createElement('span');
         dot.className = 'h-2 w-2 rounded-full';
@@ -995,7 +995,7 @@ function LiveTrackingMapCanvas({
             className="inline-flex items-center gap-1 rounded-full bg-diorama-canvas px-2.5 py-1 text-xs font-bold text-diorama-ink-soft hover:bg-diorama-apricot hover:text-diorama-ink"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Recenter</span>
+            <span className="hidden 2xl:inline">Recenter</span>
           </button>
         </div>
       )}

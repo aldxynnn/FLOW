@@ -22,14 +22,12 @@ import { listVehicles } from '../../api/vehicles';
 import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
-import { CorridorDioramaRibbon } from '../../components/diorama/CorridorDioramaRibbon';
 import { PopOutTruckCard } from '../../components/diorama/PopOutTruckCard';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { formatShortDateTime } from '../../lib/format';
 import {
   computeTripGeoStats,
-  formatDistance,
-  getGpsSignalStatus
+  formatDistance
 } from '../../lib/gps';
 import { canCreateTrip, canDispatch } from '../../lib/rbac';
 import { isTrackingTokenUsable } from '../../lib/tracking';
@@ -236,11 +234,6 @@ export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
     [featuredTrip]
   );
 
-  const featuredSignal = useMemo(
-    () => (featuredTrip ? getGpsSignalStatus(featuredTrip, nowMs) : null),
-    [featuredTrip, nowMs]
-  );
-
   const featuredDistance = useMemo(() => {
     if (
       featuredGeo &&
@@ -306,8 +299,8 @@ export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
           </p>
         </div>
 
-        <div className="diorama-tile grid grid-cols-2 divide-x divide-y divide-diorama-divider border border-diorama-border bg-diorama-surface sm:flex sm:flex-wrap sm:items-center sm:divide-y-0">
-          <div className="flex items-baseline gap-1.5 px-3.5 py-2">
+        <div className="diorama-tile grid shrink-0 grid-cols-2 divide-x divide-y divide-diorama-divider border border-diorama-border bg-diorama-surface sm:flex sm:flex-nowrap sm:items-center sm:divide-y-0">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap px-3 py-2">
             <span
               className={`diorama-mono text-base font-extrabold ${
                 activeCount > 0 ? 'text-diorama-coral-ink' : 'text-diorama-ink'
@@ -317,19 +310,19 @@ export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
             </span>
             <span className="text-xs font-semibold text-diorama-muted">In Transit</span>
           </div>
-          <div className="flex items-baseline gap-1.5 px-3.5 py-2">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap px-3 py-2">
             <span className="diorama-mono text-base font-extrabold text-diorama-ink">
               {summary?.assignedTrips ?? '—'}
             </span>
             <span className="text-xs font-semibold text-diorama-muted">Queued</span>
           </div>
-          <div className="flex items-baseline gap-1.5 px-3.5 py-2">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap px-3 py-2">
             <span className="diorama-mono text-base font-extrabold text-diorama-ink">
               {summary?.completedTrips ?? '—'}
             </span>
             <span className="text-xs font-semibold text-diorama-muted">Delivered</span>
           </div>
-          <div className="flex items-baseline gap-1.5 px-3.5 py-2">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap px-3 py-2">
             <span className="diorama-mono text-base font-extrabold text-diorama-ink">
               {summary?.availableVehicles ?? '—'}
             </span>
@@ -340,38 +333,7 @@ export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
 
       {/* Primary Spatial Stage: Dominant 3D/2D Fleet Map + Docked 360px Mission Inspector */}
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-3">
-          {featuredTrip && (
-            <CorridorDioramaRibbon
-              origin={featuredTrip.origin}
-              destination={featuredTrip.destination}
-              departedLabel={
-                featuredTrip.startedAt
-                  ? `${new Date(featuredTrip.startedAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })} · Departed`
-                  : 'Assigned'
-              }
-              etaLabel={
-                featuredTrip.etaMinutes > 0
-                  ? `ETA ${featuredTrip.etaMinutes}m`
-                  : featuredTrip.status.replace('_', ' ')
-              }
-              vehiclePlate={featuredTrip.vehiclePlate}
-              speedLabel={
-                featuredGeo &&
-                featuredGeo.remainingMeters !== null &&
-                featuredTrip.status === 'IN_PROGRESS'
-                  ? `${formatDistance(featuredGeo.remainingMeters)} left`
-                  : featuredSignal?.label
-              }
-              progressPercent={featuredGeo?.progressPercent ?? null}
-              live={featuredTrip.status === 'IN_PROGRESS'}
-              onClick={() => handleFocusTrip(featuredTrip)}
-            />
-          )}
-
+        <div className="min-w-0">
           <LiveTrackingMap
             trips={operationalTrips}
             geofences={geofences}
@@ -385,7 +347,7 @@ export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
               setFocusedTripId(tripId);
               openTripDrawer(tripId, 'route');
             }}
-            heightClassName="h-[440px] sm:h-[520px] xl:h-[560px]"
+            heightClassName="h-[460px] sm:h-[540px] xl:h-[600px]"
           />
         </div>
 
@@ -410,39 +372,39 @@ export function OverviewPage({ onOpenQuickDispatch }: OverviewPageProps) {
               data-testid="overview-standby-card"
               className="diorama-card flex h-full flex-col justify-between overflow-hidden"
             >
-              <div className="bg-diorama-ink px-5 py-4 text-diorama-surface">
+              <div className="border-b border-diorama-divider bg-diorama-surface px-5 py-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <div className="diorama-control flex h-10 w-10 shrink-0 items-center justify-center bg-diorama-rail-surface text-diorama-mint">
+                    <div className="diorama-control flex h-9 w-9 shrink-0 items-center justify-center bg-diorama-mint-soft text-diorama-mint-ink">
                       <CheckCircle2 className="h-5 w-5" />
                     </div>
                     <div>
-                      <h3 className="text-base font-extrabold tracking-tight text-diorama-surface">
+                      <h3 className="text-base font-extrabold tracking-tight text-diorama-ink">
                         Fleet Standby
                       </h3>
-                      <p className="diorama-mono text-xs text-diorama-rail-muted">
+                      <p className="diorama-mono text-xs text-diorama-muted">
                         All deliveries clear
                       </p>
                     </div>
                   </div>
-                  <span className="diorama-mono rounded-full border border-diorama-rail-border bg-diorama-rail-surface px-2.5 py-0.5 text-xs font-bold text-diorama-mint">
+                  <span className="diorama-mono rounded-full bg-diorama-mint-soft px-2.5 py-0.5 text-xs font-bold text-diorama-mint-ink">
                     READY
                   </span>
                 </div>
               </div>
 
-              <div className="flex flex-1 flex-col justify-center space-y-4 p-5">
-                <div className="diorama-tile border border-diorama-divider bg-diorama-canvas p-4 text-xs">
+              <div className="flex flex-1 flex-col justify-center space-y-5 px-5 py-6">
+                <div className="space-y-1.5 text-xs">
                   <div className="text-sm font-extrabold text-diorama-ink">
                     No active routes on the map
                   </div>
-                  <p className="mt-1.5 leading-relaxed text-diorama-ink-soft">
+                  <p className="leading-relaxed text-diorama-muted">
                     Completed trips are archived in the Trips tab so your live fleet map stays
                     focused on moving and newly assigned deliveries.
                   </p>
                 </div>
 
-                <div className="diorama-tile grid grid-cols-2 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas py-3 text-center">
+                <div className="grid grid-cols-2 divide-x divide-diorama-divider border-t border-diorama-divider pt-4 text-center">
                   <div className="px-2">
                     <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
                       Delivered

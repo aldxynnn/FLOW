@@ -64,44 +64,53 @@ export function PopOutTruckCard({
       ? Math.max(0, geoStats.totalMeters - geoStats.remainingMeters)
       : null;
 
+  const statusPillClass =
+    trip.status === 'IN_PROGRESS'
+      ? 'bg-diorama-mint-soft text-diorama-mint-ink'
+      : trip.status === 'ASSIGNED'
+        ? 'bg-diorama-apricot text-diorama-coral-ink'
+        : 'bg-diorama-canvas text-diorama-muted';
+
   return (
     <article
       data-testid="popout-truck-card"
       className="diorama-card flex h-full flex-col justify-between overflow-hidden"
     >
-      {/* Top Dark Architectural Header Band */}
-      <div className="bg-diorama-ink px-5 py-4 text-diorama-surface">
+      {/* Calm Light Warm Ceramic Header */}
+      <div className="border-b border-diorama-divider px-5 py-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="diorama-control flex h-10 w-10 shrink-0 items-center justify-center bg-diorama-rail-surface text-diorama-coral">
-              <Truck className="h-5 w-5" />
+            <div className="diorama-control flex h-9 w-9 shrink-0 items-center justify-center border border-diorama-border bg-diorama-canvas text-diorama-coral">
+              <Truck className="h-[18px] w-[18px]" />
             </div>
             <div className="min-w-0">
-              <h3 className="truncate text-base font-extrabold tracking-tight text-diorama-surface">
+              <h3 className="truncate text-base font-extrabold tracking-tight text-diorama-ink">
                 {displayTitle}
               </h3>
-              <p className="diorama-mono truncate text-xs text-diorama-rail-muted">
+              <p className="diorama-mono truncate text-xs text-diorama-muted">
                 {trip.vehiclePlate} · {trip.driverUsername}
               </p>
             </div>
           </div>
-          <span className="diorama-mono shrink-0 rounded-full border border-diorama-rail-border bg-diorama-rail-surface px-2.5 py-0.5 text-xs font-bold text-diorama-coral">
+          <span
+            className={`diorama-mono shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${statusPillClass}`}
+          >
             {trip.status === 'IN_PROGRESS' ? 'LIVE' : trip.status}
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-diorama-rail-border pt-2.5">
-          <span className="diorama-mono truncate text-xs font-semibold text-diorama-rail-muted">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="diorama-mono truncate text-xs text-diorama-muted">
             {trip.code}
           </span>
           <GpsSignalBadge trip={trip} nowMs={nowMs} />
         </div>
       </div>
 
-      {/* Main Inspector Body */}
-      <div className="flex-1 space-y-4 p-5">
+      {/* Flat Hairline-Divided Inspector Body (zero nested boxes) */}
+      <div className="flex-1 divide-y divide-diorama-divider px-5">
         {/* Route Origin -> Destination Timeline */}
-        <div className="diorama-tile space-y-2.5 border border-diorama-divider bg-diorama-canvas p-3.5 text-xs">
+        <div className="space-y-2.5 py-4 text-xs">
           <div className="flex items-start gap-2.5">
             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-diorama-mint text-xs font-extrabold text-diorama-surface">
               A
@@ -116,28 +125,26 @@ export function PopOutTruckCard({
             </div>
           </div>
 
-          <div className="border-t border-diorama-divider pt-2.5">
-            <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-diorama-ink text-xs font-extrabold text-diorama-surface">
-                B
-              </span>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
-                  Destination
-                </div>
-                <div
-                  className="truncate font-semibold text-diorama-ink"
-                  title={trip.destination}
-                >
-                  {trip.destination}
-                </div>
+          <div className="flex items-start gap-2.5 pt-1">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-diorama-ink text-xs font-extrabold text-diorama-surface">
+              B
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
+                Destination
+              </div>
+              <div
+                className="truncate font-semibold text-diorama-ink"
+                title={trip.destination}
+              >
+                {trip.destination}
               </div>
             </div>
           </div>
         </div>
 
         {/* Transparent Progress Breakdown (shows real Haversine math or honest unpinned explanation) */}
-        <div className="diorama-tile border border-diorama-border bg-diorama-surface p-3.5 text-xs">
+        <div className="py-4 text-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-bold text-diorama-ink">
               <MapPin className="h-3.5 w-3.5 text-diorama-coral" />
@@ -201,8 +208,8 @@ export function PopOutTruckCard({
           )}
         </div>
 
-        {/* Clean Monochrome Telemetry Trio */}
-        <div className="diorama-tile grid grid-cols-3 divide-x divide-diorama-divider border border-diorama-border bg-diorama-canvas py-2.5 text-center">
+        {/* Clean Hairline Telemetry Trio */}
+        <div className="grid grid-cols-3 divide-x divide-diorama-divider py-3.5 text-center">
           <div className="px-2">
             <div className="text-xs font-semibold uppercase tracking-wide text-diorama-muted">
               ETA
@@ -231,41 +238,43 @@ export function PopOutTruckCard({
           </div>
         </div>
 
-        {/* Quick Fleet Unit Switcher (when 2+ active trips) */}
-        {activeTrips.length > 1 && onSelectTrip && (
-          <div className="space-y-1.5">
-            <div className="text-xs font-bold uppercase tracking-wide text-diorama-muted">
-              Switch active unit
+        {/* Quick Fleet Unit Switcher & Last Update */}
+        <div className="space-y-2.5 py-3.5">
+          {activeTrips.length > 1 && onSelectTrip && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-diorama-muted">
+                Active units
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeTrips.slice(0, 4).map((candidate) => {
+                  const selected = candidate.id === trip.id;
+                  return (
+                    <button
+                      key={candidate.id}
+                      type="button"
+                      onClick={() => onSelectTrip(candidate)}
+                      className={`diorama-mono rounded-full border px-2.5 py-1 text-xs font-bold ${
+                        selected
+                          ? 'border-diorama-coral bg-diorama-apricot text-diorama-coral-ink'
+                          : 'border-diorama-border bg-diorama-canvas text-diorama-ink-soft hover:border-diorama-ink-soft'
+                      }`}
+                    >
+                      {candidate.vehiclePlate}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {activeTrips.slice(0, 4).map((candidate) => {
-                const selected = candidate.id === trip.id;
-                return (
-                  <button
-                    key={candidate.id}
-                    type="button"
-                    onClick={() => onSelectTrip(candidate)}
-                    className={`diorama-mono rounded-full border px-2.5 py-1 text-xs font-bold ${
-                      selected
-                        ? 'border-diorama-coral bg-diorama-apricot text-diorama-coral-ink'
-                        : 'border-diorama-border bg-diorama-canvas text-diorama-ink-soft hover:border-diorama-ink-soft'
-                    }`}
-                  >
-                    {candidate.vehiclePlate}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+          )}
 
-        <div className="diorama-mono text-xs text-diorama-muted">
-          Last update: {formatRelativeAge(trip.lastLocationAt, nowMs)}
+          <div className="diorama-mono text-xs text-diorama-muted">
+            Last update: {formatRelativeAge(trip.lastLocationAt, nowMs)}
+          </div>
         </div>
       </div>
 
       {/* Clear Action Footer */}
-      <div className="space-y-2 border-t border-diorama-divider bg-diorama-canvas/50 px-5 py-4">
+      <div className="space-y-2 border-t border-diorama-divider bg-diorama-canvas/40 px-5 py-4">
         <button
           type="button"
           onClick={onShareLive}

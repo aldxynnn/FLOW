@@ -61,14 +61,6 @@ export function AppShell({
   const resetOpsState = useOpsStore((s) => s.resetOpsState);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [railTooltip, setRailTooltip] = useState<{ label: string; top: number } | null>(null);
-
-  const showRailTooltip = (label: string, element: HTMLElement) => {
-    const rect = element.getBoundingClientRect();
-    setRailTooltip({ label, top: rect.top + rect.height / 2 });
-  };
-
-  const hideRailTooltip = () => setRailTooltip(null);
 
   const dispatchAllowed = canCreateTrip(user?.role);
   const geofenceVisible = canDispatch(user?.role);
@@ -137,7 +129,6 @@ export function AppShell({
     activeView.replace('-', ' ');
 
   const handleLogout = async () => {
-    hideRailTooltip();
     try {
       await logout({ refreshToken: refreshToken ?? undefined });
     } catch {
@@ -151,29 +142,30 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-diorama-canvas text-diorama-ink">
-      {/* Slim Architectural Obsidian Rail (72px desktop/tablet — frees 152px for the 3D spatial map) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col items-center justify-between border-r border-diorama-rail-border bg-diorama-rail py-3 text-diorama-surface md:flex">
-        {/* Top Brand Emblem */}
-        <button
-          type="button"
-          onClick={() => {
-            hideRailTooltip();
-            setActiveView('overview');
-          }}
-          onMouseEnter={(e) => showRailTooltip('FLOW · Overview', e.currentTarget)}
-          onMouseLeave={hideRailTooltip}
-          onFocus={(e) => showRailTooltip('FLOW · Overview', e.currentTarget)}
-          onBlur={hideRailTooltip}
-          aria-label="FLOW Home"
-          className="diorama-tile flex h-11 w-11 items-center justify-center bg-diorama-rail-surface hover:bg-diorama-rail-border"
-        >
-          <FlowBrandMark inverted className="h-7 w-7" />
-        </button>
+      {/* Calm Light Warm Ceramic Sidebar (216px desktop/tablet with always-visible labels) */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] flex-col justify-between border-r border-diorama-border bg-diorama-surface text-diorama-ink md:flex">
+        {/* Top Brand Header */}
+        <div className="flex h-14 shrink-0 items-center border-b border-diorama-divider px-4">
+          <button
+            type="button"
+            onClick={() => setActiveView('overview')}
+            aria-label="FLOW Home"
+            className="diorama-control flex items-center gap-2.5 px-1 py-1 text-left hover:opacity-85"
+          >
+            <FlowBrandMark className="h-7 w-7 shrink-0" />
+            <span className="flex items-baseline gap-1.5">
+              <span className="text-sm font-extrabold tracking-tight text-diorama-ink">
+                FLOW
+              </span>
+              <span className="text-xs font-medium text-diorama-muted">Fleet</span>
+            </span>
+          </button>
+        </div>
 
-        {/* Primary Icon Navigation with Coral Active Rail Indicator & Instant Floating Tooltips */}
+        {/* Primary Navigation with Visible Labels */}
         <nav
           aria-label="Primary navigation"
-          className="my-3 flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2 py-1"
+          className="flex-1 space-y-1 overflow-y-auto px-3 py-3"
         >
           {visibleNavItems.map((item) => {
             const active = activeView === item.id;
@@ -181,94 +173,54 @@ export function AppShell({
               <button
                 key={item.id}
                 type="button"
-                aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => {
-                  hideRailTooltip();
-                  setActiveView(item.id);
-                }}
-                onMouseEnter={(e) => showRailTooltip(item.label, e.currentTarget)}
-                onMouseLeave={hideRailTooltip}
-                onFocus={(e) => showRailTooltip(item.label, e.currentTarget)}
-                onBlur={hideRailTooltip}
-                className={`group diorama-tile relative flex h-11 w-11 items-center justify-center ${
+                onClick={() => setActiveView(item.id)}
+                className={`diorama-control flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm ${
                   active
-                    ? 'bg-diorama-rail-surface text-diorama-surface'
-                    : 'text-diorama-rail-muted hover:bg-diorama-rail-surface/70 hover:text-diorama-surface'
+                    ? 'bg-diorama-apricot font-bold text-diorama-ink'
+                    : 'font-medium text-diorama-ink-soft hover:bg-diorama-canvas hover:text-diorama-ink'
                 }`}
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -left-2 h-5 w-1 rounded-full bg-diorama-coral"
-                  />
-                )}
-                <span className={active ? 'text-diorama-coral' : undefined}>{item.icon}</span>
-                <span className="sr-only">{item.label}</span>
+                <span className={active ? 'text-diorama-coral' : 'text-diorama-muted'}>
+                  {item.icon}
+                </span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Bottom Operator Badge + Sign out */}
-        <div className="flex flex-col items-center gap-2 border-t border-diorama-rail-border pt-3">
+        {/* Bottom Operator Footer */}
+        <div className="flex items-center justify-between gap-2 border-t border-diorama-divider p-3">
           <button
             type="button"
-            onClick={() => {
-              hideRailTooltip();
-              setActiveView('profile');
-            }}
-            onMouseEnter={(e) =>
-              showRailTooltip(
-                `${user?.username ?? 'Account'} · ${user?.role?.replace('_', ' ') ?? 'Operator'}`,
-                e.currentTarget
-              )
-            }
-            onMouseLeave={hideRailTooltip}
-            onFocus={(e) =>
-              showRailTooltip(
-                `${user?.username ?? 'Account'} · ${user?.role?.replace('_', ' ') ?? 'Operator'}`,
-                e.currentTarget
-              )
-            }
-            onBlur={hideRailTooltip}
+            onClick={() => setActiveView('profile')}
             aria-label="Open operator profile"
-            className="diorama-mono flex h-9 w-9 items-center justify-center rounded-full border border-diorama-rail-border bg-diorama-rail-surface text-xs font-extrabold uppercase tracking-wide text-diorama-surface hover:border-diorama-coral"
+            className="diorama-control flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-1 text-left hover:bg-diorama-canvas"
           >
-            {(user?.username ?? 'OP').slice(0, 2)}
+            <span className="diorama-mono flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-diorama-border bg-diorama-canvas text-xs font-bold uppercase text-diorama-ink">
+              {(user?.username ?? 'OP').slice(0, 2)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-bold text-diorama-ink">
+                {user?.username ?? 'Account'}
+              </span>
+              <span className="block truncate text-xs text-diorama-muted">
+                {user?.role?.replace('_', ' ') ?? 'Operator'}
+              </span>
+            </span>
           </button>
           <button
             type="button"
             onClick={handleLogout}
-            onMouseEnter={(e) => showRailTooltip('Sign out', e.currentTarget)}
-            onMouseLeave={hideRailTooltip}
-            onFocus={(e) => showRailTooltip('Sign out', e.currentTarget)}
-            onBlur={hideRailTooltip}
             aria-label="Sign out"
-            className="diorama-control flex h-9 w-9 items-center justify-center text-diorama-rail-muted hover:bg-diorama-danger/20 hover:text-diorama-danger-soft"
+            title="Sign out"
+            className="diorama-control flex h-8 w-8 shrink-0 items-center justify-center text-diorama-muted hover:bg-diorama-danger-soft hover:text-diorama-danger"
           >
             <LogOut className="h-4 w-4" />
           </button>
         </div>
       </aside>
-
-      {/* Non-clipping floating tooltip pill for the slim Obsidian navigation rail */}
-      {railTooltip && (
-        <div
-          role="tooltip"
-          data-testid="rail-nav-tooltip"
-          style={{ top: `${railTooltip.top}px` }}
-          className="pointer-events-none fixed left-[80px] z-50 hidden -translate-y-1/2 items-center md:flex"
-        >
-          <span
-            aria-hidden="true"
-            className="-mr-1 h-2 w-2 rotate-45 border-b border-l border-diorama-rail-border bg-diorama-ink"
-          />
-          <span className="diorama-control whitespace-nowrap border border-diorama-rail-border bg-diorama-ink px-2.5 py-1.5 text-xs font-bold text-diorama-surface shadow-lg">
-            {railTooltip.label}
-          </span>
-        </div>
-      )}
 
       {/* Mobile Bottom Navigation Dock */}
       <nav
@@ -296,16 +248,12 @@ export function AppShell({
       </nav>
 
       {/* Main Workspace Canvas (Slim Top Command Bar + Wide Content Stage) */}
-      <div className="flex min-h-dvh flex-col md:pl-[72px]">
+      <div className="flex min-h-dvh flex-col md:pl-[216px]">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-diorama-border bg-diorama-surface/92 px-4 backdrop-blur-md lg:px-6">
           {/* Left: Mobile logo + Active Section Title + Command Trigger */}
           <div className="flex min-w-0 items-center gap-3">
             <FlowBrandMark className="h-7 w-7 md:hidden" />
             <div className="flex min-w-0 items-center gap-2">
-              <span className="hidden text-xs font-extrabold tracking-tight text-diorama-muted sm:inline">
-                FLOW
-              </span>
-              <span className="hidden text-diorama-border sm:inline">/</span>
               <span className="truncate text-sm font-extrabold tracking-tight text-diorama-ink">
                 {activeNavLabel}
               </span>

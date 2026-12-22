@@ -26,16 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Navigation
-import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +62,6 @@ import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.ui.FlowMonoFamily
 import com.aldxynnn.flow.ui.FlowThemeTokens
-import com.aldxynnn.flow.ui.NightCabMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -76,73 +70,6 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/**
- * Top sync status pill showing pending offline updates and appearance mode toggle.
- */
-@Composable
-fun DynamicIslandFifoCapsule(
-    pendingOfflineCount: Int,
-    deckSize: Int,
-    nightCabMode: NightCabMode,
-    onCycleNightCabMode: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = FlowThemeTokens.colors
-    val label = if (pendingOfflineCount > 0) {
-        "$pendingOfflineCount offline update${if (pendingOfflineCount == 1) "" else "s"} pending"
-    } else if (deckSize > 0) {
-        "All synced · $deckSize active"
-    } else {
-        "All synced · Ready"
-    }
-
-    val nightIcon = when (nightCabMode) {
-        NightCabMode.AUTO -> Icons.Outlined.NightsStay
-        NightCabMode.DAY -> Icons.Outlined.LightMode
-        NightCabMode.NIGHT -> Icons.Outlined.DarkMode
-    }
-
-    Surface(
-        modifier = modifier,
-        color = colors.surface,
-        shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, colors.border)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = if (pendingOfflineCount > 0) Icons.Outlined.CloudUpload else Icons.Outlined.CloudDone,
-                contentDescription = null,
-                tint = if (pendingOfflineCount > 0) colors.coral else colors.mintInk,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = label,
-                color = colors.ink,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(
-                onClick = onCycleNightCabMode,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    imageVector = nightIcon,
-                    contentDescription = "Appearance mode: ${nightCabMode.name}",
-                    tint = colors.coral,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
-    }
-}
 
 /**
  * 1-Second Haptic Hold-to-Confirm CTA button.
@@ -335,7 +262,7 @@ fun DriverWalletCardDeck(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 16.dp),
             color = colors.surface,
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, colors.border)
@@ -415,14 +342,14 @@ fun DriverWalletCardDeck(
                 onClick = { onOpenTrip(trip) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 color = colors.surface,
                 shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.dp, colors.border)
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // Clean Header Row: Status Chip + Card Index (zero overlap)
                     Row(
@@ -492,15 +419,14 @@ fun DriverWalletCardDeck(
                         )
                     }
 
-                    // Vertical Pickup -> Dropoff Timeline Box (clean, readable, zero truncation clash)
-                    Surface(
-                        color = colors.canvas,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, colors.divider)
+                    // Flat Hairline-Divided Pickup -> Dropoff Route (no nested box)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        HorizontalDivider(color = colors.divider, thickness = 1.dp)
+
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -515,8 +441,8 @@ fun DriverWalletCardDeck(
                                 Text(
                                     text = trip.origin,
                                     color = colors.inkSoft,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -536,7 +462,7 @@ fun DriverWalletCardDeck(
                                 Text(
                                     text = trip.destination,
                                     color = colors.ink,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -546,10 +472,10 @@ fun DriverWalletCardDeck(
 
                             Text(
                                 text = routeSummaryLabel,
-                                color = colors.coralInk,
+                                color = if (trip.status == "IN_PROGRESS") colors.mintInk else colors.muted,
                                 fontSize = 12.sp,
                                 fontFamily = FlowMonoFamily,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
 
                             if (realProgress != null && trip.status == "IN_PROGRESS") {
@@ -570,6 +496,8 @@ fun DriverWalletCardDeck(
                                 }
                             }
                         }
+
+                        HorizontalDivider(color = colors.divider, thickness = 1.dp)
                     }
 
                     // Quick Action Pills: Google Maps, POD Photo, Report Issue
@@ -582,7 +510,7 @@ fun DriverWalletCardDeck(
                             modifier = Modifier.weight(1f),
                             color = colors.apricot,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.apricotDeep)
+                            border = BorderStroke(1.dp, colors.divider)
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
@@ -610,7 +538,7 @@ fun DriverWalletCardDeck(
                             modifier = Modifier.weight(1f),
                             color = colors.canvas,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.border)
+                            border = BorderStroke(1.dp, colors.divider)
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
@@ -638,7 +566,7 @@ fun DriverWalletCardDeck(
                             modifier = Modifier.weight(1f),
                             color = colors.canvas,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.border)
+                            border = BorderStroke(1.dp, colors.divider)
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
