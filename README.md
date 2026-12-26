@@ -101,7 +101,7 @@ GitHub Actions runs every push on all three apps: [`ci.yml`](.github/workflows/c
 
 | App | What is tested | Tests |
 | :--- | :--- | :---: |
-| Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 41 |
+| Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 37 |
 | Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
 | Web | Unit/component tests (Vitest) and end-to-end smoke tests (Playwright) | 34 |
 
