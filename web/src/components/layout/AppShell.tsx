@@ -1,6 +1,9 @@
+import { Wordmark } from '../common/Wordmark';
+import { QuickFind } from './QuickFind';
+import { demoMode } from '../../demo/mode';
+import './workspace.css';
 import type { ReactNode } from 'react';
 import {
-  Activity,
   Bell,
   ClipboardList,
   FileBarChart2,
@@ -13,12 +16,7 @@ import {
   Users
 } from 'lucide-react';
 import { logout } from '../../api/auth';
-import {
-  canManageUsers,
-  canViewAuditLogs,
-  canViewReports,
-  canViewVehicles
-} from '../../lib/rbac';
+import { canManageUsers, canViewAuditLogs, canViewReports, canViewVehicles } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { type NavView, useOpsStore } from '../../stores/opsStore';
 import { ConnectionBadge } from '../common/ConnectionBadge';
@@ -30,11 +28,7 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-export function AppShell({
-  onRefreshAll,
-  onReconnectWs,
-  children
-}: AppShellProps) {
+export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProps) {
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const clearSession = useAuthStore((s) => s.clearSession);
@@ -94,10 +88,13 @@ export function AppShell({
   ];
 
   const activeNavLabel =
-    navItems.find((item) => item.id === activeView)?.label ??
-    activeView.replace('-', ' ');
+    navItems.find((item) => item.id === activeView)?.label ?? activeView.replace('-', ' ');
 
   const handleLogout = async () => {
+    if (demoMode) {
+      window.location.assign('/');
+      return;
+    }
     try {
       await logout({ refreshToken: refreshToken ?? undefined });
     } catch {
@@ -109,82 +106,52 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-flow-bg md:grid md:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="flex flex-col border-b border-flow-border bg-white px-4 py-5 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-3">
-            <img
-              src="/assets/flow_logo.png"
-              alt="FLOW"
-              className="h-9 w-9 rounded-xl object-contain"
-            />
-            <div>
-              <div className="text-sm font-bold tracking-wider text-flow-ink">FLOW</div>
-              <div className="text-[11px] text-flow-muted">Fleet &amp; Operations</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-red-50 hover:text-flow-danger md:hidden"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign out</span>
+    <div className="ops">
+      <aside className="ops-side">
+        <div className="ops-logo">
+          <button aria-label="FLOW overview" onClick={() => setActiveView('overview')}>
+            <Wordmark />
+          </button>
+          <button className="compact-exit" onClick={handleLogout}>
+            <LogOut size={15} />
+            {demoMode ? 'Exit demo' : 'Sign out'}
           </button>
         </div>
-
-        <nav className="mt-6 flex flex-wrap gap-1 md:flex-col">
+        <p className="ops-caption">Workspace</p>
+        <nav aria-label="Workspace">
           {navItems
             .filter((item) => item.visible)
-            .map((item) => {
-              const active = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveView(item.id)}
-                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                    active
-                      ? 'bg-flow-green-soft text-flow-green-dark'
-                      : 'text-flow-muted hover:bg-flow-surface hover:text-flow-ink'
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+            .map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setActiveView(item.id)}
+                aria-current={activeView === item.id ? 'page' : undefined}
+              >
+                {item.icon} {item.label}
+              </button>
+            ))}
         </nav>
-
-        <div className="mt-auto hidden pt-4 md:block">
-          <div className="rounded-xl border border-flow-border-soft bg-flow-surface p-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-flow-ink">{user?.username}</span>
-              <span className="rounded bg-flow-green-soft px-1.5 py-0.5 text-[10px] font-bold text-flow-green-dark">
-                {user?.role}
-              </span>
+        <div className="ops-account">
+          <div className="flex items-center gap-3">
+            <span className="avatar">{user?.username.slice(0, 2).toUpperCase()}</span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold truncate">{user?.username}</div>
+              <div className="mt-1 font-mono text-[10px] text-[#aec6bd]">
+                {user?.role.replace('_', ' ')}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-red-50 hover:text-flow-danger"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign out
-            </button>
           </div>
+          <button onClick={handleLogout}>
+            <LogOut size={15} />
+            {demoMode ? 'Exit demo' : 'Sign out'}
+          </button>
         </div>
       </aside>
-
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-flow-border bg-white/95 px-5 py-3 backdrop-blur">
-          <div className="flex items-center gap-2 text-sm font-semibold text-flow-ink">
-            <Activity className="h-4 w-4 text-flow-green" />
-            <span>{activeNavLabel}</span>
-          </div>
-
+      <div className="min-w-0">
+        <header className="ops-header">
+          <h1>{activeNavLabel}</h1>
           <div className="flex flex-wrap items-center gap-2">
+            <QuickFind />
             {issueAlerts.length > 0 && (
               <button
                 type="button"
@@ -202,11 +169,15 @@ export function AppShell({
               </button>
             )}
 
-            <ConnectionBadge
-              status={wsStatus}
-              retryCount={wsRetryCount}
-              onReconnect={onReconnectWs}
-            />
+            {demoMode ? (
+              <span className="demo-flag">Sample data</span>
+            ) : (
+              <ConnectionBadge
+                status={wsStatus}
+                retryCount={wsRetryCount}
+                onReconnect={onReconnectWs}
+              />
+            )}
 
             <button
               type="button"
@@ -220,7 +191,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 space-y-5 p-5">
+        <main className="ops-content space-y-5">
           <IssueAlertBanner
             alerts={issueAlerts}
             onInspect={(tripId) => {
@@ -229,7 +200,9 @@ export function AppShell({
             }}
             onDismiss={dismissIssueAlert}
           />
-          {children}
+          <div key={activeView} className="ops-page">
+            {children}
+          </div>
         </main>
       </div>
     </div>

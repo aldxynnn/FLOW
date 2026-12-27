@@ -305,9 +305,10 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
 
   // 1. Login page -> sign in with credentials (works with or without VITE_DEMO_MODE)
   await expect(page).toHaveTitle('FLOW — Fleet Operations Console');
+  await page.getByRole('link', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /Sign in/i })).toBeVisible();
   await page.getByLabel('Username').fill('demo_admin');
-  await page.getByLabel('Password', { exact: true }).fill('FlowDemo!2026');
+  await page.getByLabel('Password', { exact: true }).fill('mock-login-only');
   await page.getByRole('button', { name: /^Sign in$/i }).click();
 
   // 2. Live Fleet Map & zero horizontal overflow

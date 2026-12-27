@@ -144,6 +144,7 @@ describe('Core UI components', () => {
 
   it('fills demo dispatcher and admin credentials via Demo access when VITE_DEMO_MODE=true', async () => {
     vi.stubEnv('VITE_DEMO_MODE', 'true');
+    vi.stubEnv('VITE_DEMO_PASSWORD', 'test-fixture-only');
     try {
       render(<LoginPage />);
 
@@ -152,11 +153,11 @@ describe('Core UI components', () => {
 
       await userEvent.click(screen.getByRole('button', { name: /Dispatcher/i }));
       expect(usernameInput.value).toBe('demo_dispatcher');
-      expect(passwordInput.value).toBe('FlowDemo!2026');
+      expect(passwordInput.value).toBe('test-fixture-only');
 
       await userEvent.click(screen.getByRole('button', { name: /Admin/i }));
       expect(usernameInput.value).toBe('demo_admin');
-      expect(passwordInput.value).toBe('FlowDemo!2026');
+      expect(passwordInput.value).toBe('test-fixture-only');
 
       expect(passwordInput.type).toBe('password');
       await userEvent.click(screen.getByRole('button', { name: 'Show password' }));

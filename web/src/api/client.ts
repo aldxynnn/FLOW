@@ -1,3 +1,4 @@
+import { demoMode } from '../demo/mode';
 import type { ApiError, FieldValidationError, LoginResponse } from './types';
 import { useAuthStore } from '../stores/authStore';
 
@@ -87,6 +88,11 @@ async function performAuthorizedFetch(
 ): Promise<Response> {
   const { skipAuthRefresh = false, headers: customHeaders, ...fetchOptions } = options;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+
+  if (demoMode) {
+    const { demoRequest } = await import('../demo/fixture');
+    return demoRequest(normalizedPath, options);
+  }
 
   const execute = async (): Promise<Response> => {
     const token = useAuthStore.getState().accessToken;

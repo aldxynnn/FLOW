@@ -1,3 +1,4 @@
+import { demoMode } from '../demo/mode';
 import { create } from 'zustand';
 import type {
   GeofenceEventResponse,
@@ -72,7 +73,7 @@ export const useOpsStore = create<OpsState>((set) => ({
   wsStatus: 'offline',
   wsRetryCount: 0,
   lastEventAt: null,
-  activeView: 'overview',
+  activeView: demoMode && new URLSearchParams(window.location.search).get('view') === 'trips' ? 'trips' : 'overview',
   selectedTripId: null,
   selectedTripTab: 'route',
   issueAlerts: [],

@@ -3,7 +3,6 @@ package com.aldxynnn.flow.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,9 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,12 +53,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.BuildConfig
-import com.aldxynnn.flow.R
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowBackground
 import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
 import com.aldxynnn.flow.ui.FlowInk
+import com.aldxynnn.flow.ui.FlowNight
 import com.aldxynnn.flow.ui.FlowRed
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
@@ -92,23 +88,29 @@ fun LoginScreen(
             .padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Image(
-            painter = painterResource(id = R.drawable.flow_logo),
-            contentDescription = "FLOW",
-            modifier = Modifier.size(92.dp),
-            contentScale = ContentScale.Fit
-        )
-
-        Spacer(modifier = Modifier.height(30.dp))
+        FleetBanner {
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(34.dp)
+            ) {
+                FlowWordmark()
+                Text(
+                    text = "Freight in motion.",
+                    fontWeight = FontWeight.Bold,
+                    color = FlowSurface,
+                    fontSize = 20.sp,
+                    letterSpacing = (-0.6).sp
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(FlowSurface)
-                .border(width = 1.dp, color = Border, shape = RoundedCornerShape(22.dp))
+                .border(width = 1.dp, color = Border, shape = RoundedCornerShape(14.dp))
                 .padding(horizontal = 20.dp, vertical = 22.dp)
         ) {
             Text(
@@ -204,10 +206,10 @@ fun LoginScreen(
                     .height(54.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
+                    containerColor = FlowNight,
                     contentColor = FlowSurface,
-                    disabledContainerColor = FlowGreen.copy(alpha = 0.14f),
-                    disabledContentColor = FlowGreenDark.copy(alpha = 0.45f)
+                    disabledContainerColor = FlowNight.copy(alpha = 0.09f),
+                    disabledContentColor = FlowNight.copy(alpha = 0.5f)
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 1.dp)
             ) {
@@ -221,7 +223,7 @@ fun LoginScreen(
                     Text(text = "Signing in...", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 } else {
                     Text(
-                        text = "Login",
+                        text = "Sign in",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.2.sp

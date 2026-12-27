@@ -1,3 +1,4 @@
+import { demoMode } from '../../demo/mode';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { logout } from '../../api/auth';
 import { useAuthStore } from '../../stores/authStore';
@@ -23,6 +24,15 @@ export function ProfilePage() {
     }
   };
 
+  if (demoMode) {
+    return (
+      <section className="max-w-xl rounded-2xl border border-flow-border bg-white p-7">
+        <h2 className="text-xl font-bold">Dispatcher demo</h2>
+        <p className="my-4 text-sm text-flow-muted">This workspace uses sample trips. Changes stay in this tab and reset when you reload.</p>
+        <a className="signal-button" href="/login">Sign in to FLOW</a>
+      </section>
+    );
+  }
   return (
     <div className="max-w-lg rounded-2xl border border-flow-border bg-white p-6 shadow-xs">
       <div className="flex items-center gap-3">

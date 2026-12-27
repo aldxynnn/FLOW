@@ -6,15 +6,21 @@
 - **Primary job:** Start/complete a delivery trip reliably offline (Android) and verify live location, route history, and POD at a glance (Web).
 - **Feel:** Calm, utilitarian, legible in daylight/cab glare. **Not:** flashy dark-mode crypto dashboard or generic purple SaaS template.
 - **Reference anchors:** Logistics waybills, highway signage clarity, and aviation/marine status readouts.
-- **Signature element:** High-contrast forest-green route & status signal (`#0B7A55`) paired with green-tinted paper neutrals (`#F4F7F5` canvas, `#112F25` ink) and an unmistakable amber offline-sync banner whenever local Room actions are queued.
+- The folded orange parcel doubles as the letter F. The same mark appears on the truck, the waybill, the web console, and the Android launcher. Amber identifies queued work and green indicates live or successful operations.
 
-## Core Tokens (`android/.../ui/Theme.kt` & `web/src/index.css`)
-- **Canvas:** `#F4F7F5` (`FlowBackground`) — green-tinted paper neutral, never sterile `#FFFFFF` page wash.
-- **Surface:** `#FFFFFF` (`FlowSurface`), hairline border `#D9E3DE` (`Border`, `1.dp`), subtle fill `#EEF2EF`.
-- **Primary ink:** `#112F25` (`FlowInk`), secondary `#2B4B40`, muted `#66756E` (≥ 4.5:1 on white).
-- **Accent:** `#0B7A55` (`FlowGreen`), dark `#07583E`, soft pill fill `#E3F2EC` (`SoftGreen`).
-- **Semantic status:** Live/Success `#0B7A55`, Queued/Warning `#9A6700` on `#FFF4DB`, Error/Cancelled `#B42318` on `#FEEFEB`, Info `#026AA2` on `#E6F4FA`.
-- **Typography:** Material 3 / system sans tuned for legibility, tight tracking on display headers (`-0.2` to `-0.7sp`), uppercase tracked micro-labels (`10–11sp`, `+0.8–1.2sp`), `tnum` tabular numerals on distances, coordinates, and safety scores.
+## Web tour and driver identity
+- Follow one shipment from dispatch to handoff in five chapters. The truck, container, loading equipment and parcel share the same scale and lighting. Vehicle B 9204 FLW and waybill FLW-2404 connect the tour to the sample fleet.
+- Load the first still before the 3D scene. Keep the chapter controls, tracking and sign-in available with reduced motion or without WebGL2.
+- Use Plus Jakarta Sans on the web and JetBrains Mono for vehicle identifiers and route labels. Keep the upright wordmark next to the parcel.
+- On Android, keep the truck image compact. Prioritize trip controls, sync notices and GPS status.
+- Keep sample trips under `/demo` and distinguish them from authenticated fleet data.
+
+## Core tokens
+- Use `#F4F4F1` on Android and `#F5F5F3` on the web as the paper background. Use `#FFFFFF` for raised surfaces, `#F0F0ED` for subtle fills and `#DFE0DD` for borders.
+- Use `#191A1D` on Android and `#1B1C1E` on the web for primary text. Use `#42454B` for secondary text and `#606268` for muted labels.
+- Pair container orange `#FF5618` with graphite `#191B1E`. On dark Android surfaces use `#FF753F` for the accent.
+- Use green `#0B7A55` for live signals and success, amber `#9A6700` on `#FFF4DB` for queued actions, red `#B42318` on `#FEEFEB` for errors and blue `#026AA2` on `#E6F4FA` for information.
+- Use Material 3 typography on Android with tabular numerals for distances and coordinates.
 
 ## Design Rules
 1. **Role-accurate copy:** Driver screens speak directly to the driver ("Assigned trips", never dispatcher labels like "Trip planning" or redundant "Driver: demo_driver" columns).

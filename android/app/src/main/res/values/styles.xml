@@ -25,10 +25,10 @@
         name="Theme.FLOW.Starting"
         parent="Theme.SplashScreen">
 
-        <item name="windowSplashScreenBackground">#F4F8F6</item>
+        <item name="windowSplashScreenBackground">#191B1E</item>
 
         <item name="windowSplashScreenAnimatedIcon">
-            @drawable/flow_logo
+            @drawable/flow_mark
         </item>
 
         <item name="postSplashScreenTheme">

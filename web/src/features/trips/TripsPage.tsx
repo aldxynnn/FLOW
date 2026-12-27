@@ -1,3 +1,4 @@
+import { trackingUrl } from '../../demo/mode';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Plus, Search } from 'lucide-react';
@@ -90,7 +91,7 @@ export function TripsPage() {
         void queryClient.invalidateQueries({ queryKey: ['trips'] });
       }
       if (token) {
-        window.open(`/track/${encodeURIComponent(token)}`, '_blank', 'noopener,noreferrer');
+        window.open(trackingUrl(token), '_blank', 'noopener,noreferrer');
       }
     } catch (err) {
       addToast(
@@ -148,7 +149,7 @@ export function TripsPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="fleet-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
@@ -170,24 +171,24 @@ export function TripsPage() {
               ) : (
                 filtered.map((trip) => (
                   <tr key={trip.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
+                    <td data-label="Trip" className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
+                    <td data-label="Route" className="px-4 py-3 text-flow-ink-soft">
                       {trip.origin} → {trip.destination}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Driver & Vehicle" className="px-4 py-3">
                       <div className="font-semibold text-flow-ink">{trip.driverUsername}</div>
                       <div className="text-[11px] text-flow-muted">{trip.vehiclePlate}</div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status & GPS" className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TripStatusBadge status={trip.status} />
                         <GpsSignalBadge trip={trip} nowMs={nowMs} />
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                    <td data-label="Updated" className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                       {formatTimestamp(trip.lastLocationAt ?? trip.completedAt ?? trip.startedAt)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Actions" className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         <button
                           type="button"

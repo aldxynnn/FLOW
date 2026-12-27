@@ -25,6 +25,8 @@ import com.aldxynnn.flow.core.network.DashboardSummary
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowAmber
+import com.aldxynnn.flow.ui.FlowOrange
+import com.aldxynnn.flow.ui.FlowNight
 import com.aldxynnn.flow.ui.FlowGreen
 import com.aldxynnn.flow.ui.FlowGreenDark
 import com.aldxynnn.flow.ui.FlowInk
@@ -42,103 +44,44 @@ internal fun DashboardHeroHeader(
     loading: Boolean,
     onRefresh: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        color = Color.Transparent,
-        border = null
-    ) {
+    FleetBanner {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                FlowWordmark()
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.size(48.dp).background(FlowOrange, RoundedCornerShape(16.dp))
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(FlowGreen)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "FLOW",
-                            color = FlowGreenDark,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "•", color = Muted, fontSize = 11.sp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = role.replace('_', ' '),
-                            color = Muted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-
-                    Text(
-                        text = title,
-                        color = FlowInk,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 30.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = SoftGreen
-                ) {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh",
-                            tint = FlowGreenDark,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (loading) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = FlowNight, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = FlowNight)
                     }
                 }
             }
-
             Text(
-                text = subtitle,
-                color = Muted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
+                text = role.replace('_', ' '),
+                color = FlowOrange,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (loading) FlowAmber else FlowGreen)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (loading) "Syncing operational data…" else "Workspace synced",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 29.sp,
+                letterSpacing = (-0.6).sp
+            )
+            Text(text = subtitle, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
 }

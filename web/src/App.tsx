@@ -1,60 +1,31 @@
-import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { demoMode } from './demo/mode';
 import { getMe } from './api/auth';
 import { ApiClientError } from './api/client';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastStack } from './components/common/ToastStack';
-import { AppShell } from './components/layout/AppShell';
-import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { LoginPage } from './features/auth/LoginPage';
-import { OverviewPage } from './features/overview/OverviewPage';
-import { ProfilePage } from './features/profile/ProfilePage';
-import { ReportsPage } from './features/reports/ReportsPage';
-import { PublicTrackingPage } from './features/tracking/PublicTrackingPage';
-import { TripsPage } from './features/trips/TripsPage';
-import { UsersPage } from './features/users/UsersPage';
-import { VehiclesPage } from './features/vehicles/VehiclesPage';
-import { useOpsWebSocket } from './realtime/useOpsWebSocket';
 import { useAuthStore } from './stores/authStore';
-import { useOpsStore } from './stores/opsStore';
+
+const AuthenticatedWorkspace = lazy(() => import('./Workspace'));
+const Tour = lazy(() => import('./features/tour/Tour'));
+const PublicTrackingPage = lazy(() =>
+  import('./features/tracking/PublicTrackingPage').then((m) => ({ default: m.PublicTrackingPage }))
+);
 
 function extractPublicTrackingToken(pathname: string): string | null {
   const match = pathname.match(/^\/track\/([^/]+)\/?$/);
-  const raw = match?.[1];
-  return raw ? decodeURIComponent(raw) : null;
-}
-
-function AuthenticatedWorkspace() {
-  const queryClient = useQueryClient();
-  const activeView = useOpsStore((s) => s.activeView);
-  const { reconnectNow } = useOpsWebSocket();
-
-  const handleRefreshAll = () => {
-    void queryClient.invalidateQueries();
-  };
-
-  return (
-    <ErrorBoundary
-      fallbackTitle="Operations console encountered an error"
-      fallbackMessage="Reload the workspace to restore live telemetry and dispatch controls."
-      onReset={handleRefreshAll}
-    >
-      <AppShell onRefreshAll={handleRefreshAll} onReconnectWs={reconnectNow}>
-        <ErrorBoundary key={activeView} onReset={handleRefreshAll}>
-          {activeView === 'overview' && <OverviewPage />}
-          {activeView === 'trips' && <TripsPage />}
-          {activeView === 'vehicles' && <VehiclesPage />}
-          {activeView === 'reports' && <ReportsPage />}
-          {activeView === 'audit' && <AuditLogsPage />}
-          {activeView === 'users' && <UsersPage />}
-          {activeView === 'profile' && <ProfilePage />}
-        </ErrorBoundary>
-      </AppShell>
-    </ErrorBoundary>
-  );
+  const raw = match?.[1] ?? pathname.match(/^\/demo\/track\/(\d+)\/?$/)?.[1];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 export function App() {
+  // Public links take priority over both the demo and a signed-in session.
   const [publicTrackToken, setPublicTrackToken] = useState<string | null>(() =>
     extractPublicTrackingToken(window.location.pathname)
   );
@@ -81,7 +52,11 @@ export function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled && err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        if (
+          !cancelled &&
+          err instanceof ApiClientError &&
+          (err.status === 401 || err.status === 403)
+        ) {
           clearSession();
         }
       });
@@ -96,14 +71,39 @@ export function App() {
         fallbackTitle="Customer tracking view encountered an error"
         fallbackMessage="Reload this page to retry loading live shipment tracking."
       >
-        <PublicTrackingPage token={publicTrackToken} />
+        <Suspense
+          fallback={
+            <div role="status" className="p-8">
+              Loading shipment…
+            </div>
+          }
+        >
+          <PublicTrackingPage token={publicTrackToken} />
+        </Suspense>
       </ErrorBoundary>
     );
   }
 
   return (
     <>
-      {accessToken && user ? <AuthenticatedWorkspace /> : <LoginPage />}
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            className="grid min-h-screen place-items-center bg-[#081713] text-white"
+          >
+            Loading FLOW…
+          </div>
+        }
+      >
+        {(accessToken && user) || demoMode ? (
+          <AuthenticatedWorkspace />
+        ) : window.location.pathname.replace(/\/$/, '') === '/login' ? (
+          <LoginPage />
+        ) : (
+          <Tour />
+        )}
+      </Suspense>
       <ToastStack />
     </>
   );

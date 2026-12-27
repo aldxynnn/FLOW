@@ -1,3 +1,4 @@
+import { trackingUrl } from '../../demo/mode';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, X } from 'lucide-react';
@@ -101,7 +102,7 @@ export function TripDetailDrawer() {
                     }
                     if (token) {
                       window.open(
-                        `/track/${encodeURIComponent(token)}`,
+                        trackingUrl(token),
                         '_blank',
                         'noopener,noreferrer'
                       );
@@ -170,7 +171,7 @@ export function TripDetailDrawer() {
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">ETA</div>
                     <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
-                      {trip.etaMinutes} min
+                      {trip.status === 'COMPLETED' ? 'Delivered' : trip.status === 'CANCELLED' ? 'Cancelled' : trip.etaMinutes + ' min'}
                     </div>
                   </div>
                 </div>

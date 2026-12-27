@@ -491,7 +491,7 @@ function LiveTrackingMapCanvas({
             map.jumpTo({ center: [only.longitude, only.latitude], zoom: 13 });
           }
         } else {
-          map.fitBounds(bounds, { padding: 56, maxZoom: 14 });
+          map.fitBounds(bounds, { padding: {top: 92, bottom: 46, left: 45, right: 45}, maxZoom: 14 });
         }
         hasFittedRef.current = true;
       }

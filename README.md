@@ -12,12 +12,42 @@ Drivers use a native Android app to start trips, share GPS, and submit proof of 
 
 ---
 
+## Local design preview
+
+![FLOW tour with a graphite truck and an orange shipping container](docs/screenshots/flow-tour.png)
+
+On Windows, run [Review-FLOW.cmd](Review-FLOW.cmd) with Node.js 22+ installed. Keep its terminal open while reviewing. On other platforms run `cd web && npm ci && npm run dev`. Use the local URL printed by Vite.
+
+| View | How to try it |
+| --- | --- |
+| Product tour · `/` | Scroll or use the chapters to follow a shipment. Drag the truck or focus it and use the arrow keys. Press Home to reset the angle. Reduced motion and browsers without WebGL2 use a still for each chapter. |
+| Dispatcher · `/demo` | Select **Try demo**. Filter stale GPS signals, locate a vehicle, then use **Ctrl+K** or **Cmd+K** to find plate `9204`. Open **Proof of Delivery**. |
+| Customer · `/demo/track/4` | Review a completed sample shipment. Real dispatcher links continue to use `/track/:token`. |
+| Sign in · `/login` | Use the existing backend and organization credentials. Signed-in users go straight to their workspace. |
+
+The dispatcher demo uses in-memory sample data. It never starts an authenticated API or WebSocket session. Opening a new tab or reloading starts a fresh run. Map tiles require internet access. The Android app and real account login still use the backend described below.
+
+### Android preview on Windows
+
+The default debug build connects to the development server at `10.0.2.2:8080` from the Android emulator. To use the hosted API without running a local backend, build a separate preview with the Android SDK and Java installed. From the repository root in PowerShell, run
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug "-PFLOW_DEBUG_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/"
+if ($LASTEXITCODE) { throw "Android build failed" }
+New-Item -ItemType Directory -Path ..\web\local-preview -Force | Out-Null
+Copy-Item -LiteralPath .\app\build\outputs\apk\debug\app-debug.apk -Destination ..\web\local-preview\FLOW-Online.apk
+..\Review-FLOW.cmd
+```
+
+Choose **Driver app** then **Get the Android app**. For a public demo installation, set `VITE_DEMO_MODE=true` and optionally `VITE_DEMO_PASSWORD` for autofill. Only use a public demo value because Vite embeds it in the browser bundle. The launcher detects the APK at startup. Restart it after adding the file. This local debug APK uses the hosted backend and the driver account below. The sample web workspace runs independently. Git ignores the APK and production builds link to GitHub Releases.
+
 ## Try it in 1 minute
 
 | What | Link | Login |
 | :--- | :--- | :--- |
-| **Web console** (dispatcher view) | [flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app) | Click a **Demo access** button, or `demo_dispatcher` / `FlowDemo!2026` |
-| **Android app** (driver view) | [Download APK from Releases](https://github.com/aldxynnn/FLOW/releases/latest) | `demo_driver` / `FlowDemo!2026` |
+| **Web console** (dispatcher view) | [flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app) | Use **Try demo** in the local preview or sign in with your dispatcher account |
+| **Android app** (driver view) | [Download APK from Releases](https://github.com/aldxynnn/FLOW/releases/latest) | `demo_driver` |
 | Backend health | [/api/health](https://flow-production-6d55181e.up.railway.app/api/health) | — |
 
 > [!NOTE]
@@ -33,7 +63,7 @@ Drivers use a native Android app to start trips, share GPS, and submit proof of 
 
 ---
 
-## Screenshots
+## Screenshots from the published version
 
 | Driver trip list | Live trip & GPS | Proof of delivery |
 | :---: | :---: | :---: |
@@ -103,7 +133,7 @@ GitHub Actions runs every push on all three apps: [`ci.yml`](.github/workflows/c
 | :--- | :--- | :---: |
 | Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 37 |
 | Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
-| Web | Unit/component tests (Vitest) and end-to-end smoke tests (Playwright) | 34 |
+| Web | Unit/component tests (Vitest) and end-to-end checks for the tour, demo and live workflows (Playwright) | 40 |
 
 ---
 
@@ -121,7 +151,7 @@ GitHub Actions runs every push on all three apps: [`ci.yml`](.github/workflows/c
 chmod +x scripts/dev.sh && ./scripts/dev.sh
 ```
 
-Open `http://localhost:5173` and log in with `admin` / `TestPassword-ChangeMe-123!`. Set `FLOW_DEMO_SEED_ENABLED=true` to load the demo accounts and sample trips.
+Open `http://localhost:5173/login` and log in with `admin` / `TestPassword-ChangeMe-123!`. Set `FLOW_DEMO_SEED_ENABLED=true` to load the demo accounts and sample trips.
 
 **Android:**
 

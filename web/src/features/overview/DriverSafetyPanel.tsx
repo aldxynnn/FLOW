@@ -30,7 +30,7 @@ export function DriverSafetyPanel({ enabled = true }: { enabled?: boolean }) {
               Driver Safety Score (Edge Telematics)
             </h2>
             <p className="text-[11px] text-flow-muted">
-              On-device accelerometer + GPS speed delta events synced idempotently
+              Driving events recorded by the Android app and synced with GPS updates.
             </p>
           </div>
         </div>

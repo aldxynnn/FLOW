@@ -164,7 +164,7 @@ export function VehiclesPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="fleet-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
@@ -198,22 +198,22 @@ export function VehiclesPage() {
               ) : (
                 filtered.map((vehicle) => (
                   <tr key={vehicle.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">
+                    <td data-label="Plate" className="px-4 py-3 font-bold text-flow-ink">
                       {vehicle.plateNumber}
                     </td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
+                    <td data-label="Model & Type" className="px-4 py-3 text-flow-ink-soft">
                       {vehicle.model} • {vehicle.type}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <VehicleStatusBadge status={vehicle.status} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                    <td data-label="Last Maintenance" className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                       {formatTimestamp(vehicle.lastMaintenanceAt)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                    <td data-label="Next Scheduled" className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                       {formatTimestamp(vehicle.nextMaintenanceAt)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Actions" className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         {editable && (
                           <select
