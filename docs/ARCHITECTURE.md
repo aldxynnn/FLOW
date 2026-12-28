@@ -1,6 +1,6 @@
-# FLOW — System Architecture (`v2.2.2`)
+# FLOW — System Architecture (`v3.0.0`)
 
-FLOW is a full-stack fleet dispatch and driver telemetry platform centered on an **offline-first native Android Driver App** (`Kotlin` + `Jetpack Compose`), backed by a **Spring Boot 4 / Kotlin** API (`PostgreSQL 17` + `PostGIS 3.5`) and a **React 19 + MapLibre GL** Web Operations Console.
+FLOW is a full-stack fleet dispatch and driver telemetry platform centered on an **offline-first native Android Driver App** (`Kotlin` + `Jetpack Compose`), backed by a **Spring Boot 4 / Kotlin** API (`PostgreSQL 17` + `PostGIS 3.5`) and a **React 19 + TypeScript + Three.js + MapLibre GL** Web Operations Console.
 
 ## 1. High-Level Topology
 
@@ -15,8 +15,10 @@ flowchart TB
         POD["PodImageCompressor (ImageDecoder/EXIF -> <= 1 MB JPEG)"]
     end
 
-    subgraph Web["Web Operations Console & Customer Link"]
+    subgraph Web["Web Operations Console, 3D Tour & Customer Link"]
+        Tour["Interactive 3D Truck Tour (/, Three.js 0.188 WebGL2 + Still Fallback)"]
         Console["React 19 + TS + TanStack Query + Zustand + Native MapLibre GL"]
+        Demo["Isolated In-Memory Demo (/demo & /demo/track/4, Zero API/WS)"]
         Track["Public Tracking Page (/track/:token, zero login, zero driver PII)"]
     end
 
@@ -89,11 +91,12 @@ flowchart TB
   - SHA-256 hash-chained `audit_logs` serialized via `ReentrantLock` + `PROPAGATION_REQUIRES_NEW` + PostgreSQL `pg_advisory_xact_lock`, verified via keyset-paginated `GET /api/audit/verify-chain`.
   - Formula-injection neutralization (`=`, `+`, `-`, `@`) on trip CSV exports.
 
-## 4. Web Operations Console
+## 4. Web Operations Console & Interactive 3D Tour
 
-- Built with React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, Zustand, and native **MapLibre GL JS** GeoJSON sources/layers (OpenFreeMap Positron vector tiles with automatic OSM raster fallback and a WebGL-free 2D SVG fallback via `MapFallback2D`).
-- Single stable WebSocket connection (`useOpsWebSocket` + `OpsWebSocketClient`), non-thrashing `RoutePlaybackMap`, automatic tracking-token renewal before opening `/track/:token`, CSP & hardened headers (`vercel.json`, `nginx.conf`), `VITE_DEMO_MODE`-gated demo login buttons, and explicit loading/empty/error states across every console view.
-- Public customer tracking (`/track/:token`) uses expiring tokens, handles missing/broken POD image fallbacks gracefully, and exposes only sanitized shipment progress without driver PII.
+- **Interactive 3D Product Tour (`web/src/features/tour/`):** Five-chapter scroll-driven Three.js `0.188.0` WebGL2 scene (`Tour.tsx`, `studio.ts`, `truck.ts`, `tractor.ts`, `cabin.ts`, `lighting.ts`, `timeline.ts`) showcasing vehicle `B 9204 FLW` with rotatable truck inspection, interactive cab interior view, 30-second guided playback, synchronized daylight/night lighting, and immediate static-image fallback (`flow-hero.webp`, `stage-1..4.webp`) when `prefers-reduced-motion` is active or WebGL2 is unavailable.
+- **Operations Console (`web/src/Workspace.tsx`):** Built with React 19, TypeScript, Vite 6, Tailwind CSS 4, TanStack Query, Zustand, and native **MapLibre GL JS** GeoJSON sources/layers (OpenFreeMap Positron vector tiles with automatic OSM raster fallback and a WebGL-free 2D SVG fallback via `MapFallback2D`). Includes `Ctrl+K` / `Cmd+K` quick find (`QuickFind.tsx`), printable consignment waybills (`Waybill.tsx`), role-scoped dashboard queries and account-isolated query cache, single stable WebSocket connection (`useOpsWebSocket` + `OpsWebSocketClient`), non-thrashing `RoutePlaybackMap`, persistent dark/light theme synchronization across tabs (`lib/theme.ts`), CSP & hardened headers (`vercel.json`, `nginx.conf`), and `VITE_DEMO_MODE`-gated demo login buttons.
+- **Isolated Web Demo (`web/src/demo/`):** `/demo` and `/demo/track/4` operate against an in-memory fixture without initiating authenticated API requests or WebSocket connections, guaranteeing a reliable zero-login evaluation path.
+- **Public Customer Tracking (`/track/:token`):** Uses expiring tokens with auto-renewal checks, handles missing/broken POD image fallbacks gracefully, and exposes only sanitized shipment progress without driver PII.
 
 ## 5. Implementation Reference
 
@@ -109,7 +112,7 @@ flowchart TB
 | **Foreground GPS Service** | Foreground `LocationService` (`FusedLocationProviderClient`) with stale/inaccurate fix filtering (`<= 60s` age, `<= 100m` accuracy), safe delta re-crediting on failure, and Android 13–15 notification/location rationale flow | [`LocationService.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/location/LocationService.kt), [`LocationPermissionHelper.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/permissions/LocationPermissionHelper.kt) |
 | **On-Device Safety Telemetry** | `DrivingSafetyMonitor` subscribes to `Sensor.TYPE_LINEAR_ACCELERATION` and feeds accelerometer magnitudes + realistic 5–20s GPS speed deltas into a pure-JVM `DrivingSafetyEngine` (formula aligned 1:1 with backend `DriverSafetyService`) | [`DrivingSafetyMonitor.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/location/DrivingSafetyMonitor.kt) |
 | **POD Image Compression** | Hilt-injected `PodImageCompressor` decodes via `ImageDecoder` (API 28+) or `BitmapFactory` + `ExifInterface` orientation correction (API 26–27), caps dimensions at `1280px`, iteratively compresses JPEG output to `<= 1 MB`, and cleans up temporary camera files | [`PodImageCompressor.kt`](../android/app/src/main/java/com/aldxynnn/flow/core/media/PodImageCompressor.kt) |
-| **Release Build Hardening** | Gradle `verifyReleaseApiBaseUrl` fails release builds if `FLOW_RELEASE_API_BASE_URL` is non-HTTPS or left at the placeholder; `BuildConfig.DEMO_MODE` defaults to `false` in release; R8 minification, resource shrinking, and `dataExtractionRules` enabled | [`android/app/build.gradle.kts`](../android/app/build.gradle.kts), [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) |
+| **Release Build Hardening** | Gradle `verifyReleaseApiBaseUrl` fails release builds if `FLOW_RELEASE_API_BASE_URL` is non-HTTPS, targets `localhost`/`127.0.0.1`/`10.0.2.2`, or remains at the placeholder; reproducible release signing via gitignored `android/keystore.properties` or `FLOW_RELEASE_*` variables (`FLOW_REQUIRE_RELEASE_SIGNING=true` fails closed); `ACCESS_LOCAL_NETWORK` scoped to `src/debug/AndroidManifest.xml`; `TripMapCard` WebView logs gated by `BuildConfig.DEBUG`; `BuildConfig.DEMO_MODE` defaults to `false` in release; R8 minification, resource shrinking, and `dataExtractionRules` enabled | [`android/app/build.gradle.kts`](../android/app/build.gradle.kts), [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml), [`keystore.properties.example`](../android/keystore.properties.example) |
 
 ### 5.2 Backend Capabilities
 
