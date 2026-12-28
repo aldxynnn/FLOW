@@ -1,3 +1,8 @@
+import java.io.File
+import java.io.StringReader
+import java.net.URI
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -10,6 +15,10 @@ fun normalizeBaseUrl(raw: String, requireHttps: Boolean, sourceName: String): St
     if (requireHttps) {
         require(trimmed.startsWith("https://")) {
             "$sourceName must start with https:// for release builds"
+        }
+        val host = URI(trimmed).host?.lowercase().orEmpty()
+        require(host.isNotEmpty() && host != "localhost" && host != "127.0.0.1" && host != "10.0.2.2") {
+            "$sourceName must not target a local or emulator host for release builds"
         }
     } else {
         require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -67,6 +76,53 @@ val releaseDemoMode = providers.gradleProperty("FLOW_DEMO_MODE")
     .orElse(false)
     .get()
 
+val keystorePropertiesText = providers
+    .fileContents(rootProject.layout.projectDirectory.file("keystore.properties"))
+    .asText
+    .orNull
+
+val keystoreProps = Properties().apply {
+    if (!keystorePropertiesText.isNullOrBlank()) {
+        load(StringReader(keystorePropertiesText))
+    }
+}
+
+fun signingValue(propKey: String, envKey: String): String =
+    providers.gradleProperty(envKey)
+        .orElse(providers.environmentVariable(envKey))
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: keystoreProps.getProperty(propKey)?.trim().orEmpty()
+
+val releaseStoreFilePath = signingValue("storeFile", "FLOW_RELEASE_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "FLOW_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "FLOW_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "FLOW_RELEASE_KEY_PASSWORD")
+
+val releaseSigningFields = mapOf(
+    "storeFile" to releaseStoreFilePath,
+    "storePassword" to releaseStorePassword,
+    "keyAlias" to releaseKeyAlias,
+    "keyPassword" to releaseKeyPassword
+)
+val missingSigningFields = releaseSigningFields.filterValues { it.isEmpty() }.keys.toList()
+val hasAnyReleaseSigning = missingSigningFields.size < releaseSigningFields.size
+val hasCompleteReleaseSigning = missingSigningFields.isEmpty()
+
+val requireReleaseSigning = providers.gradleProperty("FLOW_REQUIRE_RELEASE_SIGNING")
+    .orElse(providers.environmentVariable("FLOW_REQUIRE_RELEASE_SIGNING"))
+    .map { it.equals("true", ignoreCase = true) }
+    .orElse(false)
+    .get()
+
+val resolvedReleaseStoreFile: File? = releaseStoreFilePath
+    .takeIf { it.isNotEmpty() }
+    ?.let { path ->
+        val candidate = File(path)
+        if (candidate.isAbsolute) candidate else rootProject.file(path)
+    }
+
 android {
     namespace = "com.aldxynnn.flow"
     compileSdk = 37
@@ -76,8 +132,22 @@ android {
         minSdk = 26
         targetSdk = 37
 
-        versionCode = 6
-        versionName = "2.2.2"
+        versionCode = 7
+        versionName = "3.0.0"
+    }
+
+    signingConfigs {
+        if (hasCompleteReleaseSigning && resolvedReleaseStoreFile != null) {
+            create("release") {
+                storeFile = resolvedReleaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildFeatures {
@@ -97,6 +167,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasCompleteReleaseSigning && resolvedReleaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             val enableDemo = releaseDemoMode && demoPassword.isNotBlank()
             buildConfigField("boolean", "DEMO_MODE", enableDemo.toString())
             buildConfigField("String", "DEMO_PASSWORD", buildConfigString(if (enableDemo) demoPassword else ""))
@@ -122,24 +195,55 @@ android {
     }
 }
 
-abstract class VerifyReleaseApiBaseUrlTask : org.gradle.api.DefaultTask() {
+abstract class VerifyReleaseConfigTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.Input
     abstract val releaseUrl: org.gradle.api.provider.Property<String>
 
     @get:org.gradle.api.tasks.Input
     abstract val placeholderUrl: org.gradle.api.provider.Property<String>
 
+    @get:org.gradle.api.tasks.Input
+    abstract val requireSigning: org.gradle.api.provider.Property<Boolean>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hasAnySigning: org.gradle.api.provider.Property<Boolean>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val missingFields: org.gradle.api.provider.ListProperty<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val storeFileExists: org.gradle.api.provider.Property<Boolean>
+
     @org.gradle.api.tasks.TaskAction
     fun verify() {
         check(releaseUrl.get() != placeholderUrl.get()) {
             "FLOW_RELEASE_API_BASE_URL must be provided (https://...) when building release variants."
         }
+        val missing = missingFields.get()
+        if (hasAnySigning.get() && missing.isNotEmpty()) {
+            error("Incomplete release signing configuration; missing: ${missing.joinToString(", ")}")
+        }
+        if (requireSigning.get() && missing.isNotEmpty()) {
+            error(
+                "Release signing is required (FLOW_REQUIRE_RELEASE_SIGNING=true). " +
+                    "Configure android/keystore.properties or FLOW_RELEASE_* variables."
+            )
+        }
+        if (missing.isEmpty()) {
+            check(storeFileExists.get()) {
+                "Configured release keystore file does not exist."
+            }
+        }
     }
 }
 
-val verifyReleaseApiBaseUrl = tasks.register<VerifyReleaseApiBaseUrlTask>("verifyReleaseApiBaseUrl") {
+val verifyReleaseApiBaseUrl = tasks.register<VerifyReleaseConfigTask>("verifyReleaseApiBaseUrl") {
     releaseUrl.set(releaseApiBaseUrl)
     placeholderUrl.set(releasePlaceholderUrl)
+    requireSigning.set(requireReleaseSigning)
+    hasAnySigning.set(hasAnyReleaseSigning)
+    missingFields.set(missingSigningFields)
+    storeFileExists.set(resolvedReleaseStoreFile?.isFile == true)
 }
 
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {

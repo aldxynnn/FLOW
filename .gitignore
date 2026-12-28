@@ -6,7 +6,10 @@
 *.key
 *.jks
 *.keystore
+*.p12
+*.pfx
 keystore.properties
+signing.properties
 
 # Web (Node / Vite / TypeScript)
 web/node_modules/
@@ -36,7 +39,7 @@ backend/flow-backend/.gradle/
 backend/flow-backend/build/
 backend/flow-backend/out/
 backend/flow-backend/data/
-data/
+/data/
 *.log
 *.pid
 

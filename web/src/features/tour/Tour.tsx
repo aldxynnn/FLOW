@@ -65,7 +65,7 @@ const chapters = [
     action: 'Get the Android app',
     href: localApk
       ? '/local-preview/FLOW-Online.apk'
-      : 'https://github.com/aldxynnn/FLOW/releases/latest',
+      : 'https://github.com/aldxynnn/FLOW/releases/latest/download/FLOW-Android.apk',
     image: 'stage-3',
     caption: 'Arrival',
     code: 'Tanjung Priok'

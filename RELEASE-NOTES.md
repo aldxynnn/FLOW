@@ -1,5 +1,28 @@
 # FLOW — Release Notes
 
+## v3.0.0 — Unified Graphite & Orange Redesign, Interactive 3D Truck Tour & Hardened Release Pipeline
+
+`v3.0.0` unifies FLOW's visual identity across Web and Android, introduces the interactive Three.js WebGL2 freight product tour and isolated `/demo` sandbox, hardens the Android release and signing pipeline, and refreshes all visual documentation.
+
+### Highlights
+- **Interactive 3D Truck Product Tour (`/`):** Added a five-chapter scroll-driven Three.js `0.188.0` WebGL2 tour showcasing vehicle `B 9204 FLW` with interactive rotation, cab interior inspection, 30-second guided playback, synchronized day/night studio lighting, and instant static fallback for reduced motion or non-WebGL2 browsers.
+- **Unified Graphite, Orange & White Visual Identity:** Aligned Web and Android around container orange (`#FF5618`), graphite (`#191B1E`), and clean paper surfaces (`#F5F5F3` / `#F4F4F1`), introducing waybill-inspired trip cards, `Ctrl+K` / `Cmd+K` quick trip search, printable consignment waybills, and persistent dark/light theme synchronization across all web surfaces and tabs.
+- **Isolated Web Demo (`/demo` and `/demo/track/4`):** Added a self-contained in-memory dispatcher and customer tracking demo that makes zero backend API or WebSocket requests and resets cleanly on reload, while authenticated web sessions and the Android app continue to share the live Railway Spring Boot + PostGIS backend.
+- **Role-Scoped Web Dashboard & Cache Isolation:** Scoped dashboard requests and TanStack Query trip caches strictly to the signed-in account so switching from admin to driver never triggers forbidden requests or displays stale trips.
+- **Android Release Hardening (`versionCode = 7`, `versionName = 3.0.0`):**
+  - Updated launcher icon and splash screen to the folded-parcel FLOW mark on a clean light background, aligned Home/Trips/Detail/Account screens with the waybill design contract, and verified zero crashes on Android emulator.
+  - Added reproducible release signing configuration in `android/app/build.gradle.kts` (`android/keystore.properties` template + `FLOW_RELEASE_*` environment variables, v2/v3 APK signature schemes, fail-closed `FLOW_REQUIRE_RELEASE_SIGNING=true` guard, and compile-time rejection of `localhost`/`127.0.0.1`/`10.0.2.2` in release URLs).
+  - Enabled verified R8 minification + resource shrinking for release APK distribution (`DEBUG=false`, no `-debug` suffix), scoped `ACCESS_LOCAL_NETWORK` to `src/debug/AndroidManifest.xml`, and gated WebView console/error logging in `TripMapCard` behind `BuildConfig.DEBUG`.
+- **Direct Website APK Download & Documentation Overhaul:** Wired the landing tour's **Get the Android app** action to the stable GitHub Releases direct download URL (`FLOW-Android.apk`), fixed `.gitignore`'s unanchored `data/` pattern (recovering `TripRepositoryTest` into active CI coverage), replaced all pre-redesign screenshots with 21 optimized WebP captures, and expanded automated verification to **164 passing tests** (`68` backend, `45` Android, `39` web unit/component, `12` Playwright E2E).
+
+### Compatibility & Installation Notes
+- **Package ID:** `com.aldxynnn.flow` (`versionName = 3.0.0`, `versionCode = 7`, `minSdk = 26`, `targetSdk = 37`, `DEBUG = false`, R8 minified + resource shrunk, `2.73 MB`).
+- **Signing & Upgrade Note:** Signed with FLOW's PKCS12 4096-bit RSA release keystore (APK Signature Scheme v2 & v3, certificate SHA-256 `b6ef08bd7d960e2eaaa7b598f11199cd1bdcbf6c802dc4ee371103ad96e5cca6`). Earlier `v2.1.0`–`v2.2.2` preview builds were debug-signed (`2.2.2-debug`) and superseded `v2.0.0` used a retired JKS key; devices with any prior FLOW installation must uninstall the previous build once before installing `v3.0.0`. Future `v3.x+` releases signed with this release key will upgrade in place seamlessly.
+- **Artifact & Verification:** Attached on GitHub Releases as `FLOW-Android.apk` with companion `FLOW-Android.apk.sha256` (`71ceaf74b15a5d3e8d0d1beb57194091fa5743462c6ccc83d4a68fb0ac8c7ac1`).
+- **Backend compatibility:** Fully compatible with the existing Railway backend (`2.2.0`, Flyway `V1`–`V9`) at `https://flow-production-6d55181e.up.railway.app/api/`.
+
+---
+
 ## v2.2.2 — Android live map fix, driver UX polish & fresh visuals
 
 - **Fixed Android live map rendering (`flow_map.html`):** Fixed a top-level `return` syntax error inside the `<script type="module">` block that stopped MapLibre from initializing on Android WebView, switched to `maplibre-gl@5.20.0` (matching the web console) with OpenFreeMap Positron vector tiles and compact attribution, and unified all fallback messages to English.

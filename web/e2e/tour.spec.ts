@@ -54,7 +54,12 @@ test('reduced motion keeps all tour actions without loading the 3D scene', async
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Driver app' }).click();
-  await expect(page.getByRole('link', { name: 'Get the Android app' })).toBeVisible();
+  const apkLink = page.getByRole('link', { name: 'Get the Android app' });
+  await expect(apkLink).toBeVisible();
+  await expect(apkLink).toHaveAttribute(
+    'href',
+    'https://github.com/aldxynnn/FLOW/releases/latest/download/FLOW-Android.apk'
+  );
   await expect(page.locator('.tour-stage')).not.toHaveClass(/with-studio/);
   await page.getByRole('button', { name: 'Delivery', exact: true }).click();
   await expect(page.getByRole('link', { name: 'View sample delivery' })).toHaveAttribute(

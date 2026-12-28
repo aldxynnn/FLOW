@@ -229,7 +229,7 @@ fun TripMapCard(
 
                             webChromeClient = object : WebChromeClient() {
                                 override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                                    if (consoleMessage != null) {
+                                    if (BuildConfig.DEBUG && consoleMessage != null) {
                                         val msg = "${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
                                         when (consoleMessage.messageLevel()) {
                                             ConsoleMessage.MessageLevel.ERROR -> Log.e(CONSOLE_TAG, msg)
@@ -259,10 +259,12 @@ fun TripMapCard(
                                     request: WebResourceRequest?,
                                     error: WebResourceError?
                                 ) {
-                                    Log.w(
-                                        TAG,
-                                        "WebView error url=${request?.url} code=${error?.errorCode} desc=${error?.description}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.w(
+                                            TAG,
+                                            "WebView error url=${request?.url} code=${error?.errorCode} desc=${error?.description}"
+                                        )
+                                    }
                                 }
 
                                 override fun onReceivedHttpError(
@@ -270,10 +272,12 @@ fun TripMapCard(
                                     request: WebResourceRequest?,
                                     errorResponse: WebResourceResponse?
                                 ) {
-                                    Log.w(
-                                        TAG,
-                                        "WebView HTTP ${errorResponse?.statusCode} url=${request?.url}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.w(
+                                            TAG,
+                                            "WebView HTTP ${errorResponse?.statusCode} url=${request?.url}"
+                                        )
+                                    }
                                 }
                             }
 

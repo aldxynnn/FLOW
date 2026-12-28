@@ -1,158 +1,201 @@
-# FLOW — Offline-First Fleet Driver App
+<p align="center">
+  <img src="docs/screenshots/web-tour-dark.webp" alt="FLOW — Offline-First Fleet Operations Platform with Interactive 3D Truck Tour" width="100%" />
+</p>
 
-**FLOW helps logistics teams assign trips, follow trucks and confirm deliveries.**
-
-Drivers use a native Android app to start trips, share GPS, and submit proof of delivery. If the phone goes offline, it queues trip starts, GPS points and trip completions in order until the connection returns. Dispatchers follow every trip live on a web console.
-
-[![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v2.2.2-DB4810)](RELEASE-NOTES.md)
-[![License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
-
-**Stack:** Android (Kotlin, Jetpack Compose, Hilt, Room, WorkManager) · Backend (Kotlin, Spring Boot 4, PostgreSQL 17 + PostGIS) · Web (React 19, TypeScript, MapLibre GL)
-
----
-
-## Product tour and demo
-
-![FLOW tour with a graphite truck and an orange shipping container](docs/screenshots/flow-tour.png)
-
-On Windows, run [Review-FLOW.cmd](Review-FLOW.cmd) with Node.js 22+ installed. Keep its terminal open while reviewing. On other platforms run `cd web && npm ci && npm run dev`. Use the local URL printed by Vite.
-
-| View | How to try it |
-| --- | --- |
-| Product tour · `/` | Scroll or use the chapters to follow a shipment. Drag the truck or focus it and use the arrow keys. Press Home to reset the angle. Select **Cab view** to inspect the cab or **Play tour** to watch the 30-second delivery sequence. Scroll or drag to take control. Reduced motion and browsers without WebGL2 use a still for each chapter. |
-| Dispatcher · `/demo` | Select **Try demo**. Filter stale GPS signals, locate a vehicle, then use **Ctrl+K** or **Cmd+K** to find plate `9204`. Open **Proof of Delivery**. |
-| Customer · `/demo/track/4` | Review a completed sample shipment. Real dispatcher links continue to use `/track/:token`. |
-| Sign in · `/login` | Use the existing backend and organization credentials. Signed-in users go straight to their workspace. |
-
-Use the sun or moon button to change the web theme. Flow remembers the choice on this browser across the tour, sign-in, workspace, and tracking pages. Printed waybills stay light. On smaller screens, administrators can open **More** for Audit Log, People, and Profile.
-
-The dispatcher demo uses in-memory sample data. It never starts an authenticated API or WebSocket session. Opening a new tab or reloading starts a fresh run. Map tiles require internet access. The Android app and real account login still use the backend described below.
-
-For a separate API host, set `VITE_API_BASE_URL` to its API root (including `/api`) before building. Local development defaults to `http://localhost:8080/api`. The production site at `flow-fleet-operations.vercel.app` defaults to the hosted Railway API. Other builds use same-origin `/api` and `/ws` endpoints unless configured explicitly. Allow the web origin on the API server and include the target API and WebSocket origins in the hosting policy.
-
-### Android preview on Windows
-
-Debug builds connect to the hosted Railway API by default. For the **Sign in as demo driver** shortcut, set `FLOW_DEMO_PASSWORD` to the public seed password in your ignored `android/gradle.properties` or build environment. The shortcut stays hidden if the value is empty. Install the Android SDK and Java 21, then run the following in PowerShell from the repository root.
-
-```powershell
-cd android
-.\gradlew.bat assembleDebug "-PFLOW_DEBUG_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/"
-if ($LASTEXITCODE) { throw "Android build failed" }
-New-Item -ItemType Directory -Path ..\web\local-preview -Force | Out-Null
-Copy-Item -LiteralPath .\app\build\outputs\apk\debug\app-debug.apk -Destination ..\web\local-preview\FLOW-Online.apk
-..\Review-FLOW.cmd
-```
-
-Choose **Driver app**, then **Get the Android app**. Restart the launcher after adding the APK. Git ignores the local APK. Production builds link to GitHub Releases.
-
-On a dedicated public demo deployment, set both `VITE_DEMO_MODE=true` and `VITE_DEMO_PASSWORD` to enable sample account shortcuts. Any value included in a web bundle or APK is public. Never use private credentials for these shortcuts or mix the demo dataset with real fleet data. The isolated web demo needs neither setting.
-
-## Try it in 1 minute
-
-| What | Link | Login |
-| :--- | :--- | :--- |
-| **Web console** (dispatcher view) | [flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app) | Use **Try demo** for sample trips or sign in for live dispatch |
-| **Android app** (driver view) | [Download APK from Releases](https://github.com/aldxynnn/FLOW/releases/latest) | `demo_driver` |
-| Backend health | [/api/health](https://flow-production-6d55181e.up.railway.app/api/health) | — |
-
-> [!NOTE]
-> The hosted API may take a moment to wake up. Only authenticated sessions use the live fleet. Trips shown under `/demo` stay in that browser tab.
-
-**Suggested walkthrough:** open the web console as dispatcher → watch the live trip on the map → open the trip to see its route and the customer tracking link → install the APK, log in as the driver, and turn on airplane mode while a trip is running to see the offline queue.
-
-### Dispatcher workspace
-
-![Sample fleet with live and stale GPS indicators in dark mode](docs/screenshots/flow-workspace.png)
-
-### Offline sync in action
+<h1 align="center">FLOW</h1>
 
 <p align="center">
-  <img src="docs/screenshots/android-offline-sync.gif" width="320" alt="Android driver app queuing GPS updates in Room while in airplane mode and syncing automatically once back online" />
+  <strong>Offline-first fleet management and logistics operations platform uniting a native Android driver app, a real-time web operations console with an interactive 3D product tour, and a Spring Boot 4 / PostGIS backend.</strong>
+</p>
+
+<p align="center">
+  <a href="https://flow-fleet-operations.vercel.app/demo"><strong>Try Instant Web Demo (No Login)</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://flow-fleet-operations.vercel.app/">Live Web &amp; 3D Tour</a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/aldxynnn/FLOW/releases/latest/download/FLOW-Android.apk">Download Android APK</a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://flow-production-6d55181e.up.railway.app/api/health">Backend Health</a>
+  &nbsp;&middot;&nbsp;
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml"><img src="https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg" alt="FLOW CI" /></a>
+  <a href="https://github.com/aldxynnn/FLOW/releases/latest"><img src="https://img.shields.io/github/v/release/aldxynnn/FLOW?color=FF5618&label=release" alt="Latest Release" /></a>
+  <a href="https://flow-fleet-operations.vercel.app/"><img src="https://img.shields.io/badge/web-Vercel-191B1E?logo=vercel&logoColor=white" alt="Vercel Production" /></a>
+  <img src="https://img.shields.io/badge/Android-Kotlin_%26_Compose-191B1E?logo=android&logoColor=FF5618" alt="Android Kotlin & Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Backend-Spring_Boot_4_%2B_PostGIS-191B1E?logo=springboot&logoColor=white" alt="Spring Boot 4 + PostGIS" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License" /></a>
 </p>
 
 ---
 
-## Screenshots from the published version
+FLOW helps logistics teams plan routes, dispatch vehicles, track active deliveries in real time, and verify proof of delivery without losing data in low-connectivity corridors. Field drivers operate a native Kotlin / Jetpack Compose Android app that queues trip transitions and GPS telemetry locally in Room and replays them in strict per-trip FIFO order via WorkManager when signal returns. Dispatchers monitor live positions, PostGIS geofences, driver safety scores, vehicle maintenance, and customer tracking links from a React / TypeScript operations console backed by Spring Boot 4 and PostgreSQL + PostGIS.
 
-| Driver trip list | Live trip & GPS | Proof of delivery |
-| :---: | :---: | :---: |
-| ![Android driver trip list](docs/screenshots/android-driver-trips.png) | ![Android live trip with GPS map](docs/screenshots/android-active-trip.png) | ![Android proof of delivery](docs/screenshots/android-pod.png) |
+## Experience FLOW
 
-| Web: fleet overview | Web: live map & trips | Web: vehicles |
-| :---: | :---: | :---: |
-| ![Web fleet overview](docs/screenshots/web-dashboard.png) | ![Web live map](docs/screenshots/web-live-map.png) | ![Web vehicles](docs/screenshots/web-vehicles.png) |
+| Entry Point | Link | Notes |
+| :--- | :--- | :--- |
+| **Instant Web Demo (No Login)** | [flow-fleet-operations.vercel.app/demo](https://flow-fleet-operations.vercel.app/demo) | Isolated in-memory dispatcher workspace; zero API or WebSocket traffic, resets on reload |
+| **Live Web & 3D Product Tour** | [flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app/) | Five-chapter interactive Three.js WebGL2 truck tour with cab view, 30s guided film, and persistent dark/light theme |
+| **Sample Customer Tracking** | [flow-fleet-operations.vercel.app/demo/track/4](https://flow-fleet-operations.vercel.app/demo/track/4) | Sanitized delivery status page showing timeline, route, and proof of delivery without driver PII |
+| **Live Operations Sign-In** | [flow-fleet-operations.vercel.app/login](https://flow-fleet-operations.vercel.app/login) | Connects directly to the hosted Railway Spring Boot + PostGIS API (`https://flow-production-6d55181e.up.railway.app/api/`) |
+| **Android Driver App (APK)** | [Direct Download (`FLOW-Android.apk`)](https://github.com/aldxynnn/FLOW/releases/latest/download/FLOW-Android.apk) | Signed release APK ([GitHub Releases & SHA-256](https://github.com/aldxynnn/FLOW/releases/latest)); connects to the shared Railway demo backend (`demo_driver`) |
+| **Backend Health Probe** | [`/api/health`](https://flow-production-6d55181e.up.railway.app/api/health) | Live Spring Boot 4 health endpoint on Railway |
+| **Full Visual Gallery** | [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | All 21 desktop (`1440×900`), mobile (`390×844`), and Android captures |
+
+### Demo Isolation vs. Shared Railway Environment
+
+FLOW clearly separates its two demo paths so reviewers can evaluate both frontend ergonomics and live multi-client synchronization safely:
+
+- **Isolated Web Demo (`/demo` and `/demo/track/4`):** Executes entirely inside the browser tab against an in-memory fixture (`web/src/demo/`). It never initiates authenticated REST calls, never opens a WebSocket session, and never mutates the hosted database. Reloading starts a clean session.
+- **Live Shared Railway Backend (Android APK & `/login`):** Both the signed Android demo APK and the authenticated web console at `flow-fleet-operations.vercel.app` talk to the same Railway backend (`https://flow-production-6d55181e.up.railway.app/api/` and `wss://flow-production-6d55181e.up.railway.app/ws/ops`). The public `demo_driver` account is restricted strictly to `ROLE_DRIVER` (assigned trips only; admin, user management, vehicle, geofence, dashboard summary, and audit endpoints return `403 Forbidden`). A nightly `DemoShowcaseMaintenance` job closes abandoned demo trips and ensures a clean active showcase route.
 
 ---
 
-## What I built
+## Product Preview
 
-### Android driver app (main focus)
-- **Works offline.** Starting a trip, GPS points, and completing a trip are stored in a local Room queue and sent by WorkManager when the network returns. Actions for the same trip are always sent in order, so the server never gets "complete" before "start".
-- **Safe retries.** Each queued request carries an `Idempotency-Key`, so a request retried after a timeout is not counted twice on the server.
-- **Background GPS.** A foreground location service keeps tracking while the app is in the background and drops stale or inaccurate fixes.
-- **Secure login.** Tokens are encrypted with the Android Keystore. When many requests get `401` at the same time, only one token refresh is made.
-- **Proof of delivery.** Photos are resized and compressed to ≤ 1 MB before upload.
-- **Role-aware screens.** Built around the driver workflow, while automatically adapting navigation and tools if a dispatcher, fleet manager, or admin signs in.
+### Interactive 3D Truck Tour & Cab Inspection
 
-### Backend
-- Trip lifecycle (create → assign → start → track → complete or cancel) with **role-based access**: admin, fleet manager, dispatcher, driver.
-- Row locks so two dispatchers can't assign the same truck at the same time.
-- GPS points are written to PostgreSQL in batches every 3 seconds instead of one insert per point.
-- **Geofences** (hub, warehouse, restricted areas) checked with PostGIS.
-- JWT access + refresh tokens with rotation, rate limiting, and a tamper-evident audit log.
+| Daylight 3D Product Tour | Interactive Cab Interior View |
+| :---: | :---: |
+| ![FLOW 3D Truck Tour in Daylight](docs/screenshots/web-tour-light.webp) | ![FLOW 3D Cab Interior View](docs/screenshots/web-tour-cab.webp) |
 
-### Web console
-- Live fleet map over WebSocket, trip route playback, geofence editor, vehicle maintenance, user management, CSV export.
-- Public **customer tracking link** (`/track/:token`) that shows delivery progress without login and without the driver's personal data.
+### Web Operations Console (Dark & Light Modes)
+
+| Operations Overview (Dark Mode) | Operations Overview (Light Mode) |
+| :---: | :---: |
+| ![FLOW Web Operations Overview Dark](docs/screenshots/web-overview-dark.webp) | ![FLOW Web Operations Overview Light](docs/screenshots/web-overview-light.webp) |
+
+| Proof of Delivery & Waybill Drawer | Sanitized Customer Tracking (`/track/:token`) |
+| :---: | :---: |
+| ![FLOW Proof of Delivery Drawer](docs/screenshots/web-pod-drawer.webp) | ![FLOW Customer Tracking View](docs/screenshots/web-customer-tracking.webp) |
+
+### Native Android Driver App (Kotlin & Jetpack Compose)
+
+| Sign In | Driver Home Waybill | Active Trip & Live Map | Proof of Delivery |
+| :---: | :---: | :---: | :---: |
+| ![Android Sign In](docs/screenshots/android-login.webp) | ![Android Driver Home](docs/screenshots/android-home.webp) | ![Android Active Trip Map](docs/screenshots/android-active-trip.webp) | ![Android Proof of Delivery](docs/screenshots/android-pod.webp) |
+
+### Responsive Mobile Web (`390×844`)
+
+| Mobile 3D Tour | Mobile Overview | Mobile Trips | Mobile Customer Tracking |
+| :---: | :---: | :---: | :---: |
+| ![Mobile 3D Tour](docs/screenshots/mobile-tour.webp) | ![Mobile Operations Overview](docs/screenshots/mobile-overview.webp) | ![Mobile Trips Manifest](docs/screenshots/mobile-trips.webp) | ![Mobile Customer Tracking](docs/screenshots/mobile-tracking.webp) |
+
+See [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for all 21 screenshots, including the unified Sign-In screen, Trips manifest, Vehicles maintenance view, Reports & CSV summary, Android Trips manifest, and Android Account view.
+
+---
+
+## Key Capabilities
+
+### Android Driver Experience
+- **Offline-First Trip & Telemetry Queue:** Start trips, record GPS fixes, and complete deliveries without cellular reception. `Room` persists ordered actions and `WorkManager` (`HiltWorker`) replays them with per-trip FIFO blocking and UUID `Idempotency-Key` headers upon reconnection.
+- **Foreground GPS & Edge Telematics:** `LocationService` collects location updates via `FusedLocationProviderClient`, filters stale (`> 60s`) or low-accuracy (`> 100m`) fixes, and feeds `DrivingSafetyMonitor` (linear accelerometer + 5–20s GPS speed deltas) using a safety formula aligned 1:1 with the backend.
+- **Native MapLibre Route View:** Embedded `MapLibre GL` WebView with OpenFreeMap Positron vector tiles (zero Google Maps API keys or billing required) and automatic route/position updates.
+- **Proof of Delivery Compression:** Camera and gallery captures are EXIF-normalized, resized to at most `1280px`, and compressed to `<= 1 MB` JPEG before multipart upload.
+- **Encrypted Session & Role Adaptation:** Access and refresh tokens are encrypted via Android Keystore AES-256-GCM (`TokenCrypto`). Concurrent `401` responses coordinate through a single synchronized refresh call (`TokenAuthenticator`), and account switches clear cached trips and queued actions.
+
+### Web Operations Console & 3D Tour
+- **Interactive 3D Product Tour (`/`):** Five-chapter scroll-driven Three.js WebGL2 freight tour featuring rotatable tractor/container materials, interactive cab interior view, 30-second guided playback, synchronized day/night studio lighting, and instant static-image fallback for reduced motion or browsers without WebGL2.
+- **Real-Time Fleet Map & Dispatch:** Native MapLibre GL GeoJSON fleet map over a single authenticated WebSocket connection (`/ws/ops` via 30-second single-use tickets), stale-GPS filters, `Ctrl+K` / `Cmd+K` quick trip finder, printable consignment waybills, and automatic OSM raster + 2D SVG WebGL fallbacks.
+- **Geofencing, Vehicles, Safety & Reports:** Draw and manage PostGIS polygon geofences (`HUB`, `WAREHOUSE`, `COLD_STORAGE`, `RESTRICTED`), track vehicle maintenance schedules, inspect driver safety leaderboards, review SHA-256 audit chains, and export formula-safe CSV reports aligned with active filters.
+- **Persistent Dark & Light Themes:** Theme preference persists across the 3D tour, sign-in, workspace views, customer tracking links, reloads, and tabs while keeping printed waybills on white paper.
+
+### Backend Platform (Spring Boot 4 + PostGIS)
+- **Strict Trip & Fleet Consistency:** Pessimistic row locks (`PESSIMISTIC_WRITE`) prevent vehicle double-booking and concurrent transition races across `ASSIGNED -> IN_PROGRESS -> COMPLETED / CANCELLED`.
+- **Batched Telemetry Ingestion:** `TelemetryBatchWriter` buffers GPS points in a bounded queue (`10,000` capacity) and flushes to PostgreSQL every 3 seconds via `JdbcTemplate.batchUpdate()` with `inFlight` read-your-writes merging and impossible GPS jump filtering (`> 200 km/h`).
+- **2-Layer POD Verification & Public Tracking:** Validates image MIME types, magic bytes, and 5 MB limits plus optional Gemini Vision inspection outside database transactions. Customer tracking links (`/api/public/track/{token}`) expire automatically and exclude driver usernames, internal IDs, vehicle plates, and internal notes.
+
+---
+
+## Role-Based Access
+
+| Role | Primary Surface | Verified Permissions |
+| :--- | :--- | :--- |
+| **`ADMIN`** | Web Console / Android | Full fleet operations, user management (`/api/users`), audit logs & SHA-256 chain verification (`/api/audit-logs`, `/api/audit/verify-chain`), actuator metrics |
+| **`FLEET_MANAGER`** | Web Console / Android | Trip creation, vehicle & maintenance management, geofence administration, reports & CSV export, audit log inspection, in-progress trip cancellation |
+| **`DISPATCHER`** | Web Console / Android | Live fleet overview, trip assignment, assigned-trip cancellation, tracking link issuance, issue resolution, reports & CSV export |
+| **`DRIVER`** | Native Android / Web | Strictly scoped to own assigned trips: start/complete trips, submit GPS telemetry, upload proof of delivery, report trip issues |
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart LR
-    A["Android driver app<br/>Room + WorkManager queue"] -->|"HTTPS + Idempotency-Key"| B["Spring Boot API"]
-    W["Web console<br/>React + MapLibre"] -->|"HTTPS + WebSocket"| B
-    T["Customer tracking link"] -->|"read-only"| B
-    B --> P[("PostgreSQL + PostGIS")]
+    subgraph Clients["Clients"]
+        AND["Android Driver App<br/>Kotlin · Compose · Room · WorkManager"]
+        WEB["Web Operations Console & 3D Tour<br/>React 19 · TypeScript · Three.js · MapLibre"]
+        CUST["Customer Tracking Link<br/>/track/:token (Read-Only, Zero PII)"]
+    end
+
+    subgraph API["Spring Boot 4 Backend (Railway)"]
+        SEC["Spring Security<br/>JWT Rotation · RBAC · Rate Limits · WS Tickets"]
+        CORE["Trips · Vehicles · Geofences · POD · Safety · Audit"]
+        BATCH["TelemetryBatchWriter<br/>JdbcTemplate.batchUpdate (3s)"]
+        WS["OpsEventBroadcaster<br/>/ws/ops (afterCommit)"]
+    end
+
+    subgraph Storage["Persistence"]
+        PG[("PostgreSQL 17 + PostGIS 3.5<br/>Flyway V1–V9")]
+        PODFS[("POD Media Storage")]
+    end
+
+    AND -->|"HTTPS + Bearer JWT + Idempotency-Key"| SEC
+    WEB -->|"HTTPS + WSS (Single-Use Ticket)"| SEC
+    CUST -->|"GET /api/public/track/{token}"| SEC
+    SEC --> CORE
+    CORE --> BATCH --> PG
+    CORE --> PG
+    CORE --> PODFS
+    CORE --> WS -.->|"Live Fleet Events"| WEB
 ```
 
-Full diagrams, file-level details, and design trade-offs are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Full component diagrams, offline queue state rules, concurrency locking, and architectural trade-offs are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
-## Problems I ran into
+## Offline-First Synchronization
 
-- **Out-of-order sync.** Early versions retried each failed request on its own. After a long offline period, a "complete trip" request could reach the server before the GPS points. I fixed this with a per-trip queue: if a trip has anything pending, new actions for that trip wait behind it.
-- **Double-counted retries.** A GPS ping that timed out on the phone but actually reached the server was counted twice in the driver safety score. Adding idempotency keys (stored on the server) fixed it.
-- **A 28,000 km trip.** On the live demo, a 150 km Jakarta–Bandung trip showed 28,000 km. GPS points from different test devices were jumping between cities, and every jump was added to the distance. The backend now ignores jumps that would need a speed above 200 km/h, and a nightly job closes trips abandoned by demo visitors.
-
----
-
-## Known limitations
-
-- **Single server instance.** WebSocket updates, rate limits, and the GPS write buffer live in memory. Running more than one backend instance would need Redis or a message broker.
-- **Local photo storage.** Delivery photos are stored on the server disk, not S3/R2.
-- **Photo upload needs a connection.** Trip actions work offline, but uploading a delivery photo does not yet.
-- **Fixed sensor thresholds.** Harsh-braking detection does not calibrate to how the phone is mounted.
+1. **Per-Trip Ordering Guard:** Before issuing a direct online call, `TripRepository` checks `offlineQueue.hasPendingForTrip(tripId)` so fresh GPS fixes or trip completions cannot overtake queued earlier transitions.
+2. **Durable Local Persistence:** Failed `START`, `LOCATION` (carrying `recordedAtIso`, safety deltas, and a UUID `idempotencyKey`), and `COMPLETE` actions are written to Room (`offline_actions`) and scheduled via network-constrained WorkManager `SyncWorker`.
+3. **Deterministic Replay & Idempotency:** `OfflineSyncProcessor` executes under a `Mutex` with per-trip FIFO blocking (`blockedTripIds`) and a retry cap (`MAX_RETRY_ATTEMPTS = 10`). On the backend, `idempotency_keys` ensures timed-out retries are never double-counted in driver safety scores or duplicated in route history.
+4. **Session Hygiene:** `401` responses pause sync and preserve queued work until re-authentication, whereas explicit sign-out or switching to another driver account cancels pending work and wipes both cached trips and the Room queue.
 
 ---
 
-## Tests & CI
+## Technology Stack
 
-[GitHub Actions](.github/workflows/ci.yml) checks all three apps on pull requests and pushes to `main` or `master`.
-
-| App | What is tested | Tests |
-| :--- | :--- | :---: |
-| Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 38 |
-| Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
-| Web | 39 unit and component tests (Vitest) and 12 browser scenarios for the tour, demo, dispatch and driver workflows (Playwright) | 51 |
+| Layer | Technologies & Verified Versions |
+| :--- | :--- |
+| **Android Driver App** | Kotlin, Jetpack Compose (BOM `2026.02.01`, Material 3), Hilt `2.60.1`, Room `2.8.5`, WorkManager `2.11.2`, Retrofit `3.0.0`, OkHttp `5.5.1`, DataStore `1.2.1`, Play Services Location `21.4.0`, MapLibre GL `5.20.0`, `minSdk 26`, `targetSdk 37` |
+| **Web Operations Console** | React `19.1.0`, TypeScript `5.8.3`, Vite `6.3.5`, Tailwind CSS `4.1.6`, TanStack Query `5.76.1`, Zustand `5.0.5`, MapLibre GL `5.5.0`, Three.js `0.188.0` |
+| **Backend & Spatial DB** | Kotlin `2.2.10`, Java `21`, Spring Boot `4.1.1`, Spring Security (JJWT `0.12.7`), Spring WebSocket, Actuator + Prometheus, Flyway (`V1`–`V9`), PostgreSQL `17` + PostGIS `3.5` |
+| **Testing & QA** | JUnit 5 + Testcontainers (`postgis/postgis:17-3.5`), Robolectric `4.14.1` + MockK `1.14.13` + Turbine `1.2.1`, Vitest `5.1.2` + Testing Library, Playwright `1.65.2`, k6 load test suite |
+| **Deployment & CI/CD** | Vercel (Web), Railway (Backend + PostGIS), GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), GitHub Releases (`FLOW-Android.apk` + `.sha256`) |
 
 ---
 
-## Run locally
+## Security Highlights
 
-**Requirements:** Docker, Java 21, Node.js 22+, Android Studio.
+- **Token & Session Hardening:** Short-lived JWT access tokens (`15m`) paired with pessimistically locked rotated refresh tokens (`7d`) with token-family reuse detection (`AUTH_REFRESH_REUSE_DETECTED`). Android stores tokens encrypted with Android Keystore AES-256-GCM and excludes DataStore/Room/shared preferences from cloud backup and device transfer (`backup_rules.xml`, `data_extraction_rules.xml`).
+- **WebSocket & API Protection:** Browsers exchange Bearer JWTs for single-use 30-second tickets (`POST /api/auth/ws-ticket`) before upgrading `/ws/ops` so JWTs never appear in query strings or proxy logs. In-memory TTL/LRU rate limits protect auth (`IP + username`), telemetry, POD upload, audit verification, WS ticket issuance, and public tracking.
+- **Tamper-Evident Audit Chain:** Security and operational mutations write to a SHA-256 hash-chained `audit_logs` table serialized under `PROPAGATION_REQUIRES_NEW` and PostgreSQL `pg_advisory_xact_lock`, verifiable via `GET /api/audit/verify-chain`.
+- **Production Guardrails:** `ProductionConfigValidator` fails startup in `prod` if weak DB/JWT secrets, wildcard CORS/WS origins, or static bootstrap admin credentials are present. OpenAPI/Swagger is disabled by default (`OPENAPI_ENABLED=false`), Actuator detail endpoints require `ADMIN`, CSV exports neutralize spreadsheet formulas, and web hosting enforces strict `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, and `Referrer-Policy` headers.
+- **Android Release Hardening:** Release builds enforce HTTPS-only endpoints (`cleartextTrafficPermitted="false"`), reject `localhost`/`127.0.0.1`/`10.0.2.2` and placeholder URLs at build time, enable R8 minification and resource shrinking, scope `ACCESS_LOCAL_NETWORK` to debug manifests only, gate WebView console logs on `BuildConfig.DEBUG`, and read release signing credentials exclusively from gitignored `android/keystore.properties` or environment variables.
+
+---
+
+## Local Development
+
+**Prerequisites:** Docker, Java 21, Node.js 22+, and Android Studio / Android SDK (for Android builds).
+
+### Quick Start (Full Local Stack)
 
 ```powershell
-# Windows: starts PostgreSQL + PostGIS (:5433), backend (:8080), web console (:5173)
+# Windows: starts PostgreSQL + PostGIS (:5433), Spring Boot (:8080), Vite web console (:5173)
 .\scripts\dev.ps1
 ```
 
@@ -161,23 +204,81 @@ Full diagrams, file-level details, and design trade-offs are in [docs/ARCHITECTU
 chmod +x scripts/dev.sh && ./scripts/dev.sh
 ```
 
-Open `http://localhost:5173/login` and log in with `admin` / `TestPassword-ChangeMe-123!`. Set `FLOW_DEMO_SEED_ENABLED=true` to load the demo accounts and sample trips.
+Sign in at `http://localhost:5173/login` with the local bootstrap admin (`admin` / `TestPassword-ChangeMe-123!`, or set `FLOW_DEMO_SEED_ENABLED=true` to seed demo accounts and trips). To preview only the web tour and isolated `/demo` workspace on Windows without Docker, run [`Review-FLOW.cmd`](Review-FLOW.cmd) (or `cd web && npm ci && npm run dev` on any OS).
 
-**Android:**
+### Environment Configuration
+
+All backend and web environment variables are documented with safe placeholders in [`.env.example`](.env.example). Never commit `.env`, `android/gradle.properties`, `android/local.properties`, `android/keystore.properties`, or keystore binaries (`*.jks`, `*.keystore`, `*.p12`, `*.pfx`).
+
+### Android Build & Release Signing
+
+Copy the local templates before building:
 
 ```bash
 cd android
 cp gradle.properties.example gradle.properties
-./gradlew testDebugUnitTest assembleDebug
 ```
 
-Debug builds use Railway. To run your own backend on the emulator host, pass `-PFLOW_DEBUG_API_BASE_URL=http://10.0.2.2:8080/api/`. Release builds require an explicit HTTPS URL:
-`./gradlew assembleRelease -PFLOW_RELEASE_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/`
-
-For a dedicated demo release, provide the public sample `FLOW_DEMO_PASSWORD` and append `-PFLOW_DEMO_MODE=true`. Customer builds should keep demo mode off and use the project’s release key. Check the installed app version under **Account**. The build variant remains available in Android package metadata.
-
-All environment variables are listed in [`.env.example`](.env.example).
+- **Debug build (defaults to Railway; pass `-PFLOW_DEBUG_API_BASE_URL=http://10.0.2.2:8080/api/` for local emulator backend):**
+  ```bash
+  ./gradlew testDebugUnitTest lintDebug assembleDebug
+  ```
+- **Signed release build:** Copy [`android/keystore.properties.example`](android/keystore.properties.example) to `android/keystore.properties` (gitignored) or supply `FLOW_RELEASE_STORE_FILE`, `FLOW_RELEASE_STORE_PASSWORD`, `FLOW_RELEASE_KEY_ALIAS`, and `FLOW_RELEASE_KEY_PASSWORD` via environment variables, then run:
+  ```bash
+  ./gradlew assembleRelease \
+    -PFLOW_RELEASE_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/ \
+    -PFLOW_REQUIRE_RELEASE_SIGNING=true
+  ```
+  For public demo builds only, pass `-PFLOW_DEMO_MODE=true` alongside the public demo password (`FLOW_DEMO_PASSWORD`). Production customer builds should leave `FLOW_DEMO_MODE=false`.
 
 ---
 
-Built by [Aldiyanto](https://github.com/aldxynnn) · MIT License
+## Testing & Quality
+
+[GitHub Actions](.github/workflows/ci.yml) runs all three validation suites on every pull request and push to `main`:
+
+| Suite | Scope | Verified Tests |
+| :--- | :--- | :---: |
+| **Backend (`backend/flow-backend`)** | Auth/JWT/RBAC, trip lifecycle, concurrency locks, PostGIS geofences (`Testcontainers`), POD verification pipeline, SHA-256 audit hash chain, JDBC telemetry batch writer, rate limiter, production config validator, demo maintenance | **68 passing** |
+| **Android (`android`)** | `FlowViewModel`, `TripRepository` offline queuing & logout hygiene, `OfflineSyncProcessor` FIFO ordering, `SyncPolicy`, concurrent `401` `TokenAuthenticator`, Room `MIGRATION_1_2` (Robolectric), `PodImageCompressor`, `DrivingSafetyEngine` + `lintDebug` (0 non-dependency warnings) | **45 passing** |
+| **Web Unit & Component (`web`)** | API client & refresh flight deduplication, WebSocket client & single-connection hook, RBAC guards, GPS staleness, geofences, driver safety, POD audit, SHA-256 ledger, public tracking, WebGL fallback, report summaries, 3D tour timeline | **39 passing** |
+| **Web Browser E2E (`web/e2e`)** | Playwright Chromium suites across desktop (`1280px` / `1440px`) and mobile (`320px` / `360px` / `390px`) covering 3D tour navigation, reduced motion, no-WebGL fallback, persistent dark/light theme, isolated `/demo`, printable waybill, dispatch lifecycle, account switch isolation, and public tracking | **12 passing** |
+| **Total** | Full-stack automated verification | **164 passing** |
+
+Run the repository invariant validator on Windows with `.\scripts\validate.ps1`.
+
+---
+
+## Deployment & Releases
+
+- **Web Production (Vercel):** Auto-deployed from `main` using [`web/vercel.json`](web/vercel.json) (`https://flow-fleet-operations.vercel.app/`), defaulting production API traffic to `https://flow-production-6d55181e.up.railway.app/api`.
+- **Backend Production (Railway):** Containerized Spring Boot 4 application ([`backend/flow-backend/Dockerfile`](backend/flow-backend/Dockerfile)) backed by managed PostgreSQL + PostGIS with Flyway migrations `V1`–`V9`.
+- **Android Releases (GitHub Releases):** Published on [GitHub Releases](https://github.com/aldxynnn/FLOW/releases/latest) with stable direct-download asset `FLOW-Android.apk` and companion `FLOW-Android.apk.sha256` checksum. See [`RELEASE-NOTES.md`](RELEASE-NOTES.md) for full version history.
+
+---
+
+## Known Limitations
+
+- **Single-instance in-memory state:** WebSocket sessions, rate-limit buckets, and the 3-second GPS batch buffer reside in JVM memory. Horizontal scaling beyond one backend replica requires externalizing those components to Redis or a message broker.
+- **Local disk POD media storage:** Uploaded proof-of-delivery photos are stored on the backend container volume rather than S3/R2 object storage.
+- **Online POD photo uploads:** Trip starts, GPS telemetry, and completions queue offline, while multipart POD photo upload currently requires an active network connection.
+- **Fixed telematics thresholds:** On-device harsh-braking and rapid-acceleration thresholds assume a dashboard/mount orientation and do not auto-calibrate for loose pockets.
+
+---
+
+## Documentation
+
+| Document | Contents |
+| :--- | :--- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System topology, offline-first queue guarantees, backend concurrency, 3D tour architecture, and engineering trade-offs |
+| [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | Complete 21-image visual gallery across desktop web, mobile web, and native Android |
+| [DESIGN.md](DESIGN.md) | Brand identity, color/typography tokens, waybill conventions, and UX rules |
+| [docs/MAPS-NO-BILLING.md](docs/MAPS-NO-BILLING.md) | No-billing MapLibre GL + OpenStreetMap tile setup and live GPS auto-follow rules |
+| [RELEASE-NOTES.md](RELEASE-NOTES.md) | Full semantic release history (`v3.0.0` back to `v1.0.0`) |
+| [.env.example](.env.example) | Complete backend and web environment variable reference |
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE). Built by [Aldiyanto](https://github.com/aldxynnn).
