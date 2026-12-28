@@ -18,11 +18,11 @@ All captures below are taken directly from the verified `v3.0.0` production web 
 | :---: | :---: |
 | ![3D Cab Interior View](screenshots/web-tour-cab.webp) | ![Unified Sign In Screen](screenshots/web-login.webp) |
 
-### 3. Operations Console Overview (Dark & Light Modes)
+### 3. Operations Console Overview (Light & Dark Modes)
 
-| Fleet Overview — Dark Mode (`/demo`) | Fleet Overview — Light Mode (`/demo`) |
+| Fleet Overview — Light Mode (`/demo`) | Fleet Overview — Dark Mode (`/demo`) |
 | :---: | :---: |
-| ![Web Operations Overview Dark](screenshots/web-overview-dark.webp) | ![Web Operations Overview Light](screenshots/web-overview-light.webp) |
+| ![Web Operations Overview Light](screenshots/web-overview-light.webp) | ![Web Operations Overview Dark](screenshots/web-overview-dark.webp) |
 
 ### 4. Trip Manifest & Proof of Delivery Drawer
 

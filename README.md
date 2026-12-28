@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/web-tour-dark.webp" alt="FLOW — Offline-First Fleet Operations Platform with Interactive 3D Truck Tour" width="100%" />
+  <img src="docs/screenshots/web-tour-light.webp" alt="FLOW — Offline-First Fleet Operations Platform with Interactive 3D Truck Tour" width="100%" />
 </p>
 
 <h1 align="center">FLOW</h1>
@@ -58,15 +58,15 @@ FLOW clearly separates its two demo paths so reviewers can evaluate both fronten
 
 ### Interactive 3D Truck Tour & Cab Inspection
 
-| Daylight 3D Product Tour | Interactive Cab Interior View |
+| Interactive Cab Interior View | Optional Dark Studio Mode |
 | :---: | :---: |
-| ![FLOW 3D Truck Tour in Daylight](docs/screenshots/web-tour-light.webp) | ![FLOW 3D Cab Interior View](docs/screenshots/web-tour-cab.webp) |
+| ![FLOW 3D Cab Interior View](docs/screenshots/web-tour-cab.webp) | ![FLOW 3D Truck Tour in Dark Mode](docs/screenshots/web-tour-dark.webp) |
 
-### Web Operations Console (Dark & Light Modes)
+### Web Operations Console (Light & Dark Modes)
 
-| Operations Overview (Dark Mode) | Operations Overview (Light Mode) |
+| Operations Overview (Light Mode) | Operations Overview (Dark Mode) |
 | :---: | :---: |
-| ![FLOW Web Operations Overview Dark](docs/screenshots/web-overview-dark.webp) | ![FLOW Web Operations Overview Light](docs/screenshots/web-overview-light.webp) |
+| ![FLOW Web Operations Overview Light](docs/screenshots/web-overview-light.webp) | ![FLOW Web Operations Overview Dark](docs/screenshots/web-overview-dark.webp) |
 
 | Proof of Delivery & Waybill Drawer | Sanitized Customer Tracking (`/track/:token`) |
 | :---: | :---: |
