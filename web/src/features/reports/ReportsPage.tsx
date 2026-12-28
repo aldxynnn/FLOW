@@ -1,10 +1,12 @@
+import { reportSummary } from './summary';
+import { DispatchTime, Waypoints } from '../../components/common/Manifest';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Download, SlidersHorizontal, Clock3 } from 'lucide-react';
 import { exportTripsCsv, listTrips } from '../../api/trips';
 import type { TripStatus } from '../../api/types';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
-import { formatTimestamp, triggerBlobDownload } from '../../lib/format';
+import { triggerBlobDownload } from '../../lib/format';
 import { useOpsStore } from '../../stores/opsStore';
 
 export function ReportsPage() {
@@ -51,6 +53,18 @@ export function ReportsPage() {
     return true;
   });
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const invalidWindow = !!(from && to && Date.parse(from) > Date.parse(to));
+  const { counts, avgMinutes } = reportSummary(filtered);
+  const segments = [
+    ['Completed', counts.COMPLETED, 'var(--flow-completed)'],
+    ['In progress', counts.IN_PROGRESS, '#ff5618'],
+    ['Assigned', counts.ASSIGNED, '#f3b34b'],
+    ['Cancelled', counts.CANCELLED, '#b42318']
+  ] as const;
+  const activeFilters = [status, driverUsername.trim(), vehiclePlate.trim(), from, to].filter(
+    Boolean
+  ).length;
   const handleExportCsv = async () => {
     setExporting(true);
     try {
@@ -73,26 +87,73 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
+      <div className="report-panel rounded-2xl border border-flow-border bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-flow-ink">Trip Reports &amp; CSV Export</h2>
-            <p className="text-xs text-flow-muted">
-              Filter operational trips by exact driver, vehicle plate, status, and start window.
-            </p>
+          <h2 className="waybill-stripe">Trip summary</h2>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="report-toggle"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((v) => !v)}
+            >
+              <SlidersHorizontal size={15} /> Filters
+              {activeFilters ? ' (' + activeFilters + ')' : ''}
+            </button>
+            <button
+              type="button"
+              disabled={
+                exporting ||
+                invalidWindow ||
+                tripsQuery.isLoading ||
+                tripsQuery.isError ||
+                !filtered.length
+              }
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-flow-signal px-4 py-2 text-xs font-semibold text-white hover:bg-flow-signal-dark disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              {exporting ? 'Exporting...' : 'Export CSV'}
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-green px-4 py-2 text-xs font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            {exporting ? 'Exporting...' : 'Export CSV'}
-          </button>
         </div>
-
-        <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+        {tripsQuery.isSuccess && (
+          <div className="report-stats">
+            <div>
+              <strong>{filtered.length}</strong>
+              <p>Matching trips</p>
+            </div>
+            <div>
+              <div className="report-chart" aria-hidden="true">
+                {segments.map(
+                  ([name, n, color]) =>
+                    n > 0 && <div key={name} style={{ flex: n, background: color }} />
+                )}
+              </div>
+              <div className="report-legend">
+                {segments.map(([name, n, color]) => (
+                  <span key={name}>
+                    <i style={{ background: color }} />
+                    {name} <b>{n}</b>
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div>
+              <strong>
+                {avgMinutes == null
+                  ? '—'
+                  : (avgMinutes >= 60 ? Math.floor(avgMinutes / 60) + 'h ' : '') +
+                    (avgMinutes % 60) +
+                    'm'}
+              </strong>
+              <p className="flex items-center gap-1.5">
+                <Clock3 size={14} />
+                Avg. completed trip
+              </p>
+            </div>
+          </div>
+        )}
+        <div className="report-filters" data-open={filtersOpen}>
           <label className="block font-semibold text-flow-ink-soft">
             Status
             <select
@@ -100,11 +161,11 @@ export function ReportsPage() {
               onChange={(e) => setStatus(e.target.value as '' | TripStatus)}
               className="mt-1 w-full rounded-xl border border-flow-border bg-flow-surface px-3 py-2"
             >
-              <option value="">All Statuses</option>
-              <option value="ASSIGNED">ASSIGNED</option>
-              <option value="IN_PROGRESS">IN_PROGRESS</option>
-              <option value="COMPLETED">COMPLETED</option>
-              <option value="CANCELLED">CANCELLED</option>
+              <option value="">All statuses</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="IN_PROGRESS">In progress</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </label>
 
@@ -126,7 +187,7 @@ export function ReportsPage() {
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            Vehicle Plate (exact)
+            Plate (exact)
             <input
               type="text"
               list="report-plate-suggestions"
@@ -143,7 +204,7 @@ export function ReportsPage() {
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            Started From
+            Started from
             <input
               type="datetime-local"
               value={from}
@@ -153,7 +214,7 @@ export function ReportsPage() {
           </label>
 
           <label className="block font-semibold text-flow-ink-soft">
-            Started To
+            Started by
             <input
               type="datetime-local"
               value={to}
@@ -162,6 +223,25 @@ export function ReportsPage() {
             />
           </label>
         </div>
+        {invalidWindow && (
+          <p className="mt-3 text-sm text-flow-danger" role="alert">
+            Choose an end date after the start date.
+          </p>
+        )}
+        {!!activeFilters && (
+          <button
+            className="mt-3 text-xs font-bold text-flow-signal"
+            onClick={() => {
+              setStatus('');
+              setDriverUsername('');
+              setVehiclePlate('');
+              setFrom('');
+              setTo('');
+            }}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
 
       {tripsQuery.isError && (
@@ -181,15 +261,12 @@ export function ReportsPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="border-b border-flow-border-soft bg-flow-surface px-4 py-2.5 text-xs font-semibold text-flow-muted tabular-nums">
-          Preview: {filtered.length} matching trip{filtered.length === 1 ? '' : 's'}
-        </div>
-        <div className="overflow-x-auto">
+        <div className="fleet-table report-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
                 <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Origin → Destination</th>
+                <th className="px-4 py-3">Route</th>
                 <th className="px-4 py-3">Driver</th>
                 <th className="px-4 py-3">Plate</th>
                 <th className="px-4 py-3">Status</th>
@@ -213,20 +290,32 @@ export function ReportsPage() {
               ) : (
                 filtered.map((trip) => (
                   <tr key={trip.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
-                      {trip.origin} → {trip.destination}
+                    <td data-label="Trip" className="px-4 py-3 font-bold text-flow-ink">
+                      {trip.code}
                     </td>
-                    <td className="px-4 py-3">{trip.driverUsername}</td>
-                    <td className="px-4 py-3">{trip.vehiclePlate}</td>
-                    <td className="px-4 py-3">
+                    <td data-label="Route" className="px-4 py-3 text-flow-ink-soft">
+                      <Waypoints {...trip} />
+                    </td>
+                    <td data-label="Driver" className="px-4 py-3">
+                      {trip.driverUsername}
+                    </td>
+                    <td data-label="Vehicle" className="px-4 py-3">
+                      {trip.vehiclePlate}
+                    </td>
+                    <td data-label="Status" className="px-4 py-3">
                       <TripStatusBadge status={trip.status} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
-                      {formatTimestamp(trip.startedAt)}
+                    <td
+                      data-label="Started"
+                      className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums"
+                    >
+                      <DispatchTime value={trip.startedAt} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
-                      {formatTimestamp(trip.completedAt)}
+                    <td
+                      data-label="Completed"
+                      className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums"
+                    >
+                      <DispatchTime value={trip.completedAt} />
                     </td>
                   </tr>
                 ))

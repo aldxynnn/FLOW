@@ -1,3 +1,4 @@
+import { demoMode } from '../demo/mode';
 import { API_BASE_URL, ApiClientError, apiRequest } from './client';
 import type { PublicTrackingResponse, TripResponse } from './types';
 
@@ -14,6 +15,10 @@ export function issueTripTrackingToken(tripId: number): Promise<TripResponse> {
 export async function fetchPublicTracking(
   token: string
 ): Promise<PublicTrackingResponse> {
+  if (demoMode) {
+    const { demoTracking } = await import('../demo/fixture');
+    return demoTracking(Number(token));
+  }
   const encoded = encodeURIComponent(token);
   const response = await fetch(`${API_BASE_URL}/public/track/${encoded}`, {
     method: 'GET',

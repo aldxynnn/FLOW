@@ -22,14 +22,14 @@ import com.aldxynnn.flow.core.network.TripIssueStatus
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowAmber
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccentDark
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.FlowRed
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
 import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftOrange
 import com.aldxynnn.flow.ui.SoftRed
 
 @Composable
@@ -70,8 +70,9 @@ internal fun TripIssuesCard(
             }
 
             if (issues.isEmpty()) {
+                WaybillIllustration(parcel = false)
                 Text(
-                    text = "No issues have been reported on this trip.",
+                    text = if (canReport) "No issues reported. Let dispatch know if a delay, breakdown or damaged cargo affects this trip." else "No issues reported.",
                     color = Muted,
                     fontSize = 13.sp
                 )
@@ -100,7 +101,7 @@ internal fun TripIssuesCard(
                                 )
                                 Surface(
                                     color = when (issue.status) {
-                                        TripIssueStatus.RESOLVED -> SoftGreen
+                                        TripIssueStatus.RESOLVED -> SoftOrange
                                         TripIssueStatus.ACKNOWLEDGED -> SoftAmber
                                         TripIssueStatus.OPEN -> SoftRed
                                     },
@@ -109,7 +110,7 @@ internal fun TripIssuesCard(
                                     Text(
                                         text = issue.status.name,
                                         color = when (issue.status) {
-                                            TripIssueStatus.RESOLVED -> FlowGreenDark
+                                            TripIssueStatus.RESOLVED -> FlowAccentDark
                                             TripIssueStatus.ACKNOWLEDGED -> FlowAmber
                                             TripIssueStatus.OPEN -> FlowRed
                                         },
@@ -127,7 +128,7 @@ internal fun TripIssuesCard(
                             if (!issue.resolutionNote.isNullOrBlank()) {
                                 Text(
                                     text = "Resolution: ${issue.resolutionNote}",
-                                    color = FlowGreenDark,
+                                    color = FlowAccentDark,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -172,6 +173,7 @@ internal fun ReportIssueBottomSheet(
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         containerColor = FlowSurface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)

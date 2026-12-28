@@ -1,3 +1,6 @@
+import { ThemeToggle } from '../../components/common/ThemeToggle';
+import { demoMode } from '../../demo/mode';
+import { Wordmark } from '../../components/common/Wordmark';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -7,8 +10,7 @@ import {
   MapPin,
   PackageCheck,
   RefreshCw,
-  ShieldCheck,
-  Truck
+  ShieldCheck
 } from 'lucide-react';
 import maplibregl from 'maplibre-gl';
 import { ApiClientError } from '../../api/client';
@@ -34,7 +36,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
   const [mapReady, setMapReady] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
     const cap = detectWebGLCapability();
-    return cap.supported ? null : cap.reason ?? 'WebGL unavailable';
+    return cap.supported ? null : (cap.reason ?? 'WebGL unavailable');
   });
 
   const initialCenterRef = useRef<[number, number]>(
@@ -123,7 +125,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
           type: 'line',
           source: sourceId,
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#0b7a55', 'line-width': 4, 'line-opacity': 0.85 }
+          paint: { 'line-color': '#ed4906', 'line-width': 4, 'line-opacity': 0.85 }
         });
       }
     }
@@ -132,7 +134,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
       if (!markerRef.current) {
         const el = document.createElement('div');
         el.className =
-          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-flow-green text-white shadow-md';
+          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-flow-ink text-white shadow-md';
         const label = document.createElement('span');
         label.style.fontSize = '11px';
         label.style.fontWeight = '700';
@@ -156,7 +158,7 @@ function PublicShipmentMap({ data }: { data: PublicTrackingResponse }) {
   if (fallbackReason) {
     return (
       <div className="flex h-[260px] flex-col items-center justify-center rounded-2xl border border-flow-border bg-flow-surface p-6 text-center">
-        <MapPin className="h-6 w-6 text-flow-green" />
+        <MapPin className="h-6 w-6 text-flow-signal" />
         <div className="mt-2 text-xs font-bold text-flow-ink">Live GPS Coordinates</div>
         <div className="mt-1 text-xs text-flow-muted tabular-nums">
           {typeof data.latitude === 'number' && typeof data.longitude === 'number'
@@ -185,7 +187,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
   const query = useQuery({
     queryKey: ['public-track', token],
     queryFn: () => fetchPublicTracking(token),
-    refetchInterval: 5_000,
+    refetchInterval: demoMode ? 10_000 : 5_000,
     retry: (failureCount, error) => {
       if (error instanceof ApiClientError && (error.status === 404 || error.status === 410)) {
         return false;
@@ -198,34 +200,29 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
     setPodPhotoFailed(false);
   }, [token, query.data?.pod?.submittedAt]);
 
-  const errorStatus =
-    query.error instanceof ApiClientError ? query.error.status : null;
+  const errorStatus = query.error instanceof ApiClientError ? query.error.status : null;
 
   return (
     <div className="min-h-screen bg-flow-bg text-flow-ink">
-      <header className="border-b border-flow-border bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-flow-green text-white">
-              <Truck className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-sm font-bold tracking-tight text-flow-ink">FLOW</div>
-              <div className="text-[11px] text-flow-muted">Customer Shipment Tracking</div>
-            </div>
+      <header className="bg-[linear-gradient(90deg,#191b1e_5%,#191b1eb0),url(/assets/flow-hub.webp)] bg-cover bg-center text-white">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 pt-6 pb-16 sm:px-6">
+          <a href={demoMode ? '/demo' : '/'} aria-label="FLOW">
+            <Wordmark />
+          </a>
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-2 text-xs font-semibold text-[#f5f4f2]">
+              <ShieldCheck size={17} className="text-[var(--freight)]" />
+              {demoMode ? 'Sample shipment' : query.data ? 'View only' : 'Customer tracking'}
+            </span>
+            <ThemeToggle className="on-photo" />
           </div>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-flow-border bg-flow-surface px-2.5 py-1 text-[11px] font-medium text-flow-ink-soft">
-            <ShieldCheck className="h-3.5 w-3.5 text-flow-green" />
-            Verified Read-Only Link
-          </span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+      <main className="relative mx-auto -mt-10 max-w-4xl space-y-5 px-4 pb-8 sm:px-6">
         {query.isLoading && (
           <div className="rounded-2xl border border-flow-border bg-white p-10 text-center text-sm text-flow-muted">
-            Loading live shipment telemetry…
+            Loading shipment updates…
           </div>
         )}
 
@@ -235,14 +232,12 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
               <Clock className="h-5 w-5" />
             </div>
             <h1 className="mt-3 text-base font-bold text-flow-ink">
-              {errorStatus === 410
-                ? 'Tracking Link Expired'
-                : 'Tracking Link Unavailable'}
+              {errorStatus === 410 ? 'Tracking Link Expired' : 'Tracking Link Unavailable'}
             </h1>
             <p className="mx-auto mt-1.5 max-w-md text-xs text-flow-muted">
               {errorStatus === 410
-                ? 'This customer tracking link has passed its expiration window. Please contact your logistics coordinator for an updated link.'
-                : 'We could not verify this shipment tracking token. Check that you opened the complete link.'}
+                ? 'This tracking link has expired. Ask the sender for a new link.'
+                : 'Check that you opened the full link or ask the sender for a new one.'}
             </p>
           </div>
         )}
@@ -250,27 +245,35 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
         {query.data && (
           <>
             {/* Summary Header Card */}
-            <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
+            <section className="rounded-2xl border border-flow-border bg-white p-5 sm:p-7 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-lg font-bold tracking-tight text-flow-ink">
+                    <h1 className="text-2xl font-extrabold tracking-tight text-flow-ink sm:text-3xl">
                       {query.data.tripCode}
                     </h1>
                     <TripStatusBadge status={query.data.status} />
                   </div>
-                  <p className="mt-1 text-xs text-flow-ink-soft">
+                  <p className="mt-2 text-sm text-flow-ink-soft">
                     {query.data.origin} → {query.data.destination}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-[11px] font-medium text-flow-muted">Estimated ETA</div>
-                    <div className="text-xl font-bold text-flow-green tabular-nums">
+                <div className="flex w-full items-center justify-between gap-4 border-t border-flow-border-soft pt-3 sm:w-auto sm:border-0 sm:pt-0">
+                  <div className="sm:text-right">
+                    <div className="text-[11px] font-medium text-flow-muted">
+                      {query.data.status === 'IN_PROGRESS'
+                        ? 'Estimated arrival'
+                        : 'Delivery status'}
+                    </div>
+                    <div className="text-2xl font-extrabold tracking-tight text-flow-ink tabular-nums">
                       {query.data.status === 'COMPLETED'
                         ? 'Delivered'
-                        : `${query.data.etaMinutes} min`}
+                        : query.data.status === 'CANCELLED'
+                          ? 'Cancelled'
+                          : query.data.status === 'ASSIGNED'
+                            ? 'Awaiting departure'
+                            : `${query.data.etaMinutes} min`}
                     </div>
                   </div>
                   <button
@@ -280,7 +283,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                     className="rounded-lg border border-flow-border bg-flow-surface p-2 text-flow-muted hover:text-flow-ink"
                   >
                     <RefreshCw
-                      className={`h-4 w-4 ${query.isFetching ? 'animate-spin text-flow-green' : ''}`}
+                      className={`h-4 w-4 ${query.isFetching ? 'animate-spin text-flow-signal' : ''}`}
                     />
                   </button>
                 </div>
@@ -294,9 +297,9 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                     {query.data.progressPercent}%
                   </span>
                 </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-flow-surface">
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-flow-signal-soft">
                   <div
-                    className="h-full rounded-full bg-flow-green transition-all duration-500"
+                    className="h-full rounded-full bg-[var(--freight)] transition-all duration-500"
                     style={{ width: `${query.data.progressPercent}%` }}
                   />
                 </div>
@@ -318,7 +321,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                 <h2 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
                   Shipment Progress Timeline
                 </h2>
-                <ol className="mt-4 space-y-4">
+                <ol className="mt-5 space-y-6">
                   {query.data.timeline.map((step) => {
                     const isDone = step.status === 'COMPLETED';
                     const isCurrent = step.status === 'CURRENT';
@@ -327,18 +330,16 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                         <div
                           className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                             isDone
-                              ? 'border-flow-green bg-flow-green text-white'
+                              ? 'border-flow-signal bg-flow-signal text-white'
                               : isCurrent
-                                ? 'border-flow-green bg-flow-green-soft text-flow-green-dark'
+                                ? 'border-flow-signal bg-flow-signal-soft text-flow-signal-dark'
                                 : 'border-flow-border bg-flow-surface text-flow-muted'
                           }`}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                         </div>
                         <div>
-                          <div className="text-xs font-semibold text-flow-ink">
-                            {step.label}
-                          </div>
+                          <div className="text-sm font-semibold text-flow-ink">{step.label}</div>
                           <div className="text-[11px] text-flow-muted tabular-nums">
                             {step.timestamp ? formatTimestamp(step.timestamp) : 'Pending'}
                           </div>
@@ -351,16 +352,19 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
 
               <section className="rounded-2xl border border-flow-border bg-white p-5 shadow-2xs">
                 <div className="flex items-center gap-2">
-                  <PackageCheck className="h-4 w-4 text-flow-green" />
+                  <PackageCheck className="h-4 w-4 text-flow-signal" />
                   <h2 className="text-xs font-bold uppercase tracking-wider text-flow-muted">
-                    Verified Proof of Delivery
+                    Proof of Delivery
                   </h2>
                 </div>
 
                 {!query.data.pod ? (
                   <div className="mt-4 rounded-xl border border-dashed border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
-                    Proof of delivery will appear here automatically once the shipment is
-                    received and verified at destination.
+                    {query.data.status === 'CANCELLED'
+                      ? 'This shipment was cancelled.'
+                      : query.data.status === 'COMPLETED'
+                        ? 'No proof of delivery has been submitted.'
+                        : 'Proof of delivery will appear here after the driver submits it.'}
                   </div>
                 ) : (
                   <div className="mt-4 space-y-3">
@@ -370,7 +374,7 @@ export function PublicTrackingPage({ token }: PublicTrackingPageProps) {
                         {query.data.pod.recipientName}
                       </div>
                       <div className="mt-1 text-[11px] text-flow-muted tabular-nums">
-                        Verified at {formatTimestamp(query.data.pod.submittedAt)}
+                        Submitted at {formatTimestamp(query.data.pod.submittedAt)}
                       </div>
                     </div>
 

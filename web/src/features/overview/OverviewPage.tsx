@@ -1,31 +1,36 @@
+import { isTrackingTokenUsable } from '../../lib/tracking';
+import { Waypoints } from '../../components/common/Manifest';
+import { demoMode, trackingUrl } from '../../demo/mode';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Pentagon } from 'lucide-react';
-import { getDashboardSummary } from '../../api/dashboard';
 import {
-  createGeofence,
-  listGeofenceEvents,
-  listGeofences
-} from '../../api/geofences';
+  ArrowUpRight,
+  Clock3,
+  ListFilter,
+  ArrowRight,
+  CheckCheck,
+  Crosshair,
+  ExternalLink,
+  ListChecks,
+  Pentagon,
+  Route,
+  Truck,
+  Users
+} from 'lucide-react';
+import { getDashboardSummary } from '../../api/dashboard';
+import { createGeofence, listGeofenceEvents, listGeofences } from '../../api/geofences';
 import { issueTripTrackingToken } from '../../api/ops';
 import { listTrips } from '../../api/trips';
 import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
-import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
+import { getGpsSignalStatus } from '../../lib/gps';
 import { formatTimestamp } from '../../lib/format';
-import { canDispatch } from '../../lib/rbac';
+import { canDispatch, canViewVehicles } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
-
-function isTrackingTokenUsable(trip: TripResponse): boolean {
-  if (!trip.trackingToken) return false;
-  if (!trip.trackingTokenExpiresAt) return true;
-  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
-  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
-}
 
 export function OverviewPage() {
   const queryClient = useQueryClient();
@@ -43,6 +48,9 @@ export function OverviewPage() {
   const mapFocusTarget = useOpsStore((s) => s.mapFocusTarget);
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [issuesOnly, setIssuesOnly] = useState(false);
+  const clearMapFocus = useOpsStore((s) => s.clearMapFocus);
+  const focusMap = useOpsStore((s) => s.focusMapOn);
   const dispatchEnabled = canDispatch(user?.role);
 
   useEffect(() => {
@@ -86,10 +94,7 @@ export function OverviewPage() {
       setDrawingGeofenceMode(false);
       addToast(`Created ${created.zoneType} geofence "${created.name}"`, 'success');
     } catch (err) {
-      addToast(
-        err instanceof Error ? err.message : 'Unable to create geofence',
-        'error'
-      );
+      addToast(err instanceof Error ? err.message : 'Unable to create geofence', 'error');
     }
   };
 
@@ -103,7 +108,7 @@ export function OverviewPage() {
         void queryClient.invalidateQueries({ queryKey: ['trip', trip.id] });
       }
       if (token) {
-        window.open(`/track/${encodeURIComponent(token)}`, '_blank', 'noopener,noreferrer');
+        window.open(trackingUrl(token), '_blank', 'noopener,noreferrer');
       }
     } catch (err) {
       addToast(
@@ -120,20 +125,45 @@ export function OverviewPage() {
 
   const tripsQuery = useQuery({
     queryKey: ['trips'],
+    refetchInterval: demoMode ? 10_000 : false,
     queryFn: listTrips
   });
 
   const summary = summaryQuery.data;
   const trips = Array.isArray(tripsQuery.data) ? tripsQuery.data : [];
   const activeTrips = trips.filter((t) => t && t.status === 'IN_PROGRESS');
+  const needsAttention = activeTrips.filter((t) => getGpsSignalStatus(t, nowMs).state !== 'fresh');
+  const visibleTrips = issuesOnly ? needsAttention : activeTrips;
   const hasLoadError = summaryQuery.isError || tripsQuery.isError;
 
   const kpis = [
-    { label: 'Active Trips', value: summary?.activeTrips ?? '—', accent: 'text-flow-green' },
-    { label: 'Assigned Trips', value: summary?.assignedTrips ?? '—', accent: 'text-sky-700' },
-    { label: 'Completed Trips', value: summary?.completedTrips ?? '—', accent: 'text-flow-ink' },
-    { label: 'Available Vehicles', value: summary?.availableVehicles ?? '—', accent: 'text-emerald-700' },
-    { label: 'Active Drivers', value: summary?.activeDrivers ?? '—', accent: 'text-flow-ink' }
+    {
+      label: 'Active Trips',
+      value: summary?.activeTrips ?? '—',
+      icon: Route,
+      go: () => setActiveView('trips', { trip: 'IN_PROGRESS' })
+    },
+    {
+      label: 'Assigned Trips',
+      value: summary?.assignedTrips ?? '—',
+      icon: ListChecks,
+      go: () => setActiveView('trips', { trip: 'ASSIGNED' })
+    },
+    {
+      label: 'Completed Trips',
+      value: summary?.completedTrips ?? '—',
+      icon: CheckCheck,
+      go: () => setActiveView('trips', { trip: 'COMPLETED' })
+    },
+    {
+      label: 'Available Vehicles',
+      value: summary?.availableVehicles ?? '—',
+      icon: Truck,
+      go: canViewVehicles(user?.role)
+        ? () => setActiveView('vehicles', { vehicle: 'AVAILABLE' })
+        : undefined
+    },
+    { label: 'Active Drivers', value: summary?.activeDrivers ?? '—', icon: Users }
   ];
 
   return (
@@ -143,9 +173,7 @@ export function OverviewPage() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
         >
-          <span>
-            Operational telemetry is temporarily unreachable (the server may be waking from idle).
-          </span>
+          <span>We couldn’t refresh the fleet. Check your connection and try again.</span>
           <button
             type="button"
             onClick={() => {
@@ -159,25 +187,34 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs"
-          >
-            <div className="text-xs font-medium text-flow-muted">{kpi.label}</div>
-            <div className={`mt-1.5 text-2xl font-bold tabular-nums ${kpi.accent}`}>
-              {kpi.value}
-            </div>
-          </div>
-        ))}
+      <div className="fleet-stats">
+        {kpis.map(({ label, value, icon: Icon, go }) => {
+          const Tile = go ? 'button' : 'div';
+          return (
+            <Tile key={label} className="fleet-stat" onClick={go}>
+              <span>
+                <Icon size={16} />
+                {label}
+              </span>
+              <strong>
+                {value}
+                {go && <ArrowUpRight size={15} />}
+              </strong>
+            </Tile>
+          );
+        })}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        <section className="min-w-0 space-y-3">
+      <div className="fleet-board">
+        <section className="map-panel" id="fleet-map">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-flow-ink">Live Fleet Map</h2>
             <div className="flex flex-wrap items-center gap-1.5">
+              {mapFocusTarget && (
+                <button className="text-xs font-bold text-flow-signal px-2" onClick={clearMapFocus}>
+                  Show fleet
+                </button>
+              )}
               <span className="mr-0.5 text-xs text-flow-muted tabular-nums">
                 {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
               </span>
@@ -185,9 +222,9 @@ export function OverviewPage() {
                 <button
                   type="button"
                   onClick={() => setGeofenceDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs tabular-nums transition hover:border-flow-green hover:bg-flow-surface"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs tabular-nums transition hover:border-flow-signal hover:bg-flow-surface"
                 >
-                  <Pentagon className="h-3.5 w-3.5 text-flow-green" />
+                  <Pentagon className="h-3.5 w-3.5 text-flow-signal" />
                   Geofences ({geofences.filter((g) => g.active).length})
                 </button>
               )}
@@ -195,13 +232,16 @@ export function OverviewPage() {
           </div>
 
           <LiveTrackingMap
+            heightClassName="h-[315px] sm:h-[448px]"
             trips={trips}
             geofences={geofences}
             drawingGeofenceMode={drawingGeofenceMode}
             onSaveDrawnGeofence={handleSaveDrawnGeofence}
             onCancelDrawing={() => setDrawingGeofenceMode(false)}
             mapFocusTarget={mapFocusTarget}
-            selectedTripId={selectedTripId}
+            selectedTripId={
+              activeTrips.find((t) => t.code === mapFocusTarget?.label)?.id ?? selectedTripId
+            }
             onSelectTrip={(tripId) => {
               setActiveView('trips');
               openTripDrawer(tripId, 'route');
@@ -209,32 +249,48 @@ export function OverviewPage() {
           />
         </section>
 
-        <section className="min-w-0 rounded-2xl border border-flow-border bg-white p-4 shadow-xs">
+        <section className="run-panel">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-flow-ink">Active Execution</h2>
+            <h2 className="text-sm font-bold text-flow-ink">Trips in motion</h2>
             <button
               type="button"
               onClick={() => setActiveView('trips')}
-              className="text-xs font-semibold text-flow-green hover:underline"
+              className="flex items-center gap-2 text-xs font-bold text-flow-signal hover:underline"
             >
-              View all trips
+              View all trips <ArrowRight size={15} />
             </button>
           </div>
 
-          <div className="mt-3 space-y-2.5">
+          <div className="fleet-active">
+            {(issuesOnly || needsAttention.length > 0) && (
+              <button
+                className="flex w-full items-center justify-between rounded-lg bg-flow-warning-soft px-3 py-2 text-xs font-bold text-flow-warning"
+                aria-pressed={issuesOnly}
+                onClick={() => setIssuesOnly((v) => !v)}
+              >
+                <span className="flex items-center gap-2">
+                  <ListFilter size={15} />
+                  GPS needs attention · {needsAttention.length}
+                </span>
+                <span>{issuesOnly ? 'Show all' : 'Filter'}</span>
+              </button>
+            )}
             {tripsQuery.isLoading ? (
               <div className="rounded-xl border border-flow-border bg-flow-surface p-6 text-center text-xs text-flow-muted">
                 Loading active trips…
               </div>
-            ) : activeTrips.length === 0 ? (
+            ) : visibleTrips.length === 0 ? (
               <div className="rounded-xl border border-dashed border-flow-border p-6 text-center text-xs text-flow-muted">
-                No trips are currently in progress.
+                {issuesOnly
+                  ? 'All active trips have a recent GPS signal.'
+                  : 'No trips are currently in progress.'}
               </div>
             ) : (
-              activeTrips.map((trip) => (
+              visibleTrips.map((trip) => (
                 <div
                   key={trip.id}
-                  className="rounded-xl border border-flow-border-soft bg-flow-surface p-3 transition hover:border-flow-green"
+                  className="fleet-run"
+                  data-located={mapFocusTarget?.label === trip.code}
                 >
                   <button
                     type="button"
@@ -242,35 +298,54 @@ export function OverviewPage() {
                       setActiveView('trips');
                       openTripDrawer(trip.id, 'route');
                     }}
-                    className="w-full text-left"
+                    className="block w-full text-left"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-flow-ink">{trip.code}</span>
-                      <div className="flex items-center gap-1.5">
-                        <GpsSignalBadge trip={trip} nowMs={nowMs} />
-                        <TripStatusBadge status={trip.status} />
-                      </div>
+                      <span className="font-mono text-sm font-bold text-flow-ink">{trip.code}</span>
+                      <GpsSignalBadge trip={trip} nowMs={nowMs} />
                     </div>
-                    <div className="mt-1 text-xs text-flow-ink-soft">
-                      {trip.origin} → {trip.destination}
-                    </div>
+                    <Waypoints {...trip} />
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-flow-muted">
                       <span>
-                        {trip.driverUsername} • {trip.vehiclePlate}
+                        <span>{trip.driverUsername}</span> ·{' '}
+                        <b className="font-mono">{trip.vehiclePlate}</b>
                       </span>
-                      <span className="tabular-nums">
-                        Last ping: {formatTimestamp(trip.lastLocationAt)}
+                      <span className="tabular-nums" title={formatTimestamp(trip.lastLocationAt)}>
+                        {trip.lastLocationAt && Number.isFinite(Date.parse(trip.lastLocationAt))
+                          ? 'Ping ' +
+                            new Date(trip.lastLocationAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })
+                          : 'No GPS update'}
                       </span>
                     </div>
                   </button>
-                  <div className="mt-2 flex justify-end border-t border-flow-border-soft pt-2">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-flow-border-soft pt-3">
+                    {trip.latitude != null && trip.longitude != null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          focusMap(trip.latitude!, trip.longitude!, trip.code, 13);
+                          document.getElementById('fleet-map')?.scrollIntoView({ block: 'center' });
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-ink"
+                      >
+                        <Crosshair size={14} /> Locate
+                      </button>
+                    )}
+                    {trip.etaMinutes > 0 && (
+                      <span className="run-eta">
+                        <Clock3 size={13} /> ETA {trip.etaMinutes} min
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleOpenCustomerView(trip)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-green hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-signal hover:underline"
                     >
                       <ExternalLink className="h-3 w-3" />
-                      Open Customer View
+                      Customer view
                     </button>
                   </div>
                 </div>

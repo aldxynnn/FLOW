@@ -46,7 +46,7 @@ describe('WebGL fallback and ErrorBoundary crash protection', () => {
     );
 
     expect(screen.getByTestId('map-fallback-2d')).toBeInTheDocument();
-    expect(screen.getByText(/2D Operations View/i)).toBeInTheDocument();
+    expect(screen.getByText(/Fleet positions/i)).toBeInTheDocument();
 
     const tripButton = screen.getByRole('button', { name: /TRP-DEMO-001/i });
     await userEvent.click(tripButton);
@@ -77,7 +77,7 @@ describe('WebGL fallback and ErrorBoundary crash protection', () => {
     );
 
     expect(screen.getByTestId('route-fallback-2d')).toBeInTheDocument();
-    expect(screen.getByText(/2D Route Trajectory/i)).toBeInTheDocument();
+    expect(screen.getByText(/Recorded route/i)).toBeInTheDocument();
   });
 
   it('catches rendering errors in ErrorBoundary and supports retry', async () => {

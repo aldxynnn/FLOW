@@ -16,11 +16,13 @@ web/coverage/
 web/playwright-report/
 web/test-results/
 web/blob-report/
+web/local-preview/
 
 # Android local config & build outputs
 android/gradle.properties
 android/local.properties
 android/.gradle/
+android/.kotlin/
 android/build/
 android/app/build/
 android/captures/

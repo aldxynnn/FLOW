@@ -5,12 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,121 +25,54 @@ import com.aldxynnn.flow.core.network.DashboardSummary
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowAmber
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccent
+import com.aldxynnn.flow.ui.FlowAccentDark
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
 import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftOrange
 
 @Composable
 internal fun DashboardHeroHeader(
-    title: String,
-    subtitle: String,
     role: String,
+    pendingOfflineCount: Int,
     loading: Boolean,
     onRefresh: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        color = Color.Transparent,
-        border = null
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(FlowGreen)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "FLOW",
-                            color = FlowGreenDark,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "•", color = Muted, fontSize = 11.sp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = role.replace('_', ' '),
-                            color = Muted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-
-                    Text(
-                        text = title,
-                        color = FlowInk,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 30.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = SoftGreen
-                ) {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh",
-                            tint = FlowGreenDark,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = subtitle,
-                color = Muted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (loading) FlowAmber else FlowGreen)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (loading) "Syncing operational data…" else "Workspace synced",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowWordmark(FlowInk)
+        Spacer(Modifier.weight(1f))
+        if (role == "DRIVER") {
+            val synced = pendingOfflineCount == 0
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if (synced) Icons.Outlined.CloudDone else Icons.Outlined.CloudUpload,
+                    contentDescription = null, tint = if (synced) Muted else FlowAmber, modifier = Modifier.size(17.dp))
+                Text(if (synced) "All synced" else "$pendingOfflineCount pending",
+                    color = if (synced) Muted else FlowAmber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
+        RefreshControl(loading, onRefresh)
+    }
+    if (role != "DRIVER") {
+        Spacer(Modifier.height(15.dp))
+        FreightLabel(when (role) {
+            "DISPATCHER" -> "Dispatch board"
+            "FLEET_MANAGER" -> "Fleet operations"
+            "ADMIN" -> "Workspace overview"
+            else -> "Overview"
+        })
+    }
+}
+
+@Composable
+internal fun NextTripHeading(count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Up next", color = FlowInk, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+        Spacer(Modifier.weight(1f))
+        Text(if (count > 4) "4 of $count assigned" else "$count assigned", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -156,14 +89,14 @@ internal fun DashboardSummaryGrid(
             DashboardMetricCard(
                 label = "Active trips",
                 value = summary.activeTrips.toString(),
-                accent = FlowGreen,
+                accent = FlowAccent,
                 icon = Icons.Default.PlayArrow,
                 modifier = Modifier.weight(1f)
             )
             DashboardMetricCard(
                 label = "Assigned",
                 value = summary.assignedTrips.toString(),
-                accent = FlowGreenDark,
+                accent = FlowAccentDark,
                 icon = Icons.Default.LocalShipping,
                 modifier = Modifier.weight(1f)
             )
@@ -187,7 +120,7 @@ internal fun DashboardSummaryGrid(
                 } else {
                     summary.activeVehicles.toString()
                 },
-                accent = FlowGreen,
+                accent = FlowAccent,
                 icon = Icons.Default.CheckCircle,
                 modifier = Modifier.weight(1f)
             )
@@ -253,146 +186,6 @@ private fun DashboardMetricCard(
 }
 
 @Composable
-internal fun DriverFocusSection(
-    active: Trip?,
-    trips: List<Trip>,
-    onOpenTrip: (Trip) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (active != null) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = FlowSurface,
-                border = BorderStroke(1.dp, Border)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(FlowGreen)
-                            )
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                text = "LIVE ROUTE",
-                                color = FlowGreenDark,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.3.sp
-                            )
-                        }
-
-                        Surface(color = SoftGreen, shape = RoundedCornerShape(9.dp)) {
-                            Text(
-                                text = "ACTIVE",
-                                color = FlowGreenDark,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "${active.origin} → ${active.destination}",
-                        color = FlowInk,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 27.sp
-                    )
-
-                    Text(
-                        text = "${active.code} · ${active.vehiclePlate}",
-                        color = Muted,
-                        fontSize = 12.sp
-                    )
-
-                    Button(
-                        onClick = { onOpenTrip(active) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FlowGreen,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Text(
-                            text = "Open active trip",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-            }
-        } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = FlowSurface,
-                border = BorderStroke(1.dp, Border)
-            ) {
-                Column(
-                    modifier = Modifier.padding(19.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        text = "READY FOR DISPATCH",
-                        color = FlowGreenDark,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.3.sp
-                    )
-                    Text(
-                        text = "No active trip",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = FlowInk
-                    )
-                    Text(
-                        text = "Assigned work will appear here when dispatch creates it.",
-                        color = Muted,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                }
-            }
-        }
-
-        DashboardSectionTitle(
-            title = "Assigned work",
-            subtitle = "Your next routes"
-        )
-
-        trips
-            .filter { it.status == "ASSIGNED" }
-            .take(4)
-            .forEach { trip ->
-                DashboardTripRow(trip = trip, onOpenTrip = onOpenTrip)
-            }
-    }
-}
-
-@Composable
 internal fun OperationsPulseCard(trips: List<Trip>) {
     val active = trips.count { it.status == "IN_PROGRESS" }
     val assigned = trips.count { it.status == "ASSIGNED" }
@@ -415,14 +208,14 @@ internal fun OperationsPulseCard(trips: List<Trip>) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Operational pulse",
+                    text = "Trip completion",
                     color = FlowInk,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "${(progress * 100).toInt()}%",
-                    color = FlowGreenDark,
+                    color = FlowAccentDark,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -453,8 +246,8 @@ internal fun OperationsPulseCard(trips: List<Trip>) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(50)),
-                color = FlowGreen,
-                trackColor = SoftGreen
+                color = FlowAccent,
+                trackColor = SoftOrange
             )
         }
     }
@@ -498,11 +291,11 @@ internal fun DashboardTripRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(color = SoftGreen, shape = RoundedCornerShape(11.dp)) {
+            Surface(color = SoftOrange, shape = RoundedCornerShape(11.dp)) {
                 Icon(
                     imageVector = Icons.Default.LocalShipping,
                     contentDescription = null,
-                    tint = FlowGreenDark,
+                    tint = FlowAccentDark,
                     modifier = Modifier
                         .padding(9.dp)
                         .size(19.dp)
@@ -515,7 +308,7 @@ internal fun DashboardTripRow(
             ) {
                 Text(
                     text = trip.code,
-                    color = FlowGreenDark,
+                    color = FlowAccentDark,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )

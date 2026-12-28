@@ -1,0 +1,175 @@
+.consignment-print {
+  display: none;
+}
+.consignment-preview {
+  background: #f5f5f3;
+  padding: 14px;
+  border-radius: 16px;
+}
+.consignment-preview button {
+  margin: 0 0 14px auto;
+  color: white;
+  background: #1b1c1e;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.consignment-preview button:hover {
+  background: #353638;
+}
+.consignment {
+  color: #191b1e;
+  padding: clamp(18px, 4vw, 32px);
+  background: white;
+  border: 1px solid #d8d9d8;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.consignment-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.consignment-top .wordmark {
+  font-size: 24px;
+}
+.consignment-top > span:last-child,
+.consignment small,
+.consignment-end {
+  display: block;
+  font: 500 11px/1.4 var(--font-mono);
+  color: #515254;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.consignment h3 {
+  font: 600 clamp(18px, 3vw, 29px)/1.25 var(--font-mono);
+  letter-spacing: -0.04em;
+  margin: 26px 0 18px;
+}
+.consignment-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.consignment-fields b {
+  display: block;
+  margin-top: 6px;
+  font: 600 14px var(--font-mono);
+}
+.consignment-route {
+  border-top: 2px solid #191b1e;
+  border-bottom: 1px dashed #636466;
+  margin: 24px 0;
+  padding: 24px 0;
+}
+.consignment-route > div {
+  padding-left: 25px;
+  position: relative;
+}
+.consignment-route > div:first-child {
+  padding-bottom: 24px;
+}
+.consignment-route > div::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 3px solid #f45113;
+}
+.consignment-route > div:last-child::before {
+  border-radius: 1px;
+  border: 5.5px solid #191b1e;
+}
+.consignment-route > div:first-child::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  bottom: -2px;
+  left: 5px;
+  border-left: 1px dashed #858585;
+}
+.consignment-route strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.35;
+  margin-top: 6px;
+  letter-spacing: -0.02em;
+}
+.consignment-route time {
+  color: #545457;
+  font-size: 12px;
+}
+.consignment-receipt > div:first-of-type {
+  min-height: 56px;
+  border-bottom: 1px solid #aaa;
+}
+.consignment-receipt .consignment-fields small {
+  border-top: 1px solid #555;
+  padding-top: 8px;
+  margin-top: 70px;
+}
+.consignment-end {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 32px;
+}
+.consignment-end::before {
+  content: '';
+  display: block;
+  width: 30px;
+  height: 11px;
+  flex: none;
+  transform: skew(-25deg);
+  background: repeating-linear-gradient(90deg, #ff5618 0 7px, transparent 7px 11px);
+  print-color-adjust: exact;
+}
+.consignment-void {
+  color: #b42318;
+}
+@media (max-width: 500px) {
+  .consignment-preview {
+    background: none;
+    padding: 0;
+  }
+  .consignment small,
+  .consignment-top > span:last-child,
+  .consignment-end {
+    font-size: 10px;
+  }
+  .consignment-fields b {
+    font-size: 12px;
+  }
+  .consignment-route strong {
+    font-size: 16px;
+  }
+}
+@media print {
+  body:has(> .consignment-print) {
+    background: white;
+  }
+  body:has(> .consignment-print) > :not(.consignment-print) {
+    display: none !important;
+  }
+  .consignment-print {
+    display: block;
+  }
+  .consignment {
+    padding: 8mm;
+    border: 0;
+    break-inside: avoid;
+  }
+  .consignment-route {
+    padding: 9mm 0;
+  }
+  .consignment-receipt > div:first-of-type {
+    min-height: 27mm;
+  }
+  .consignment-receipt .consignment-fields small {
+    margin-top: 32mm;
+  }
+}

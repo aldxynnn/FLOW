@@ -251,9 +251,24 @@ async function installMockBackend(page: Page) {
           [106.8768, -6.2475]
         ],
         timeline: [
-          { step: 'DISPATCHED', label: 'Order Dispatched', status: 'COMPLETED', timestamp: MOCK_EARLIER },
-          { step: 'IN_TRANSIT', label: 'In Transit to Destination', status: 'CURRENT', timestamp: MOCK_NOW },
-          { step: 'DELIVERED', label: 'Delivered & POD Verified', status: 'UPCOMING', timestamp: null }
+          {
+            step: 'DISPATCHED',
+            label: 'Order Dispatched',
+            status: 'COMPLETED',
+            timestamp: MOCK_EARLIER
+          },
+          {
+            step: 'IN_TRANSIT',
+            label: 'In Transit to Destination',
+            status: 'CURRENT',
+            timestamp: MOCK_NOW
+          },
+          {
+            step: 'DELIVERED',
+            label: 'Delivered & POD Verified',
+            status: 'UPCOMING',
+            timestamp: null
+          }
         ],
         pod: {
           recipientName: 'Hendra Wijaya (Warehouse Supervisor)',
@@ -279,7 +294,10 @@ async function expectNoHorizontalOverflow(page: Page, contextLabel: string) {
   const overflow = await page.evaluate(() => {
     return document.documentElement.scrollWidth - document.documentElement.clientWidth;
   });
-  expect(overflow, `Horizontal overflow (${overflow}px) detected in ${contextLabel}`).toBeLessThanOrEqual(1);
+  expect(
+    overflow,
+    `Horizontal overflow (${overflow}px) detected in ${contextLabel}`
+  ).toBeLessThanOrEqual(1);
 }
 
 test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -> Driver Safety -> Audit Chain', async ({
@@ -305,17 +323,28 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
 
   // 1. Login page -> sign in with credentials (works with or without VITE_DEMO_MODE)
   await expect(page).toHaveTitle('FLOW — Fleet Operations Console');
+  const theme = page.getByRole('button', { name: 'Dark mode' });
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await expect(theme).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: /Sign in/i })).toBeVisible();
   await page.getByLabel('Username').fill('demo_admin');
-  await page.getByLabel('Password', { exact: true }).fill('FlowDemo!2026');
+  await page.getByLabel('Password', { exact: true }).fill('mock-login-only');
   await page.getByRole('button', { name: /^Sign in$/i }).click();
 
   // 2. Live Fleet Map & zero horizontal overflow
   await expect(page.getByRole('heading', { name: 'Live Fleet Map' })).toBeVisible();
-  await expect(page.getByText('Active Execution')).toBeVisible();
+  await expect(page.getByText('Trips in motion')).toBeVisible();
   await expect(page.getByText('TRP-DEMO-001').first()).toBeVisible();
-  await expect(page.getByText('Driver Safety Score (Edge Telematics)')).toBeVisible();
+  await expect(page.getByText('Driver safety')).toBeVisible();
   await expectNoHorizontalOverflow(page, 'Overview @ 1280x800');
+  await expect(theme).toHaveAttribute('aria-pressed', 'true');
+  const offset = await page.getByRole('navigation', { name: 'Workspace' }).evaluate((nav) => {
+    const box = nav.getBoundingClientRect();
+    return Math.abs(box.left + box.width / 2 - document.documentElement.clientWidth / 2);
+  });
+  expect(offset).toBeLessThanOrEqual(1);
 
   if (mock) {
     expect(mock.getWsConnectionCount(), 'Expected a single WebSocket connection on login').toBe(1);
@@ -327,7 +356,7 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
 
   // 3. Geofences drawer opens and displays configured PostGIS zones
   await page.getByRole('button', { name: /Geofences/i }).click();
-  const geofenceDialog = page.getByRole('dialog', { name: 'PostGIS Geofence Manager' });
+  const geofenceDialog = page.getByRole('dialog', { name: 'Manage geofences' });
   await expect(geofenceDialog).toBeVisible();
   await expect(geofenceDialog.getByText('Jakarta Logistics Hub')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -347,6 +376,24 @@ test('core fleet dispatch journey: Login -> Single WS -> Live Map -> Geofences -
       await expect(page.getByTestId('audit-chain-verification-badge')).toContainText('HEAD ');
     }
   }
+
+  await page.setViewportSize({ width: 360, height: 780 });
+  const mobileNav = page.getByRole('navigation', { name: 'Workspace' });
+  await expect(mobileNav.getByRole('button')).toHaveCount(5);
+  expect(await mobileNav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await mobileNav.getByRole('button', { name: 'More' }).click();
+  const more = page.getByRole('dialog', { name: 'More options' });
+  await more.getByRole('button', { name: 'People' }).click();
+  await expect(more).toBeHidden();
+  await expect(page.locator('header').getByText('People', { exact: true })).toBeVisible();
+  await mobileNav.getByRole('button', { name: 'Trips' }).click();
+  await page.getByRole('button', { name: 'New Trip' }).click();
+  const form = page.getByRole('dialog', { name: 'Create trip' });
+  await form.getByLabel('Origin').fill('   ');
+  await form.getByLabel('Destination').fill('Bandung');
+  await expect(form.getByRole('button', { name: 'Create trip' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(form).toBeHidden();
 
   if (mock) {
     expect(mock.getUnexpectedApiCalls(), 'Unexpected unmocked API routes called').toEqual([]);

@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccent
+import com.aldxynnn.flow.ui.FlowAccentDark
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.Muted
@@ -72,15 +72,15 @@ internal fun FlowInput(
             focusedContainerColor = FlowBackground,
             unfocusedContainerColor = FlowBackground,
             disabledContainerColor = FlowBackground,
-            focusedBorderColor = FlowGreen,
+            focusedBorderColor = FlowAccent,
             unfocusedBorderColor = Border,
             focusedTextColor = FlowInk,
             unfocusedTextColor = FlowInk,
-            focusedLeadingIconColor = FlowGreenDark,
+            focusedLeadingIconColor = FlowAccentDark,
             unfocusedLeadingIconColor = Muted,
-            focusedTrailingIconColor = FlowGreenDark,
+            focusedTrailingIconColor = FlowAccentDark,
             unfocusedTrailingIconColor = Muted,
-            cursorColor = FlowGreen
+            cursorColor = FlowAccent
         )
     )
 }
@@ -88,24 +88,24 @@ internal fun FlowInput(
 @Composable
 internal fun DemoAccessSection(
     loading: Boolean,
-    onFillDemoDriver: () -> Unit
+    onDemoDriver: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(18.dp))
     HorizontalDivider(color = Border, thickness = 1.dp)
     Spacer(modifier = Modifier.height(14.dp))
 
     OutlinedButton(
-        onClick = onFillDemoDriver,
+        onClick = onDemoDriver,
         enabled = !loading,
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(width = 1.dp, color = Border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowGreen)
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowAccent)
     ) {
         Text(
-            text = "Demo Driver",
+            text = "Sign in as demo driver",
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -114,7 +114,7 @@ internal fun DemoAccessSection(
     Spacer(modifier = Modifier.height(8.dp))
 
     Text(
-        text = "Demo server may take ~30s to wake from idle on first sign-in.",
+        text = "Use the shared demo fleet. First sign-in may take up to 30 seconds.",
         color = Muted,
         fontSize = 11.sp,
         lineHeight = 15.sp

@@ -169,8 +169,12 @@ class FlowViewModel @Inject constructor(
                 sessionStore.saveLogin(response)
                 repository.enqueuePendingSync()
             } catch (error: Exception) {
-                val msg = error.message?.takeIf { it.isNotBlank() }
-                    ?: "Sign-in failed. Check your credentials and network connection."
+                val msg = when (error) {
+                    is kotlinx.coroutines.CancellationException -> throw error
+                    is java.io.IOException -> "Couldn’t connect to Flow. Check your connection and try again."
+                    is IllegalStateException -> error.message ?: "Couldn’t sign in. Please try again."
+                    else -> "Couldn’t sign in. Please try again."
+                }
                 _uiState.update { it.copy(loginError = msg) }
             } finally {
                 _uiState.update { it.copy(authLoading = false) }
@@ -200,7 +204,7 @@ class FlowViewModel @Inject constructor(
                         _uiState.update { it.copy(trips = visibleTrips) }
                     }
                     .onFailure {
-                        emitMessage("Unable to refresh trips. Showing cached local data if available.", isError = true)
+                        emitMessage("Couldn’t refresh trips. Check your connection and try again.", isError = true)
                     }
 
                 if (role != "DRIVER" && role.isNotBlank()) {
@@ -228,7 +232,7 @@ class FlowViewModel @Inject constructor(
                             ?.onFailure { failedSections++ }
 
                         if (failedSections > 0) {
-                            emitMessage("Some dispatch panels could not be refreshed. Pull to retry.", isError = true)
+                            emitMessage("Some details are out of date. Tap Refresh to try again.", isError = true)
                         }
                     }
                 }
@@ -245,13 +249,13 @@ class FlowViewModel @Inject constructor(
                 when (val result = repository.startTrip(trip)) {
                     is ActionResult.Applied -> {
                         replaceTrip(result.trip)
-                        emitMessage("Trip started. Live GPS tracking active.")
+                        emitMessage("Trip started.")
                         _events.emit(FlowUiEvent.StartLocationTracking(trip.id, trip.code))
                     }
 
                     is ActionResult.Queued -> {
                         result.trip?.let(::replaceTrip)
-                        emitMessage("Offline: trip start queued for automatic sync.")
+                        emitMessage("Trip start saved. It will sync when you reconnect.")
                         _events.emit(FlowUiEvent.StartLocationTracking(trip.id, trip.code))
                     }
 
@@ -280,7 +284,7 @@ class FlowViewModel @Inject constructor(
 
                     is ActionResult.Queued -> {
                         result.trip?.let(::replaceTrip)
-                        emitMessage("Offline: trip completion queued for automatic sync.")
+                        emitMessage("Trip completion saved. It will sync when you reconnect.")
                         if (_uiState.value.trips.none { it.status == "IN_PROGRESS" && it.id != trip.id }) {
                             _events.emit(FlowUiEvent.StopLocationTracking)
                         }
@@ -513,8 +517,7 @@ class FlowViewModel @Inject constructor(
 
     private fun showActionFailure(result: ActionResult.Failed) {
         val message = result.message?.takeIf { it.isNotBlank() }
-            ?: result.code?.let { "Server rejected request ($it)." }
-            ?: "Action failed."
+            ?: "Couldn’t update this trip. Refresh and try again."
         emitMessage(message, isError = true)
     }
 

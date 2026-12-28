@@ -8,22 +8,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val FlowGreen = Color(0xFF0B7A55)
-val FlowGreenDark = Color(0xFF07583E)
-val FlowGreenLight = Color(0xFF159B6D)
-val FlowInk = Color(0xFF112F25)
-val FlowInkSoft = Color(0xFF2B4B40)
-val FlowBackground = Color(0xFFF4F7F5)
+val FlowNight = Color(0xFF191B1E)
+val FlowOrange = Color(0xFFFF753F)
+val FlowAccent = Color(0xFFB73904)
+val FlowAccentDark = Color(0xFF963006)
+val FlowSignal = Color(0xFFFF5618)
+val FlowInk = Color(0xFF191A1D)
+val FlowInkSoft = Color(0xFF42454B)
+val FlowBackground = Color(0xFFF4F4F1)
 val FlowSurface = Color(0xFFFFFFFF)
-val FlowSurfaceSubtle = Color(0xFFEEF2EF)
-val FlowSurfaceSoft = Color(0xFFF7FAF8)
+val FlowSurfaceSubtle = Color(0xFFF0F0ED)
+val FlowSurfaceSoft = Color(0xFFF9F9F8)
 val FlowRed = Color(0xFFB42318)
 val FlowAmber = Color(0xFF9A6700)
 val FlowSky = Color(0xFF026AA2)
-val Muted = Color(0xFF66756E)
-val Border = Color(0xFFD9E3DE)
-val BorderSoft = Color(0xFFE7EFEC)
-val SoftGreen = Color(0xFFE3F2EC)
+val Muted = Color(0xFF606268)
+val Border = Color(0xFFDFE0DD)
+val BorderSoft = Color(0xFFEDEDEA)
+val SoftOrange = Color(0xFFFFE9DD)
 val SoftAmber = Color(0xFFFFF4DB)
 val SoftRed = Color(0xFFFEEFEB)
 val SoftSky = Color(0xFFE6F4FA)
@@ -69,11 +71,21 @@ val FlowTypography = Typography().run {
 fun FlowTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = FlowGreen,
+            primary = FlowNight,
             onPrimary = Color.White,
-            primaryContainer = SoftGreen,
-            onPrimaryContainer = FlowGreenDark,
-            secondary = FlowInk,
+            primaryContainer = SoftOrange,
+            onPrimaryContainer = FlowAccentDark,
+            secondary = FlowAccent,
+            onSecondary = Color.White,
+            secondaryContainer = SoftOrange,
+            onSecondaryContainer = FlowAccentDark,
+            surfaceTint = FlowNight,
+            onSurfaceVariant = FlowInkSoft,
+            surfaceContainer = FlowSurfaceSubtle,
+            surfaceContainerHigh = FlowSurface,
+            surfaceContainerHighest = FlowSurfaceSubtle,
+            surfaceContainerLow = FlowSurfaceSoft,
+            surfaceContainerLowest = FlowSurface,
             background = FlowBackground,
             surface = FlowSurface,
             surfaceVariant = FlowSurfaceSubtle,

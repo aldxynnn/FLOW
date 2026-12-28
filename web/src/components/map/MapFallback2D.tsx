@@ -20,7 +20,7 @@ export function MapFallback2D({
   selectedTripId,
   onSelectTrip,
   heightClassName = 'h-[380px]',
-  reason
+
 }: MapFallback2DProps) {
   const safeTrips = Array.isArray(trips) ? trips : [];
   const activeWithCoords = safeTrips.filter(
@@ -60,20 +60,20 @@ export function MapFallback2D({
         <div className="flex items-center gap-2 min-w-0">
           <Info className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           <span className="truncate font-medium text-slate-700">
-            2D Operations View — WebGL map renderer unavailable
+            Fleet positions
           </span>
         </div>
         <span
-          title={reason}
+          title="Showing the latest coordinates instead of a street map"
           className="shrink-0 rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"
         >
-          Fallback Mode
+          Map unavailable
         </span>
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         {/* 2D coordinate grid */}
-        <div className="relative flex items-center justify-center border-b border-slate-100 bg-[#F4F7F5] p-3 md:border-b-0 md:border-r">
+        <div className="relative flex items-center justify-center border-b border-slate-100 bg-flow-bg p-3 md:border-b-0 md:border-r">
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
@@ -93,10 +93,10 @@ export function MapFallback2D({
               const signal = getGpsSignalStatus(trip, nowMs);
               const fill =
                 signal.state === 'stale'
-                  ? '#d97706'
+                  ? '#9a5800'
                   : signal.state === 'no-signal'
                     ? '#b42318'
-                    : '#0b7a55';
+                    : '#026aa2';
               const isSelected = trip.id === selectedTripId;
               return (
                 <g
@@ -140,7 +140,7 @@ export function MapFallback2D({
         {/* Interactive 2D telemetry list */}
         <div className="flex min-h-0 flex-col overflow-y-auto p-3">
           <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            <span>Live Telemetry Units</span>
+            <span>Vehicles with GPS</span>
             <span className="tabular-nums">{activeWithCoords.length}</span>
           </div>
           {activeWithCoords.length === 0 ? (
@@ -156,7 +156,7 @@ export function MapFallback2D({
                     ? 'bg-amber-500'
                     : signal.state === 'no-signal'
                       ? 'bg-red-600'
-                      : 'bg-emerald-600';
+                      : 'bg-sky-700';
                 const isSelected = trip.id === selectedTripId;
                 return (
                   <button
@@ -165,7 +165,7 @@ export function MapFallback2D({
                     onClick={() => onSelectTrip?.(trip.id)}
                     className={`w-full rounded-lg border p-2.5 text-left transition-colors ${
                       isSelected
-                        ? 'border-flow-green bg-emerald-50/50'
+                        ? 'border-flow-signal bg-flow-signal-pale/50'
                         : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >

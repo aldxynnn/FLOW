@@ -26,14 +26,15 @@ import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.Vehicle
 import com.aldxynnn.flow.core.network.VehicleRequest
 import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccent
+import com.aldxynnn.flow.ui.FlowNight
+import com.aldxynnn.flow.ui.FlowAccentDark
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.FlowSurfaceSoft
 import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftOrange
 
 @Composable
 private fun AdminFormDialog(
@@ -71,7 +72,7 @@ private fun AdminFormDialog(
                     ) {
                         Text(
                             text = eyebrow,
-                            color = FlowGreenDark,
+                            color = FlowAccentDark,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.2.sp
@@ -141,9 +142,9 @@ private fun AdminFormDialog(
                             .height(48.dp),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = FlowGreen,
+                            containerColor = FlowNight,
                             contentColor = Color.White,
-                            disabledContainerColor = FlowGreen.copy(alpha = 0.12f),
+                            disabledContainerColor = FlowNight.copy(alpha = 0.12f),
                             disabledContentColor = Muted
                         )
                     ) {
@@ -187,13 +188,13 @@ private fun AdminFormField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = FlowSurfaceSoft,
             unfocusedContainerColor = FlowSurfaceSoft,
-            focusedBorderColor = FlowGreen,
+            focusedBorderColor = FlowAccent,
             unfocusedBorderColor = Border,
-            focusedLabelColor = FlowGreenDark,
+            focusedLabelColor = FlowAccentDark,
             unfocusedLabelColor = Muted,
             focusedTextColor = FlowInk,
             unfocusedTextColor = FlowInk,
-            cursorColor = FlowGreen
+            cursorColor = FlowAccent
         )
     )
 }
@@ -231,11 +232,11 @@ private fun AdminChoiceRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        color = if (selected) SoftGreen else FlowSurfaceSoft,
+        color = if (selected) SoftOrange else FlowSurfaceSoft,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             1.dp,
-            if (selected) FlowGreen.copy(alpha = 0.45f) else Border
+            if (selected) FlowAccent.copy(alpha = 0.45f) else Border
         )
     ) {
         Row(
@@ -246,7 +247,7 @@ private fun AdminChoiceRow(
                 modifier = Modifier
                     .size(18.dp)
                     .background(
-                        color = if (selected) FlowGreen else Color.Transparent,
+                        color = if (selected) FlowAccent else Color.Transparent,
                         shape = RoundedCornerShape(50)
                     )
                     .then(
@@ -361,24 +362,24 @@ fun CreateVehicleDialog(
             value = plate,
             onValueChange = { plate = it.uppercase() },
             label = "Plate number",
-            placeholder = "e.g. B 1234 FLOW"
+            placeholder = "e.g. B 1234 FLW"
         )
         AdminFormField(
             value = model,
             onValueChange = { model = it },
             label = "Model",
-            placeholder = "e.g. Toyota Innova"
+            placeholder = "e.g. Isuzu Giga"
         )
         AdminFormField(
             value = type,
             onValueChange = { type = it },
             label = "Vehicle type",
-            placeholder = "e.g. MPV"
+            placeholder = "e.g. Box truck"
         )
-        Surface(color = SoftGreen.copy(alpha = 0.6f), shape = RoundedCornerShape(14.dp)) {
+        Surface(color = SoftOrange.copy(alpha = 0.6f), shape = RoundedCornerShape(14.dp)) {
             Text(
                 text = "The vehicle starts as AVAILABLE and becomes ON TRIP when assigned to active work.",
-                color = FlowGreenDark,
+                color = FlowAccentDark,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.padding(12.dp)

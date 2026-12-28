@@ -1,9 +1,19 @@
+import { demoMode } from '../demo/mode';
 import type { ApiError, FieldValidationError, LoginResponse } from './types';
 import { useAuthStore } from '../stores/authStore';
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
-).replace(/\/+$/, '');
+function defaultApiBaseUrl() {
+  if (import.meta.env.DEV) return 'http://localhost:8080/api';
+  if (window.location.hostname === 'flow-fleet-operations.vercel.app') {
+    return 'https://flow-production-6d55181e.up.railway.app/api';
+  }
+  return '/api';
+}
+
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl()).replace(
+  /\/+$/,
+  ''
+);
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -88,6 +98,11 @@ async function performAuthorizedFetch(
   const { skipAuthRefresh = false, headers: customHeaders, ...fetchOptions } = options;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
 
+  if (demoMode) {
+    const { demoRequest } = await import('../demo/fixture');
+    return demoRequest(normalizedPath, options);
+  }
+
   const execute = async (): Promise<Response> => {
     const token = useAuthStore.getState().accessToken;
     const headers = new Headers(customHeaders);
@@ -97,17 +112,22 @@ async function performAuthorizedFetch(
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
-    return fetch(`${API_BASE_URL}${normalizedPath}`, {
-      ...fetchOptions,
-      headers
-    });
+    try {
+      return await fetch(`${API_BASE_URL}${normalizedPath}`, { ...fetchOptions, headers });
+    } catch (error) {
+      if (!(error instanceof TypeError) || fetchOptions.signal?.aborted) throw error;
+      throw new ApiClientError(
+        0,
+        'NETWORK',
+        'Couldn’t connect to Flow. Check your connection and try again.'
+      );
+    }
   };
 
   let response = await execute();
 
   const isAuthEndpoint =
-    normalizedPath.startsWith('/auth/login') ||
-    normalizedPath.startsWith('/auth/refresh');
+    normalizedPath.startsWith('/auth/login') || normalizedPath.startsWith('/auth/refresh');
 
   if (response.status === 401 && !skipAuthRefresh && !isAuthEndpoint) {
     const refreshed = await refreshAccessToken();
@@ -128,9 +148,11 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   }
 
   const message =
-    parsed?.message ||
-    parsed?.error ||
-    `Request failed (${response.status})`;
+    response.status >= 500
+      ? 'Flow is temporarily unavailable. Please try again in a moment.'
+      : response.status === 429
+        ? 'Too many requests. Please wait a moment and try again.'
+        : parsed?.message || 'Couldn’t complete this request. Check your details and try again.';
 
   return new ApiClientError(
     response.status,
@@ -140,10 +162,7 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   );
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: RequestOptions = {}
-): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const response = await performAuthorizedFetch(path, options);
 
   if (!response.ok) {
@@ -158,13 +177,18 @@ export async function apiRequest<T>(
   if (!text) {
     return undefined as T;
   }
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiClientError(
+      502,
+      'INVALID_RESPONSE',
+      'Flow is temporarily unavailable. Please try again in a moment.'
+    );
+  }
 }
 
-export async function apiFetchBlob(
-  path: string,
-  options: RequestOptions = {}
-): Promise<Blob> {
+export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
   const response = await performAuthorizedFetch(path, {
     ...options,
     headers: {

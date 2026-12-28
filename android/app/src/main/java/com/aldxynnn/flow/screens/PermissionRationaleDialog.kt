@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowNight
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.FlowSurface
@@ -27,18 +27,18 @@ fun PermissionRationaleDialog(
     onDismiss: () -> Unit
 ) {
     val title = when {
-        gpsDisabled -> "Enable Device GPS"
-        permanentlyDenied -> "Location & Notification Permissions Required"
-        else -> "Active Trip Tracking Permissions"
+        gpsDisabled -> "Turn on GPS"
+        permanentlyDenied -> "Enable trip tracking"
+        else -> "Track this trip"
     }
 
     val body = when {
         gpsDisabled ->
-            "Device GPS is currently turned off. Enable location services so FLOW can record accurate delivery routes."
+            "Turn on location services to record your route."
         permanentlyDenied ->
-            "Location or notification permission was permanently denied. Open App Settings and enable Precise Location and Notifications so trip tracking stays active on Android 13–15+."
+            "Open app settings and allow precise location and notifications to resume trip tracking."
         else ->
-            "FLOW requires Precise Location and a persistent notification so vehicle telemetry keeps syncing while the screen is locked or the app is minimized during an active trip."
+            "Allow precise location and notifications so Flow can share your route with dispatch during this trip, even when the screen is locked."
     }
 
     AlertDialog(
@@ -71,7 +71,7 @@ fun PermissionRationaleDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
+                    containerColor = FlowNight,
                     contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(12.dp)

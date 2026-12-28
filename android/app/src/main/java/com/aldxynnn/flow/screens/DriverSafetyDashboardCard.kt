@@ -18,14 +18,14 @@ import com.aldxynnn.flow.core.location.DrivingSafetyState
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowAmber
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowAccent
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.FlowRed
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
 import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftOrange
 import com.aldxynnn.flow.ui.SoftRed
 
 @Composable
@@ -34,16 +34,16 @@ internal fun DriverOfflineSyncAndSafetyCard(
     safetyState: DrivingSafetyState
 ) {
     val scoreColor = when {
-        safetyState.safetyScore >= 85 -> FlowGreen
+        safetyState.safetyScore >= 85 -> FlowAccent
         safetyState.safetyScore >= 70 -> FlowAmber
         else -> FlowRed
     }
     val scoreBg = when {
-        safetyState.safetyScore >= 85 -> SoftGreen
+        safetyState.safetyScore >= 85 -> SoftOrange
         safetyState.safetyScore >= 70 -> SoftAmber
         else -> SoftRed
     }
-    val syncColor = if (pendingOfflineCount == 0) FlowGreen else FlowAmber
+    val syncColor = if (pendingOfflineCount == 0) FlowAccent else FlowAmber
     val syncLabel = if (pendingOfflineCount == 0) {
         "All synced"
     } else {
@@ -72,16 +72,16 @@ internal fun DriverOfflineSyncAndSafetyCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Offline Sync & Safety Score",
+                        text = "Driving safety",
                         color = FlowInk,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = if (safetyState.sensorActive) {
-                            "Edge telematics active (accelerometer + GPS)"
+                            "Recording driving events"
                         } else {
-                            "Edge telematics ready for active trip"
+                            "Recording is paused"
                         },
                         color = Muted,
                         fontSize = 11.sp
@@ -105,17 +105,17 @@ internal fun DriverOfflineSyncAndSafetyCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SafetyMetricTile(
-                    label = "Harsh Brake",
+                    label = "Hard braking",
                     value = safetyState.harshBrakingTotal.toString(),
                     modifier = Modifier.weight(1f)
                 )
                 SafetyMetricTile(
-                    label = "Rapid Accel",
+                    label = "Fast starts",
                     value = safetyState.rapidAccelerationTotal.toString(),
                     modifier = Modifier.weight(1f)
                 )
                 SafetyMetricTile(
-                    label = "Overspeed",
+                    label = "Speeding",
                     value = safetyState.overspeedTotal.toString(),
                     modifier = Modifier.weight(1f)
                 )
@@ -131,7 +131,7 @@ internal fun DriverOfflineSyncAndSafetyCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Offline sync queue",
+                    text = "Offline updates",
                     color = FlowInkSoft,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium

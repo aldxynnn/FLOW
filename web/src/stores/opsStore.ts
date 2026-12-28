@@ -1,5 +1,8 @@
+import { demoMode } from '../demo/mode';
 import { create } from 'zustand';
 import type {
+  TripStatus,
+  VehicleStatus,
   GeofenceEventResponse,
   GeofenceResponse,
   TripIssueResponse
@@ -7,16 +10,9 @@ import type {
 
 export type WsConnectionStatus = 'online' | 'reconnecting' | 'offline';
 
-export type NavView =
-  | 'overview'
-  | 'trips'
-  | 'vehicles'
-  | 'reports'
-  | 'audit'
-  | 'users'
-  | 'profile';
+export type NavView = 'overview' | 'trips' | 'vehicles' | 'reports' | 'audit' | 'users' | 'profile';
 
-export type TripDrawerTab = 'route' | 'pod' | 'issues';
+export type TripDrawerTab = 'route' | 'pod' | 'issues' | 'waybill';
 
 export interface ToastItem {
   id: string;
@@ -48,7 +44,9 @@ export interface OpsState {
   mapFocusTarget: MapFocusTarget | null;
   setWsStatus: (status: WsConnectionStatus, retryCount?: number) => void;
   markEventReceived: () => void;
-  setActiveView: (view: NavView) => void;
+  tripFilter: 'ALL' | TripStatus;
+  vehicleFilter: 'ALL' | VehicleStatus;
+  setActiveView: (view: NavView, filters?: { trip?: TripStatus; vehicle?: VehicleStatus }) => void;
   openTripDrawer: (tripId: number, tab?: TripDrawerTab) => void;
   closeTripDrawer: () => void;
   pushIssueAlert: (issue: TripIssueResponse) => void;
@@ -62,6 +60,7 @@ export interface OpsState {
   pushGeofenceEvent: (event: GeofenceEventResponse) => void;
   setGeofenceDrawerOpen: (open: boolean) => void;
   setDrawingGeofenceMode: (drawing: boolean) => void;
+  clearMapFocus: () => void;
   focusMapOn: (latitude: number, longitude: number, label?: string, zoom?: number) => void;
   addToast: (message: string, tone?: ToastItem['tone']) => void;
   removeToast: (id: string) => void;
@@ -72,7 +71,10 @@ export const useOpsStore = create<OpsState>((set) => ({
   wsStatus: 'offline',
   wsRetryCount: 0,
   lastEventAt: null,
-  activeView: 'overview',
+  activeView:
+    demoMode && new URLSearchParams(window.location.search).get('view') === 'trips'
+      ? 'trips'
+      : 'overview',
   selectedTripId: null,
   selectedTripTab: 'route',
   issueAlerts: [],
@@ -91,10 +93,16 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   markEventReceived: () => set({ lastEventAt: Date.now() }),
 
-  setActiveView: (activeView) => set({ activeView }),
+  tripFilter: 'ALL',
+  vehicleFilter: 'ALL',
+  setActiveView: (activeView, filters) =>
+    set({
+      activeView,
+      tripFilter: filters?.trip ?? 'ALL',
+      vehicleFilter: filters?.vehicle ?? 'ALL'
+    }),
 
-  openTripDrawer: (tripId, tab = 'route') =>
-    set({ selectedTripId: tripId, selectedTripTab: tab }),
+  openTripDrawer: (tripId, tab = 'route') => set({ selectedTripId: tripId, selectedTripTab: tab }),
 
   closeTripDrawer: () => set({ selectedTripId: null }),
 
@@ -115,9 +123,7 @@ export const useOpsStore = create<OpsState>((set) => ({
       const exists = state.issueAlerts.some((item) => item.id === issue.id);
       if (!exists) return state;
       return {
-        issueAlerts: state.issueAlerts.map((item) =>
-          item.id === issue.id ? issue : item
-        )
+        issueAlerts: state.issueAlerts.map((item) => (item.id === issue.id ? issue : item))
       };
     }),
 
@@ -128,8 +134,7 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   clearIssueAlerts: () => set({ issueAlerts: [] }),
 
-  setGeofences: (geofences) =>
-    set({ geofences: Array.isArray(geofences) ? geofences : [] }),
+  setGeofences: (geofences) => set({ geofences: Array.isArray(geofences) ? geofences : [] }),
 
   upsertGeofence: (geofence) =>
     set((state) => {
@@ -163,6 +168,7 @@ export const useOpsStore = create<OpsState>((set) => ({
 
   setDrawingGeofenceMode: (drawingGeofenceMode) => set({ drawingGeofenceMode }),
 
+  clearMapFocus: () => set({ mapFocusTarget: null }),
   focusMapOn: (latitude, longitude, label, zoom = 12.5) =>
     set({
       mapFocusTarget: {
@@ -197,6 +203,8 @@ export const useOpsStore = create<OpsState>((set) => ({
       wsRetryCount: 0,
       lastEventAt: null,
       activeView: 'overview',
+      tripFilter: 'ALL',
+      vehicleFilter: 'ALL',
       selectedTripId: null,
       selectedTripTab: 'route',
       issueAlerts: [],

@@ -49,7 +49,7 @@ export function ensure3DBuildingsLayer(map: maplibregl.Map): void {
         type: 'fill-extrusion',
         minzoom: 13.5,
         paint: {
-          'fill-extrusion-color': '#d7e2dd',
+          'fill-extrusion-color': '#dcdad6',
           'fill-extrusion-height': [
             'interpolate',
             ['linear'],

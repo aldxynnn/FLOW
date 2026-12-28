@@ -18,7 +18,7 @@ const LAYER_ID = 'trip-route-line-layer';
 function RoutePlaybackFallback2D({
   points,
   currentIndex,
-  reason
+
 }: {
   points: TripLocationResponse[];
   currentIndex: number;
@@ -52,16 +52,16 @@ function RoutePlaybackFallback2D({
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
         <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
           <Info className="h-3.5 w-3.5 text-slate-500" />
-          2D Route Trajectory — WebGL unavailable
+          Recorded route
         </span>
         <span
-          title={reason}
+          title="Showing the route without street details"
           className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"
         >
-          Fallback Mode
+          Map unavailable
         </span>
       </div>
-      <div className="flex flex-1 items-center justify-center bg-[#F4F7F5] p-3">
+      <div className="flex flex-1 items-center justify-center bg-flow-bg p-3">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
           <g stroke="#CBD5E1" strokeWidth="0.35" strokeDasharray="1.5 1.5">
             <line x1="25" y1="0" x2="25" y2="100" />
@@ -74,14 +74,14 @@ function RoutePlaybackFallback2D({
           {projected.length > 1 && (
             <polyline
               fill="none"
-              stroke="#0b7a55"
+              stroke="#b73904"
               strokeWidth="1.4"
               strokeLinecap="round"
               strokeLinejoin="round"
               points={polylinePoints}
             />
           )}
-          {start && <circle cx={start.x} cy={start.y} r="2.2" fill="#0b7a55" stroke="#fff" strokeWidth="0.6" />}
+          {start && <circle cx={start.x} cy={start.y} r="2.2" fill="#b73904" stroke="#fff" strokeWidth="0.6" />}
           {end && projected.length > 1 && (
             <circle cx={end.x} cy={end.y} r="2.2" fill="#0f172a" stroke="#fff" strokeWidth="0.6" />
           )}
@@ -230,7 +230,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
           'line-cap': 'round'
         },
         paint: {
-          'line-color': '#0b7a55',
+          'line-color': '#b73904',
           'line-width': 4,
           'line-opacity': 0.85
         }
@@ -242,7 +242,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
 
     if (first) {
       if (!startMarkerRef.current) {
-        startMarkerRef.current = new maplibregl.Marker({ color: '#0b7a55' })
+        startMarkerRef.current = new maplibregl.Marker({ color: '#b73904' })
           .setLngLat(first)
           .addTo(map);
       } else {
@@ -252,7 +252,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
 
     if (last && coords.length > 1) {
       if (!endMarkerRef.current) {
-        endMarkerRef.current = new maplibregl.Marker({ color: '#112f25' })
+        endMarkerRef.current = new maplibregl.Marker({ color: '#191b1e' })
           .setLngLat(last)
           .addTo(map);
       } else {
@@ -366,7 +366,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
                 }
                 setIsPlaying((p) => !p);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-flow-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-green-dark"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-flow-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-signal-dark"
             >
               {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               {isPlaying ? 'Pause' : 'Play'}
@@ -393,7 +393,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
                 onClick={() => setSpeed(s)}
                 className={`rounded px-2 py-1 text-xs font-medium ${
                   speed === s
-                    ? 'bg-flow-green-soft text-flow-green-dark'
+                    ? 'bg-flow-signal-soft text-flow-signal-dark'
                     : 'text-flow-muted hover:bg-flow-surface'
                 }`}
               >
@@ -413,7 +413,7 @@ function RoutePlaybackMapInner({ route }: RoutePlaybackMapProps) {
             setCurrentIndex(Number(e.target.value));
           }}
           aria-label="Route playback timeline"
-          className="mt-3 w-full accent-flow-green"
+          className="mt-3 w-full accent-flow-signal"
         />
 
         {activePoint && (

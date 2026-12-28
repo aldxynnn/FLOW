@@ -106,7 +106,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
                     [issue.id]: e.target.value
                   }))
                 }
-                className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-1.5 text-xs focus:border-flow-green focus:outline-none"
+                className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-1.5 text-xs focus:border-flow-signal focus:outline-none"
               />
               <div className="flex items-center gap-2">
                 {issue.status === 'OPEN' && (
@@ -135,7 +135,7 @@ export function TripIssuesPanel({ tripId }: TripIssuesPanelProps) {
                       resolutionNote: notesByIssue[issue.id]
                     })
                   }
-                  className="rounded-lg bg-flow-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-green-dark"
+                  className="rounded-lg bg-flow-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-signal-dark"
                 >
                   Mark Resolved
                 </button>

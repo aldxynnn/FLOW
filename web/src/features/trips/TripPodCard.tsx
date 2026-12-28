@@ -121,7 +121,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
     <div className="space-y-4">
       <div className="rounded-xl border border-flow-border bg-flow-surface p-4">
         <div className="flex items-center gap-2 text-sm font-bold text-flow-ink">
-          <PackageCheck className="h-4 w-4 text-flow-green" />
+          <PackageCheck className="h-4 w-4 text-flow-signal" />
           Delivery Confirmed
         </div>
 
@@ -129,7 +129,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
           <div>
             <dt className="text-flow-muted">Recipient</dt>
             <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-flow-ink">
-              <UserCheck className="h-3.5 w-3.5 text-flow-green" />
+              <UserCheck className="h-3.5 w-3.5 text-flow-signal" />
               {pod.recipientName}
             </dd>
           </div>
@@ -143,7 +143,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
             <div>
               <dt className="text-flow-muted">POD Coordinates</dt>
               <dd className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-medium text-flow-ink tabular-nums">
-                <MapPin className="h-3.5 w-3.5 text-flow-green" />
+                <MapPin className="h-3.5 w-3.5 text-flow-signal" />
                 {pod.latitude.toFixed(5)}, {pod.longitude.toFixed(5)}
               </dd>
             </div>
@@ -167,7 +167,7 @@ export function TripPodCard({ tripId }: TripPodCardProps) {
         <div className="space-y-2 rounded-xl border border-flow-border bg-white p-3">
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1.5 font-semibold text-flow-ink">
-              <Camera className="h-3.5 w-3.5 text-flow-green" />
+              <Camera className="h-3.5 w-3.5 text-flow-signal" />
               POD Photo
             </span>
             <span className="text-flow-muted tabular-nums">

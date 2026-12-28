@@ -87,7 +87,7 @@ describe('PostGIS geofences management', () => {
       expect(useOpsStore.getState().geofences[0]?.active).toBe(false);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Draw New Polygon on Map/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Draw a zone on the map/i }));
     expect(useOpsStore.getState().drawingGeofenceMode).toBe(true);
     expect(useOpsStore.getState().geofenceDrawerOpen).toBe(false);
   });

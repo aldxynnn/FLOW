@@ -1,3 +1,5 @@
+import { isTrackingTokenUsable } from '../../lib/tracking';
+import { trackingUrl } from '../../demo/mode';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Plus, Search } from 'lucide-react';
@@ -8,7 +10,7 @@ import type { TripResponse, TripStatus } from '../../api/types';
 import { listVehicles } from '../../api/vehicles';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
-import { formatTimestamp } from '../../lib/format';
+import { DispatchTime, StatusSwitch, Waypoints } from '../../components/common/Manifest';
 import { canCreateTrip, canDispatch } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
@@ -21,7 +23,8 @@ export function TripsPage() {
   const addToast = useOpsStore((s) => s.addToast);
   const queryClient = useQueryClient();
 
-  const [statusFilter, setStatusFilter] = useState<'ALL' | TripStatus>('ALL');
+  const initialStatus = useOpsStore((s) => s.tripFilter);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | TripStatus>(initialStatus);
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -54,8 +57,7 @@ export function TripsPage() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason?: string }) =>
-      cancelTrip(id, { reason }),
+    mutationFn: ({ id, reason }: { id: number; reason?: string }) => cancelTrip(id, { reason }),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ['trips'] });
       void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
@@ -66,8 +68,7 @@ export function TripsPage() {
   });
 
   const trips = tripsQuery.data ?? [];
-  const filtered = trips.filter((t) => {
-    if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
+  const matches = trips.filter((t) => {
     if (!search.trim()) return true;
     const q = search.trim().toLowerCase();
     return (
@@ -79,18 +80,20 @@ export function TripsPage() {
     );
   });
 
+  const filtered = matches.filter((t) => statusFilter === 'ALL' || t.status === statusFilter);
+  const [cancelTarget, setCancelTarget] = useState<TripResponse | null>(null);
   const drivers = driversQuery.data ?? [];
 
   const handleOpenCustomerView = async (trip: TripResponse) => {
     try {
-      let token = trip.trackingToken;
+      let token = isTrackingTokenUsable(trip) ? trip.trackingToken : null;
       if (!token) {
         const updated = await issueTripTrackingToken(trip.id);
         token = updated.trackingToken;
         void queryClient.invalidateQueries({ queryKey: ['trips'] });
       }
       if (token) {
-        window.open(`/track/${encodeURIComponent(token)}`, '_blank', 'noopener,noreferrer');
+        window.open(trackingUrl(token), '_blank', 'noopener,noreferrer');
       }
     } catch (err) {
       addToast(
@@ -102,44 +105,31 @@ export function TripsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-flow-muted" />
-            <input
-              type="text"
-              placeholder="Search code, driver, plate..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="rounded-xl border border-flow-border bg-white py-2 pl-9 pr-3 text-xs text-flow-ink focus:border-flow-green focus:outline-none"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-1 rounded-xl border border-flow-border bg-white p-1">
-            {(['ALL', 'IN_PROGRESS', 'ASSIGNED', 'COMPLETED', 'CANCELLED'] as const).map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    statusFilter === st
-                      ? 'bg-flow-green-soft text-flow-green-dark'
-                      : 'text-flow-muted hover:text-flow-ink'
-                  }`}
-                >
-                  {st.replace('_', ' ')}
-                </button>
-              )
-            )}
-          </div>
-        </div>
-
+      <div className="manifest-tools">
+        <StatusSwitch
+          options={['ALL', 'IN_PROGRESS', 'ASSIGNED', 'COMPLETED', 'CANCELLED'] as const}
+          items={matches}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          label={(st) =>
+            st === 'IN_PROGRESS' ? 'Active' : st.charAt(0) + st.slice(1).toLowerCase()
+          }
+        />
+        <label className="manifest-search">
+          <Search size={17} />
+          <input
+            type="search"
+            aria-label="Filter trips"
+            placeholder="Code, route, driver or plate"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
         {canCreateTrip(user?.role) && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-flow-green-dark"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-signal px-3.5 py-2 text-xs font-semibold text-white hover:bg-flow-signal-dark"
           >
             <Plus className="h-4 w-4" />
             New Trip
@@ -148,7 +138,7 @@ export function TripsPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="fleet-table trip-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
@@ -164,30 +154,68 @@ export function TripsPage() {
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-flow-muted">
-                    No trips match the current filter.
+                    {tripsQuery.isLoading
+                      ? 'Loading trips…'
+                      : tripsQuery.isError
+                        ? 'Unable to load trips.'
+                        : trips.length === 0
+                          ? 'No trips yet.'
+                          : 'No trips match these filters.'}
+                    {tripsQuery.isError ? (
+                      <button
+                        onClick={() => void tripsQuery.refetch()}
+                        className="ml-2 font-bold text-flow-signal"
+                      >
+                        Retry
+                      </button>
+                    ) : (
+                      trips.length > 0 && (
+                        <button
+                          className="ml-2 font-bold text-flow-signal"
+                          onClick={() => {
+                            setStatusFilter('ALL');
+                            setSearch('');
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      )
+                    )}
                   </td>
                 </tr>
               ) : (
                 filtered.map((trip) => (
                   <tr key={trip.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">{trip.code}</td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
-                      {trip.origin} → {trip.destination}
+                    <td data-label="Trip" className="px-4 py-3 font-mono font-bold text-flow-ink">
+                      <button
+                        className="hover:underline"
+                        onClick={() => openTripDrawer(trip.id, 'route')}
+                      >
+                        {trip.code}
+                      </button>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Route" className="px-4 py-3 text-flow-ink-soft">
+                      <Waypoints {...trip} />
+                    </td>
+                    <td data-label="Driver & Vehicle" className="px-4 py-3">
                       <div className="font-semibold text-flow-ink">{trip.driverUsername}</div>
                       <div className="text-[11px] text-flow-muted">{trip.vehiclePlate}</div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status & GPS" className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TripStatusBadge status={trip.status} />
                         <GpsSignalBadge trip={trip} nowMs={nowMs} />
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
-                      {formatTimestamp(trip.lastLocationAt ?? trip.completedAt ?? trip.startedAt)}
+                    <td
+                      data-label="Updated"
+                      className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums"
+                    >
+                      <DispatchTime
+                        value={trip.completedAt ?? trip.lastLocationAt ?? trip.startedAt}
+                      />
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Actions" className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         <button
                           type="button"
@@ -200,10 +228,10 @@ export function TripsPage() {
                         <button
                           type="button"
                           onClick={() => void handleOpenCustomerView(trip)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1 font-semibold text-flow-green-dark hover:border-flow-green"
+                          className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1 font-semibold text-flow-signal-dark hover:border-flow-signal"
                         >
                           <ExternalLink className="h-3 w-3" />
-                          Open Customer View
+                          Customer view
                         </button>
 
                         {canDispatch(user?.role) && trip.status === 'ASSIGNED' && (
@@ -229,12 +257,7 @@ export function TripsPage() {
                             </select>
                             <button
                               type="button"
-                              onClick={() =>
-                                cancelMutation.mutate({
-                                  id: trip.id,
-                                  reason: 'Cancelled from Web Console'
-                                })
-                              }
+                              onClick={() => setCancelTarget(trip)}
                               className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-100"
                             >
                               Cancel
@@ -251,13 +274,48 @@ export function TripsPage() {
         </div>
       </div>
 
-      <CreateTripModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        vehicles={vehiclesQuery.data ?? []}
-        drivers={drivers}
-      />
+      {createOpen && (
+        <CreateTripModal
+          onClose={() => setCreateOpen(false)}
+          vehicles={vehiclesQuery.data ?? []}
+          drivers={drivers}
+        />
+      )}
 
+      {cancelTarget && (
+        <dialog
+          className="quick-results p-6"
+          aria-label="Cancel trip"
+          ref={(dialog) => {
+            if (dialog && !dialog.open) dialog.showModal();
+          }}
+          onClose={() => setCancelTarget(null)}
+        >
+          <h2>Cancel {cancelTarget.code}?</h2>
+          <Waypoints {...cancelTarget} />
+          <p className="text-sm text-flow-muted">
+            This removes the assignment for {cancelTarget.driverUsername}. You can’t undo this
+            action.
+          </p>
+          <div className="mt-6 flex justify-end gap-3 text-sm font-bold">
+            <button className="p-3" onClick={() => setCancelTarget(null)}>
+              Keep trip
+            </button>
+            <button
+              className="rounded-xl bg-flow-danger p-3 text-white"
+              onClick={() => {
+                cancelMutation.mutate({
+                  id: cancelTarget.id,
+                  reason: 'Cancelled from Web Console'
+                });
+                setCancelTarget(null);
+              }}
+            >
+              Cancel trip
+            </button>
+          </div>
+        </dialog>
+      )}
       <TripDetailDrawer />
     </div>
   );

@@ -28,13 +28,14 @@ import com.aldxynnn.flow.core.media.CompressedPhoto
 import com.aldxynnn.flow.core.network.TripPod
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccent
+import com.aldxynnn.flow.ui.FlowNight
+import com.aldxynnn.flow.ui.FlowAccentDark
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowRed
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftOrange
 
 @Composable
 internal fun ProofOfDeliveryCard(
@@ -59,23 +60,23 @@ internal fun ProofOfDeliveryCard(
                 Icon(
                     imageVector = if (pod != null) Icons.Outlined.Verified else Icons.Outlined.CheckCircle,
                     contentDescription = null,
-                    tint = FlowGreenDark,
+                    tint = FlowAccentDark,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "PROOF OF DELIVERY",
-                    color = FlowGreenDark,
+                    color = FlowAccentDark,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (pod != null) {
-                    Surface(color = SoftGreen, shape = RoundedCornerShape(50)) {
+                    Surface(color = SoftOrange, shape = RoundedCornerShape(50)) {
                         Text(
                             text = "SUBMITTED",
-                            color = FlowGreenDark,
+                            color = FlowAccentDark,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -103,11 +104,12 @@ internal fun ProofOfDeliveryCard(
                 TripDetailInfoDivider()
                 TripDetailInfoLine(
                     label = "Submitted",
-                    value = pod.submittedAt.take(19).replace('T', ' ')
+                    value = localTripTime(pod.submittedAt)
                 )
             } else {
+                WaybillIllustration(parcel = true)
                 Text(
-                    text = "No Proof of Delivery submitted for this trip yet.",
+                    text = "Enter the recipient’s name at handover. You can attach a photo or add a note.",
                     color = Muted,
                     fontSize = 13.sp
                 )
@@ -120,11 +122,11 @@ internal fun ProofOfDeliveryCard(
                         .fillMaxWidth()
                         .height(46.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, FlowGreen)
+                    border = BorderStroke(1.dp, FlowAccent)
                 ) {
                     Text(
-                        text = if (pod == null) "Upload Proof of Delivery" else "Update Proof of Delivery",
-                        color = FlowGreenDark,
+                        text = if (pod == null) "Record delivery" else "Update delivery",
+                        color = FlowAccentDark,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -150,6 +152,7 @@ internal fun PodSubmissionBottomSheet(
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         containerColor = FlowSurface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -163,13 +166,13 @@ internal fun PodSubmissionBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Proof of Delivery (POD)",
+                text = "Proof of delivery",
                 color = FlowInk,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Include the recipient name, handover notes, and an automatically compressed delivery photo.",
+                text = "Enter the recipient’s name. Notes and a photo are optional.",
                 color = Muted,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
@@ -208,7 +211,7 @@ internal fun PodSubmissionBottomSheet(
                         imageVector = Icons.Outlined.CameraAlt,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = FlowGreenDark
+                        tint = FlowAccentDark
                     )
                     Spacer(Modifier.width(6.dp))
                     Text("Camera", color = FlowInk, fontSize = 13.sp)
@@ -224,7 +227,7 @@ internal fun PodSubmissionBottomSheet(
                         imageVector = Icons.Outlined.PhotoLibrary,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = FlowGreenDark
+                        tint = FlowAccentDark
                     )
                     Spacer(Modifier.width(6.dp))
                     Text("Gallery", color = FlowInk, fontSize = 13.sp)
@@ -285,12 +288,12 @@ internal fun PodSubmissionBottomSheet(
                     .height(50.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
+                    containerColor = FlowNight,
                     contentColor = Color.White
                 )
             ) {
                 Text(
-                    text = if (podSubmitting) "Submitting POD…" else "Submit Proof of Delivery",
+                    text = if (podSubmitting) "Submitting…" else "Submit proof of delivery",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )

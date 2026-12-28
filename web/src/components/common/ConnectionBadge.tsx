@@ -13,13 +13,13 @@ export function ConnectionBadge({
   onReconnect
 }: ConnectionBadgeProps) {
   const styles: Record<WsConnectionStatus, string> = {
-    online: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    online: 'border-sky-200 bg-sky-50 text-sky-800',
     reconnecting: 'border-amber-200 bg-amber-50 text-amber-800',
     offline: 'border-red-200 bg-red-50 text-red-800'
   };
 
   const dotStyles: Record<WsConnectionStatus, string> = {
-    online: 'bg-emerald-500 animate-pulse',
+    online: 'bg-sky-600 animate-pulse',
     reconnecting: 'bg-amber-500 animate-pulse',
     offline: 'bg-red-500'
   };
@@ -42,7 +42,7 @@ export function ConnectionBadge({
         <button
           type="button"
           onClick={onReconnect}
-          title="Reconnect WebSocket"
+          title="Reconnect to live updates"
           className="ml-0.5 rounded-full p-0.5 hover:bg-black/5"
         >
           <RefreshCw className="h-3 w-3" />

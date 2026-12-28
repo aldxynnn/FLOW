@@ -1,7 +1,13 @@
-import type { ReactNode } from 'react';
+import { ThemeToggle } from '../common/ThemeToggle';
+import { Wordmark } from '../common/Wordmark';
+import { QuickFind } from './QuickFind';
+import { demoMode } from '../../demo/mode';
+import './workspace.css';
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
-  Activity,
   Bell,
+  Ellipsis,
+  X,
   ClipboardList,
   FileBarChart2,
   LayoutDashboard,
@@ -13,12 +19,7 @@ import {
   Users
 } from 'lucide-react';
 import { logout } from '../../api/auth';
-import {
-  canManageUsers,
-  canViewAuditLogs,
-  canViewReports,
-  canViewVehicles
-} from '../../lib/rbac';
+import { canManageUsers, canViewAuditLogs, canViewReports, canViewVehicles } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { type NavView, useOpsStore } from '../../stores/opsStore';
 import { ConnectionBadge } from '../common/ConnectionBadge';
@@ -30,11 +31,7 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-export function AppShell({
-  onRefreshAll,
-  onReconnectWs,
-  children
-}: AppShellProps) {
+export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProps) {
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const clearSession = useAuthStore((s) => s.clearSession);
@@ -93,11 +90,22 @@ export function AppShell({
     }
   ];
 
+  const moreDialog = useRef<HTMLDialogElement>(null);
+  const visibleNav = navItems.filter((item) => item.visible);
+  const extraNav = visibleNav.length > 5 ? visibleNav.slice(4) : [];
   const activeNavLabel =
-    navItems.find((item) => item.id === activeView)?.label ??
-    activeView.replace('-', ' ');
+    navItems.find((item) => item.id === activeView)?.label ?? activeView.replace('-', ' ');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    moreDialog.current?.close();
+  }, [activeView]);
 
   const handleLogout = async () => {
+    if (demoMode) {
+      window.location.assign('/');
+      return;
+    }
     try {
       await logout({ refreshToken: refreshToken ?? undefined });
     } catch {
@@ -109,82 +117,116 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-flow-bg md:grid md:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="flex flex-col border-b border-flow-border bg-white px-4 py-5 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-3">
-            <img
-              src="/assets/flow_logo.png"
-              alt="FLOW"
-              className="h-9 w-9 rounded-xl object-contain"
-            />
-            <div>
-              <div className="text-sm font-bold tracking-wider text-flow-ink">FLOW</div>
-              <div className="text-[11px] text-flow-muted">Fleet &amp; Operations</div>
-            </div>
-          </div>
+    <div className="ops">
+      <div className="ops-top">
+        <div className="ops-bar">
           <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-red-50 hover:text-flow-danger md:hidden"
+            aria-label="FLOW overview"
+            className="ops-logo"
+            onClick={() => setActiveView('overview')}
           >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign out</span>
+            <Wordmark />
           </button>
-        </div>
-
-        <nav className="mt-6 flex flex-wrap gap-1 md:flex-col">
-          {navItems
-            .filter((item) => item.visible)
-            .map((item) => {
-              const active = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveView(item.id)}
-                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                    active
-                      ? 'bg-flow-green-soft text-flow-green-dark'
-                      : 'text-flow-muted hover:bg-flow-surface hover:text-flow-ink'
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-        </nav>
-
-        <div className="mt-auto hidden pt-4 md:block">
-          <div className="rounded-xl border border-flow-border-soft bg-flow-surface p-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-flow-ink">{user?.username}</span>
-              <span className="rounded bg-flow-green-soft px-1.5 py-0.5 text-[10px] font-bold text-flow-green-dark">
-                {user?.role}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-red-50 hover:text-flow-danger"
+          <nav aria-label="Workspace">
+            {visibleNav.map((item) => (
+              <button
+                key={item.id}
+                className={extraNav.includes(item) ? 'ops-secondary' : undefined}
+                onClick={() => setActiveView(item.id)}
+                aria-current={activeView === item.id ? 'page' : undefined}
+              >
+                {item.icon} {item.label}
+              </button>
+            ))}
+            {extraNav.length > 0 && (
+              <button
+                type="button"
+                className="ops-more"
+                aria-haspopup="dialog"
+                aria-current={extraNav.some((item) => item.id === activeView) ? 'page' : undefined}
+                onClick={() => moreDialog.current?.showModal()}
+              >
+                <Ellipsis /> More
+              </button>
+            )}
+          </nav>
+          {extraNav.length > 0 && (
+            <dialog
+              className="quick-results ops-more-dialog"
+              aria-label="More options"
+              ref={moreDialog}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) moreDialog.current?.close();
+              }}
             >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign out
+              <div className="p-4">
+                <div className="flex items-center justify-between pl-3">
+                  <h2 className="font-bold">More</h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    className="p-3"
+                    onClick={() => moreDialog.current?.close()}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                {extraNav.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-xl p-3 text-sm font-semibold hover:bg-flow-surface"
+                    aria-current={activeView === item.id ? 'page' : undefined}
+                    onClick={() => {
+                      moreDialog.current?.close();
+                      setActiveView(item.id);
+                    }}
+                  >
+                    {item.icon} {item.label}
+                  </button>
+                ))}
+              </div>
+            </dialog>
+          )}
+          <div className="ops-account">
+            <ThemeToggle />
+            <button
+              onClick={() => setActiveView('profile')}
+              aria-label="Account details"
+              className="flex items-center gap-2 text-left"
+            >
+              <span className="avatar">{user?.username.slice(0, 2).toUpperCase()}</span>
+              <span className="ops-identity">
+                <span className="truncate">{user?.username}</span>
+                <small>{user?.role.replace('_', ' ')}</small>
+              </span>
+            </button>
+            <button
+              onClick={handleLogout}
+              className="ops-exit"
+              title={demoMode ? 'Exit demo' : 'Sign out'}
+            >
+              <LogOut size={17} />
+              <span className="sr-only">{demoMode ? 'Exit demo' : 'Sign out'}</span>
             </button>
           </div>
         </div>
-      </aside>
-
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-flow-border bg-white/95 px-5 py-3 backdrop-blur">
-          <div className="flex items-center gap-2 text-sm font-semibold text-flow-ink">
-            <Activity className="h-4 w-4 text-flow-green" />
-            <span>{activeNavLabel}</span>
+      </div>
+      <div className="min-w-0">
+        <header className="ops-header">
+          <div>
+            <p className="dispatch-date">
+              {new Date().toLocaleDateString('en-GB', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+              })}
+            </p>
+            <h1>{activeNavLabel}</h1>
           </div>
-
           <div className="flex flex-wrap items-center gap-2">
+            <QuickFind />
             {issueAlerts.length > 0 && (
               <button
                 type="button"
@@ -202,16 +244,21 @@ export function AppShell({
               </button>
             )}
 
-            <ConnectionBadge
-              status={wsStatus}
-              retryCount={wsRetryCount}
-              onReconnect={onReconnectWs}
-            />
+            {demoMode ? (
+              <span className="demo-flag">Sample data</span>
+            ) : (
+              <ConnectionBadge
+                status={wsStatus}
+                retryCount={wsRetryCount}
+                onReconnect={onReconnectWs}
+              />
+            )}
 
             <button
               type="button"
               onClick={onRefreshAll}
               title="Refresh operational data"
+              aria-label="Refresh operational data"
               className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-3 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-flow-surface"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -220,7 +267,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 space-y-5 p-5">
+        <main className="ops-content space-y-5">
           <IssueAlertBanner
             alerts={issueAlerts}
             onInspect={(tripId) => {
@@ -229,7 +276,9 @@ export function AppShell({
             }}
             onDismiss={dismissIssueAlert}
           />
-          {children}
+          <div key={activeView} className="ops-page">
+            {children}
+          </div>
         </main>
       </div>
     </div>

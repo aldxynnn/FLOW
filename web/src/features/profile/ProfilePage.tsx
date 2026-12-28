@@ -1,4 +1,5 @@
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { demoMode } from '../../demo/mode';
+import { LogOut, ShieldCheck, ArrowRight } from 'lucide-react';
 import { logout } from '../../api/auth';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
@@ -24,40 +25,48 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="max-w-lg rounded-2xl border border-flow-border bg-white p-6 shadow-xs">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-flow-green-soft text-flow-green-dark">
-          <ShieldCheck className="h-6 w-6" />
-        </div>
-        <div>
-          <h2 className="text-base font-bold text-flow-ink">{user?.username}</h2>
-          <p className="text-xs font-semibold text-flow-green">{user?.role}</p>
-        </div>
+    <section className="profile-layout">
+      <div className="profile-pass">
+        <p className="waybill-stripe">Flow · {user?.role.replace('_', ' ')}</p>
+        <h2>{user?.username}</h2>
+        <p>{demoMode ? 'Sample workspace' : 'Fleet workspace'}</p>
       </div>
+      <div className="rounded-2xl border border-flow-border bg-white p-6">
+        <h2 className="flex items-center gap-2">
+          <ShieldCheck size={19} />
+          {demoMode ? 'Dispatcher demo' : 'Signed in on this device'}
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-flow-muted">
+          {demoMode
+            ? 'This workspace uses sample trips. Your changes stay in this tab and reset when you reload.'
+            : 'If you share this device, sign out when your shift ends. You can also sign out on every device linked to this account.'}
+        </p>
+        {demoMode ? (
+          <a className="signal-button mt-6" href="/login">
+            Sign in to FLOW <ArrowRight size={16} />
+          </a>
+        ) : (
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleLogout(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-flow-border bg-white px-4 py-2 text-xs font-semibold text-flow-ink hover:bg-flow-surface"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out this device
+            </button>
 
-      <p className="mt-4 text-xs text-flow-muted">
-        Your session uses short-lived JWT access tokens with automatic refresh token rotation.
-      </p>
-
-      <div className="mt-6 flex flex-wrap gap-2.5">
-        <button
-          type="button"
-          onClick={() => void handleLogout(false)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-flow-border bg-white px-4 py-2 text-xs font-semibold text-flow-ink hover:bg-flow-surface"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out this device
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void handleLogout(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out all devices
-        </button>
+            <button
+              type="button"
+              onClick={() => void handleLogout(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out all devices
+            </button>
+          </div>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

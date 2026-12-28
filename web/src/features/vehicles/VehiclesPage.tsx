@@ -1,14 +1,10 @@
 import { type FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Wrench } from 'lucide-react';
-import {
-  createVehicle,
-  listVehicles,
-  updateVehicleStatus
-} from '../../api/vehicles';
+import { Plus, Wrench, Search, Truck } from 'lucide-react';
+import { createVehicle, listVehicles, updateVehicleStatus } from '../../api/vehicles';
 import type { VehicleResponse, VehicleStatus } from '../../api/types';
 import { VehicleStatusBadge } from '../../components/common/StatusBadge';
-import { formatTimestamp } from '../../lib/format';
+import { DispatchTime, StatusSwitch } from '../../components/common/Manifest';
 import { canManageVehicles, VEHICLE_STATUS_LABELS } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
@@ -19,7 +15,8 @@ export function VehiclesPage() {
   const queryClient = useQueryClient();
   const addToast = useOpsStore((s) => s.addToast);
 
-  const [statusFilter, setStatusFilter] = useState<'ALL' | VehicleStatus>('ALL');
+  const initialStatus = useOpsStore((s) => s.vehicleFilter);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | VehicleStatus>(initialStatus);
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleResponse | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
@@ -51,13 +48,22 @@ export function VehiclesPage() {
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
-      addToast(`${updated.plateNumber} status → ${VEHICLE_STATUS_LABELS[updated.status]}`, 'success');
+      addToast(
+        `${updated.plateNumber} status → ${VEHICLE_STATUS_LABELS[updated.status]}`,
+        'success'
+      );
     },
     onError: (err: Error) => addToast(err.message || 'Failed to update vehicle status', 'error')
   });
 
   const vehicles = vehiclesQuery.data ?? [];
-  const filtered = vehicles.filter((v) =>
+  const [search, setSearch] = useState('');
+  const matches = vehicles.filter((v) =>
+    [v.plateNumber, v.model, v.type].some((text) =>
+      text.toLowerCase().includes(search.trim().toLowerCase())
+    )
+  );
+  const filtered = matches.filter((v) =>
     statusFilter === 'ALL' ? true : v.status === statusFilter
   );
 
@@ -74,29 +80,29 @@ export function VehiclesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-flow-border bg-white p-1">
-          {(['ALL', 'AVAILABLE', 'ON_TRIP', 'MAINTENANCE'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                statusFilter === st
-                  ? 'bg-flow-green-soft text-flow-green-dark'
-                  : 'text-flow-muted hover:text-flow-ink'
-              }`}
-            >
-              {st === 'ALL' ? 'ALL' : VEHICLE_STATUS_LABELS[st]}
-            </button>
-          ))}
-        </div>
-
+      <div className="manifest-tools">
+        <StatusSwitch
+          options={['ALL', 'AVAILABLE', 'ON_TRIP', 'MAINTENANCE'] as const}
+          items={matches}
+          value={statusFilter}
+          label={(st) => (st === 'ALL' ? 'All' : VEHICLE_STATUS_LABELS[st])}
+          onChange={setStatusFilter}
+        />
+        <label className="manifest-search">
+          <Search size={17} />
+          <input
+            type="search"
+            aria-label="Filter vehicles"
+            placeholder="Plate, model or type"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
         {editable && (
           <button
             type="button"
             onClick={() => setShowCreate((s) => !s)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-flow-green-dark"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-flow-signal px-3.5 py-2 text-xs font-semibold text-white hover:bg-flow-signal-dark"
           >
             <Plus className="h-4 w-4" />
             Add Vehicle
@@ -136,7 +142,7 @@ export function VehiclesPage() {
           <button
             type="submit"
             disabled={createMutation.isPending}
-            className="rounded-xl bg-flow-green px-4 py-2 font-semibold text-white hover:bg-flow-green-dark"
+            className="rounded-xl bg-flow-signal px-4 py-2 font-semibold text-white hover:bg-flow-signal-dark"
           >
             {createMutation.isPending ? 'Saving...' : 'Save Vehicle'}
           </button>
@@ -164,7 +170,7 @@ export function VehiclesPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="fleet-table vehicle-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
@@ -192,28 +198,49 @@ export function VehiclesPage() {
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-flow-muted">
-                    No vehicles found.
+                    No vehicles found.{' '}
+                    {vehicles.length > 0 && (
+                      <button
+                        className="font-bold text-flow-signal"
+                        onClick={() => {
+                          setSearch('');
+                          setStatusFilter('ALL');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
                 filtered.map((vehicle) => (
                   <tr key={vehicle.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">
-                      {vehicle.plateNumber}
+                    <td data-label="Plate" className="px-4 py-3 font-bold text-flow-ink">
+                      <span className="plate">
+                        <Truck size={17} />
+                        {vehicle.plateNumber}
+                      </span>
                     </td>
-                    <td className="px-4 py-3 text-flow-ink-soft">
-                      {vehicle.model} • {vehicle.type}
+                    <td data-label="Model & Type" className="px-4 py-3 text-flow-ink-soft">
+                      <b>{vehicle.model}</b>
+                      <span className="block text-[11px] text-flow-muted">{vehicle.type}</span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <VehicleStatusBadge status={vehicle.status} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
-                      {formatTimestamp(vehicle.lastMaintenanceAt)}
+                    <td
+                      data-label="Last Maintenance"
+                      className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums"
+                    >
+                      <DispatchTime value={vehicle.lastMaintenanceAt} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
-                      {formatTimestamp(vehicle.nextMaintenanceAt)}
+                    <td
+                      data-label="Next Scheduled"
+                      className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums"
+                    >
+                      <DispatchTime value={vehicle.nextMaintenanceAt} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Actions" className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         {editable && (
                           <select
@@ -238,7 +265,7 @@ export function VehiclesPage() {
                           onClick={() => setSelectedVehicle(vehicle)}
                           className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-white px-2.5 py-1 font-semibold text-flow-ink hover:bg-flow-surface"
                         >
-                          <Wrench className="h-3.5 w-3.5 text-flow-green" />
+                          <Wrench className="h-3.5 w-3.5 text-flow-signal" />
                           Maintenance
                         </button>
                       </div>
@@ -251,10 +278,7 @@ export function VehiclesPage() {
         </div>
       </div>
 
-      <VehicleMaintenanceModal
-        vehicle={selectedVehicle}
-        onClose={() => setSelectedVehicle(null)}
-      />
+      <VehicleMaintenanceModal vehicle={selectedVehicle} onClose={() => setSelectedVehicle(null)} />
     </div>
   );
 }

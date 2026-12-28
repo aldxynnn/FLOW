@@ -48,14 +48,15 @@ import com.aldxynnn.flow.screens.*
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowAmber
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccent
+import com.aldxynnn.flow.ui.FlowNight
+import com.aldxynnn.flow.ui.FlowSignal
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowRed
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
 import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
+import com.aldxynnn.flow.ui.SoftOrange
 import com.aldxynnn.flow.ui.SoftRed
 import kotlinx.coroutines.delay
 
@@ -265,8 +266,8 @@ private fun FlowNoticeBanner(
         onDismiss()
     }
 
-    val accent = if (isError) FlowRed else FlowGreen
-    val tint = if (isError) SoftRed else SoftGreen
+    val accent = if (isError) FlowRed else FlowAccent
+    val tint = if (isError) SoftRed else SoftOrange
 
     AnimatedVisibility(
         visible = visible,
@@ -424,7 +425,7 @@ private fun FlowShell(
     Scaffold(
         containerColor = FlowBackground,
         bottomBar = {
-            FlowBottomBar(
+            if (currentDestinationRoute?.startsWith("trip/") != true) FlowBottomBar(
                 routes = routes,
                 active = activeRoute,
                 onNavigate = { route ->
@@ -529,6 +530,7 @@ private fun FlowShell(
                     composable("profile") {
                         ProfileScreen(
                             session = session,
+                            pendingOfflineCount = uiState.pendingOfflineCount,
                             onLogout = {
                                 onStopTracking()
                                 vm.logout()
@@ -575,6 +577,7 @@ private fun FlowShell(
                                 issues = issues,
                                 pendingOfflineCount = uiState.pendingOfflineCount,
                                 isTrackingThisTrip = isTrackingThisTrip,
+                                onEnableTracking = { onEnsureTracking(trip.id, trip.code) },
                                 actionLoading = uiState.actionLoading,
                                 podSubmitting = uiState.podSubmitting,
                                 issueSubmitting = uiState.issueSubmitting,
@@ -631,7 +634,7 @@ private fun FlowBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             routes.forEach { (route, label) ->
@@ -662,28 +665,30 @@ private fun FlowBottomItem(
     }
 
     Surface(
-        modifier = modifier.height(58.dp),
+        modifier = modifier.height(66.dp),
         onClick = onClick,
-        color = if (selected) SoftGreen else Color.Transparent,
+        color = Color.Transparent,
         shape = RoundedCornerShape(13.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Top
         ) {
+            Box(Modifier.width(52.dp).height(3.dp).background(if (selected) FlowSignal else Color.Transparent, RoundedCornerShape(4.dp)))
+            Spacer(Modifier.height(9.dp))
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) FlowGreenDark else Muted,
+                tint = if (selected) FlowSignal else Muted,
                 modifier = Modifier.size(21.dp)
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = label,
-                color = if (selected) FlowGreenDark else Muted,
-                fontSize = 10.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                color = if (selected) FlowNight else Muted,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             )
         }
     }

@@ -1,3 +1,4 @@
+import { demoMode } from '../demo/mode';
 import { create } from 'zustand';
 import type { MeResponse } from '../api/types';
 
@@ -30,9 +31,9 @@ export interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
-  accessToken: localStorage.getItem(ACCESS_TOKEN_KEY),
-  refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY),
-  user: readStoredUser(),
+  accessToken: demoMode ? null : localStorage.getItem(ACCESS_TOKEN_KEY),
+  refreshToken: demoMode ? null : localStorage.getItem(REFRESH_TOKEN_KEY),
+  user: demoMode ? { username: 'Demo dispatcher', role: 'DISPATCHER' } : readStoredUser(),
 
   setSession: (accessToken, refreshToken, user) => {
     localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   clearSession: () => {
+    if (demoMode) { window.location.assign('/'); return; }
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(USER_KEY);

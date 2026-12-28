@@ -47,7 +47,7 @@ import com.aldxynnn.flow.BuildConfig
 import com.aldxynnn.flow.core.network.Trip
 import com.aldxynnn.flow.core.network.TripLocation
 import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowGreen
+import com.aldxynnn.flow.ui.FlowAccent
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
@@ -182,18 +182,14 @@ fun TripMapCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "LIVE TRACKING",
-                        color = FlowGreen,
+                        text = if (trip.status == "IN_PROGRESS") "GPS UPDATES" else "ROUTE HISTORY",
+                        color = FlowAccent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp
                     )
                     Text(
-                        text = if (latest != null) {
-                            "GPS route and current vehicle position"
-                        } else {
-                            "Waiting for GPS signal"
-                        },
+                        text = if (trip.status == "IN_PROGRESS") "Last known position" else "Recorded route",
                         color = FlowInk,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
@@ -212,7 +208,7 @@ fun TripMapCard(
                     .orEmpty()
 
                 Text(
-                    text = "${locations.size} points$distanceSuffix",
+                    text = "${locations.size} GPS points$distanceSuffix",
                     color = Muted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -228,7 +224,7 @@ fun TripMapCard(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
                         WebView(viewContext).apply {
-                            setBackgroundColor(AndroidColor.rgb(245, 247, 246))
+                            setBackgroundColor(AndroidColor.rgb(245, 245, 243))
                             setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
                             webChromeClient = object : WebChromeClient() {
