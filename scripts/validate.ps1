@@ -14,6 +14,7 @@ $required = @(
     'scripts\dev.ps1',
     'scripts\dev.sh',
     'android\gradle.properties.example',
+    'android\keystore.properties.example',
     'android\gradlew.bat',
     'android\gradle\wrapper\gradle-wrapper.jar',
     'android\gradle\wrapper\gradle-wrapper.properties',
@@ -86,9 +87,9 @@ Write-Host 'Config, PostGIS, OpenAPI-off, and port 5433 invariant check: OK'
 if (Get-Command git -ErrorAction SilentlyContinue) {
     Push-Location $root
     try {
-        $trackedAndroidProps = git ls-files android/gradle.properties
+        $trackedAndroidProps = git ls-files android/gradle.properties android/keystore.properties android/signing.properties '*.jks' '*.keystore' '*.p12' '*.pfx'
         if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($trackedAndroidProps)) {
-            throw 'android/gradle.properties must not be tracked by Git.'
+            throw "Sensitive Android config or signing files must not be tracked by Git: $trackedAndroidProps"
         }
     }
     finally {
