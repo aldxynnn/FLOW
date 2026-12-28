@@ -1,3 +1,5 @@
+import { useAuthStore } from '../../stores/authStore';
+import { canDispatch } from '../../lib/rbac';
 import { isTrackingTokenUsable } from '../../lib/tracking';
 import { DispatchTime, Waypoints } from '../../components/common/Manifest';
 import { trackingUrl } from '../../demo/mode';
@@ -16,6 +18,7 @@ import { TripPodCard } from './TripPodCard';
 import { Waybill } from './Waybill';
 
 export function TripDetailDrawer() {
+  const dispatchEnabled = useAuthStore((state) => canDispatch(state.user?.role));
   const selectedTripId = useOpsStore((s) => s.selectedTripId);
   const selectedTripTab = useOpsStore((s) => s.selectedTripTab);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
@@ -86,7 +89,7 @@ export function TripDetailDrawer() {
           </div>
 
           <div className="drawer-actions flex items-center gap-2">
-            {trip && (
+            {trip && dispatchEnabled && (
               <button
                 type="button"
                 onClick={async () => {

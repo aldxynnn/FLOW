@@ -43,7 +43,6 @@ export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProp
   const issueAlerts = useOpsStore((s) => s.issueAlerts);
   const dismissIssueAlert = useOpsStore((s) => s.dismissIssueAlert);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
-  const resetOpsState = useOpsStore((s) => s.resetOpsState);
 
   const navItems: { id: NavView; label: string; icon: ReactNode; visible: boolean }[] = [
     {
@@ -112,7 +111,6 @@ export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProp
       // Ignore network errors on logout
     } finally {
       clearSession();
-      resetOpsState();
     }
   };
 

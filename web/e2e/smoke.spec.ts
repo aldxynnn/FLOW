@@ -95,6 +95,8 @@ const MOCK_GEOFENCES = [
 
 async function installMockBackend(page: Page) {
   let wsConnectionCount = 0;
+  let account = { username: 'demo_admin', role: 'ADMIN' };
+  const driverTrip = { ...MOCK_TRIPS[0], code: 'TRP-DRIVER-001', trackingToken: null };
   const unexpectedApiCalls: string[] = [];
 
   await page.routeWebSocket('**/ws/ops**', (ws) => {
@@ -125,21 +127,33 @@ async function installMockBackend(page: Page) {
         body: JSON.stringify(body)
       });
 
+    if (method === 'POST' && path.endsWith('/api/auth/logout')) {
+      return route.fulfill({ status: 204 });
+    }
     if (method === 'POST' && path.endsWith('/api/auth/login')) {
+      if (route.request().postDataJSON().username === 'demo_driver') {
+        account = { username: 'demo_driver', role: 'DRIVER' };
+      }
       return json({
         accessToken: 'e2e-mock-access-token',
         refreshToken: 'e2e-mock-refresh-token',
         tokenType: 'Bearer',
         expiresIn: 900,
-        username: 'demo_admin',
-        role: 'ADMIN'
+        ...account
       });
     }
     if (method === 'GET' && path.endsWith('/api/auth/me')) {
-      return json({ username: 'demo_admin', role: 'ADMIN' });
+      return json(account);
     }
     if (method === 'POST' && path.endsWith('/api/auth/ws-ticket')) {
       return json({ ticket: 'e2e-mock-ws-ticket', expiresIn: 30 });
+    }
+    if (account.role === 'DRIVER') {
+      if (method === 'GET' && path === '/api/trips') return json([driverTrip]);
+      if (method === 'GET' && path === '/api/trips/1') return json(driverTrip);
+      if (method === 'GET' && path === '/api/trips/1/route') return json({ points: [] });
+      unexpectedApiCalls.push(`${method} ${path}`);
+      return json({ message: 'Not available to drivers' }, 403);
     }
     if (method === 'GET' && path.endsWith('/api/dashboard/summary')) {
       return json({
@@ -433,4 +447,37 @@ test('public customer tracking: /track/:token renders sanitized ETA, timeline, P
   }
   expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.join('; ')}`).toEqual([]);
   expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+});
+
+test('a driver signing in after an admin only requests and sees their own trips', async ({
+  page
+}) => {
+  const mock = await installMockBackend(page);
+  const signIn = async (username: string) => {
+    await page.getByLabel('Username').fill(username);
+    await page.getByLabel('Password', { exact: true }).fill('mock-login-only');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  };
+  await page.goto('/login');
+  await signIn('demo_admin');
+  await expect(page.getByText('TRP-DEMO-001').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn('demo_driver');
+  await expect(page.getByRole('heading', { name: 'My trip map' })).toBeVisible();
+  await expect(page.getByText('TRP-DRIVER-001').first()).toBeVisible();
+  await expect(page.getByText('TRP-DEMO-001')).toHaveCount(0);
+  await expect(page.getByText('Available Vehicles')).toHaveCount(0);
+  await expect(page.getByText('Customer view')).toHaveCount(0);
+  const active = page.getByRole('button', { name: /Active Trips/ });
+  await expect(active).toContainText('1');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expectNoHorizontalOverflow(page, 'Driver overview');
+  await active.click();
+  await expect(page.locator('.trip-table')).toContainText('TRP-DRIVER-001');
+  await expect(page.getByText('Customer view')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Inspect' }).click();
+  const details = page.getByRole('dialog', { name: /TRP-DRIVER-001/ });
+  await expect(details).toBeVisible();
+  await expect(details.getByText('Customer view')).toHaveCount(0);
+  expect(mock.getUnexpectedApiCalls()).toEqual([]);
 });

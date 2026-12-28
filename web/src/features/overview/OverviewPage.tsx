@@ -29,6 +29,7 @@ import { formatTimestamp } from '../../lib/format';
 import { canDispatch, canViewVehicles } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
+import { reportSummary } from '../reports/summary';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
 
@@ -120,7 +121,8 @@ export function OverviewPage() {
 
   const summaryQuery = useQuery({
     queryKey: ['dashboard', 'summary'],
-    queryFn: getDashboardSummary
+    queryFn: getDashboardSummary,
+    enabled: dispatchEnabled
   });
 
   const tripsQuery = useQuery({
@@ -129,42 +131,49 @@ export function OverviewPage() {
     queryFn: listTrips
   });
 
-  const summary = summaryQuery.data;
+  const summary = dispatchEnabled ? summaryQuery.data : undefined;
   const trips = Array.isArray(tripsQuery.data) ? tripsQuery.data : [];
   const activeTrips = trips.filter((t) => t && t.status === 'IN_PROGRESS');
   const needsAttention = activeTrips.filter((t) => getGpsSignalStatus(t, nowMs).state !== 'fresh');
   const visibleTrips = issuesOnly ? needsAttention : activeTrips;
-  const hasLoadError = summaryQuery.isError || tripsQuery.isError;
+  const hasLoadError = (dispatchEnabled && summaryQuery.isError) || tripsQuery.isError;
+  // The trips endpoint is scoped to the signed-in driver. The fleet summary is dispatch-only.
+  const ownCounts = !dispatchEnabled && tripsQuery.isSuccess ? reportSummary(trips).counts : null;
 
-  const kpis = [
+  const tripStats = [
     {
       label: 'Active Trips',
-      value: summary?.activeTrips ?? '—',
+      value: summary?.activeTrips ?? ownCounts?.IN_PROGRESS ?? '—',
       icon: Route,
       go: () => setActiveView('trips', { trip: 'IN_PROGRESS' })
     },
     {
       label: 'Assigned Trips',
-      value: summary?.assignedTrips ?? '—',
+      value: summary?.assignedTrips ?? ownCounts?.ASSIGNED ?? '—',
       icon: ListChecks,
       go: () => setActiveView('trips', { trip: 'ASSIGNED' })
     },
     {
       label: 'Completed Trips',
-      value: summary?.completedTrips ?? '—',
+      value: summary?.completedTrips ?? ownCounts?.COMPLETED ?? '—',
       icon: CheckCheck,
       go: () => setActiveView('trips', { trip: 'COMPLETED' })
-    },
-    {
-      label: 'Available Vehicles',
-      value: summary?.availableVehicles ?? '—',
-      icon: Truck,
-      go: canViewVehicles(user?.role)
-        ? () => setActiveView('vehicles', { vehicle: 'AVAILABLE' })
-        : undefined
-    },
-    { label: 'Active Drivers', value: summary?.activeDrivers ?? '—', icon: Users }
+    }
   ];
+  const kpis = dispatchEnabled
+    ? [
+        ...tripStats,
+        {
+          label: 'Available Vehicles',
+          value: summary?.availableVehicles ?? '—',
+          icon: Truck,
+          go: canViewVehicles(user?.role)
+            ? () => setActiveView('vehicles', { vehicle: 'AVAILABLE' })
+            : undefined
+        },
+        { label: 'Active Drivers', value: summary?.activeDrivers ?? '—', icon: Users }
+      ]
+    : tripStats;
 
   return (
     <div className="space-y-5">
@@ -173,11 +182,11 @@ export function OverviewPage() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
         >
-          <span>We couldn’t refresh the fleet. Check your connection and try again.</span>
+          <span>We couldn’t refresh trip data. Check your connection and try again.</span>
           <button
             type="button"
             onClick={() => {
-              void summaryQuery.refetch();
+              if (dispatchEnabled) void summaryQuery.refetch();
               void tripsQuery.refetch();
             }}
             className="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
@@ -187,7 +196,7 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div className="fleet-stats">
+      <div className={dispatchEnabled ? 'fleet-stats' : 'fleet-stats driver-stats'}>
         {kpis.map(({ label, value, icon: Icon, go }) => {
           const Tile = go ? 'button' : 'div';
           return (
@@ -208,7 +217,9 @@ export function OverviewPage() {
       <div className="fleet-board">
         <section className="map-panel" id="fleet-map">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-flow-ink">Live Fleet Map</h2>
+            <h2 className="text-sm font-bold text-flow-ink">
+              {dispatchEnabled ? 'Live Fleet Map' : 'My trip map'}
+            </h2>
             <div className="flex flex-wrap items-center gap-1.5">
               {mapFocusTarget && (
                 <button className="text-xs font-bold text-flow-signal px-2" onClick={clearMapFocus}>
@@ -339,14 +350,16 @@ export function OverviewPage() {
                         <Clock3 size={13} /> ETA {trip.etaMinutes} min
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenCustomerView(trip)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-signal hover:underline"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      Customer view
-                    </button>
+                    {dispatchEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenCustomerView(trip)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-signal hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Customer view
+                      </button>
+                    )}
                   </div>
                 </div>
               ))

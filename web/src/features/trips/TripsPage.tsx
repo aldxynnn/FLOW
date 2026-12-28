@@ -19,6 +19,7 @@ import { TripDetailDrawer } from './TripDetailDrawer';
 
 export function TripsPage() {
   const user = useAuthStore((s) => s.user);
+  const dispatchEnabled = canDispatch(user?.role);
   const openTripDrawer = useOpsStore((s) => s.openTripDrawer);
   const addToast = useOpsStore((s) => s.addToast);
   const queryClient = useQueryClient();
@@ -38,12 +39,12 @@ export function TripsPage() {
   const vehiclesQuery = useQuery({
     queryKey: ['vehicles'],
     queryFn: listVehicles,
-    enabled: canDispatch(user?.role)
+    enabled: dispatchEnabled
   });
   const driversQuery = useQuery({
     queryKey: ['drivers'],
     queryFn: listDrivers,
-    enabled: canDispatch(user?.role)
+    enabled: dispatchEnabled
   });
 
   const assignMutation = useMutation({
@@ -225,16 +226,18 @@ export function TripsPage() {
                           Inspect
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleOpenCustomerView(trip)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1 font-semibold text-flow-signal-dark hover:border-flow-signal"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          Customer view
-                        </button>
+                        {dispatchEnabled && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenCustomerView(trip)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1 font-semibold text-flow-signal-dark hover:border-flow-signal"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Customer view
+                          </button>
+                        )}
 
-                        {canDispatch(user?.role) && trip.status === 'ASSIGNED' && (
+                        {dispatchEnabled && trip.status === 'ASSIGNED' && (
                           <>
                             <select
                               aria-label={`Reassign ${trip.code}`}
