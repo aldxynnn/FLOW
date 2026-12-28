@@ -1,17 +1,24 @@
+import { ThemeToggle } from '../../components/common/ThemeToggle';
+import { useDarkMode } from '../../lib/theme';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
+  Play,
+  Pause,
+  Scan,
+  ZoomOut,
   ArrowRight,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Menu,
+  RotateCcw,
   Rotate3D,
   ScanLine,
   X
 } from 'lucide-react';
 import { Wordmark } from '../../components/common/Wordmark';
 import { TrackingDialog } from './TrackingDialog';
+import { duration, filmAt, sweep } from './timeline';
 import type { Studio } from './studio';
 import './tour.css';
 
@@ -21,7 +28,7 @@ const chapters = [
     name: 'Overview',
     label: 'Fleet operations platform',
     title: ['Freight', 'in motion'],
-    body: 'Dispatch trucks, follow live routes and confirm deliveries in one workspace.',
+    body: 'Assign deliveries, track vehicles and collect proof of delivery. Drivers can log trips even when they lose signal.',
     action: 'Try demo',
     href: '/demo',
     image: 'flow-hero',
@@ -86,9 +93,21 @@ export default function Tour() {
   const [current, setCurrent] = useState(0);
   const [menu, setMenu] = useState(false);
   const [interactive, setInteractive] = useState(false);
+  const night = useDarkMode();
+  const initialNight = useRef(night);
+  const [playing, setPlaying] = useState(false);
+  const [cab, setCab] = useState(false);
+  const controls = useRef<{
+    light: (value: boolean) => void;
+    reset: () => void;
+    inspect: () => void;
+    play: () => void;
+    stop: () => void;
+  } | null>(null);
   const chapter = chapters[current]!;
 
   function go(index: number) {
+    controls.current?.stop();
     const height = reel.current!.offsetHeight - stage.current!.offsetHeight;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: (height * index) / last, behavior: reduced ? 'instant' : 'smooth' });
@@ -109,9 +128,34 @@ export default function Tour() {
       target = 0,
       angle = 0,
       goal = 0,
+      dark = Number(initialNight.current),
+      lighting = dark,
       previous = performance.now();
+    let close = 0,
+      zoomGoal = 0,
+      wipeTime = 2,
+      mileage = 0;
+    let running = false,
+      elapsed = 0;
+    const range = () => Math.max(1, sheet.offsetHeight - surface.offsetHeight);
+    function pause() {
+      running = false;
+      setPlaying(false);
+    }
+    function manual() {
+      pause();
+      elapsed = 0;
+      zoomGoal = 0;
+      setCab(false);
+      wipeTime = 2;
+      mileage = 0;
+      schedule();
+    }
     let drag: { id: number; start: number; angle: number } | undefined;
     function fallback() {
+      pause();
+      elapsed = close = zoomGoal = mileage = 0;
+      setCab(false);
       setInteractive(false);
       studio?.dispose();
       studio = undefined;
@@ -128,8 +172,8 @@ export default function Tour() {
         if (disposed || motion.matches) return;
         studio = createStudio(screen);
         studio.resize();
-        angle = progress === 0 ? 0.26 : 0;
-        studio.render(progress, angle);
+        angle = 0;
+        studio.render(progress, angle, dark);
         schedule();
         setInteractive(true);
       } catch {
@@ -139,10 +183,34 @@ export default function Tour() {
       }
     }
     function tick(time: number) {
-      const dt = Math.min(90, Math.max(1, time - previous));
+      const delta = Math.max(1, time - previous);
+      const dt = Math.min(190, delta);
       previous = time;
       const smooth = 1 - Math.exp(-dt / 64);
+      wipeTime += dt / 1000;
+      let wipe = elapsed > 0 ? filmAt(elapsed).wipe : sweep(wipeTime);
+      if (running) {
+        elapsed = Math.min(duration, elapsed + delta / 1000);
+        const shot = filmAt(elapsed);
+        progress = target = shot.progress;
+        goal = angle = shot.angle;
+        close = zoomGoal = shot.close;
+        mileage = shot.mileage;
+        wipe = shot.wipe;
+        const y = (progress * range()) / last;
+        if (Math.abs(window.scrollY - y) > 0.5) window.scrollTo({ top: y, behavior: 'instant' });
+        if (elapsed === duration) {
+          pause();
+          elapsed = 0;
+        }
+      } else {
+        close += (zoomGoal - close) * (1 - Math.exp(-dt / 235));
+        if (Math.abs(zoomGoal - close) < 0.001) close = zoomGoal;
+      }
+      surface.style.setProperty('--detail', String(close));
       progress += (target - progress) * smooth;
+      dark += (lighting - dark) * (1 - Math.exp(-dt / 135));
+      if (Math.abs(dark - lighting) < 0.002) dark = lighting;
       angle += (goal - angle) * (drag ? smooth : 1 - Math.exp(-dt / 180));
       if (motion.matches || Math.abs(target - progress) < 0.001) progress = target;
       if (Math.abs(angle - goal) < 0.001) angle = goal;
@@ -154,22 +222,33 @@ export default function Tour() {
         String(1 - 0.57 * clamp((Math.abs(p - page) - 0.19) * 3.25))
       );
       surface.style.setProperty('--journey', String(p));
+      const moving =
+        running ||
+        wipeTime < 1.45 ||
+        close !== zoomGoal ||
+        target !== progress ||
+        goal !== angle ||
+        dark !== lighting;
       if (studio) {
         try {
-          studio.render(p, angle);
+          studio.render(p, angle, dark, moving, close, mileage, wipe);
         } catch {
           lost();
         }
       }
-      frame = target === progress && goal === angle ? 0 : requestAnimationFrame(tick);
+      frame = moving ? requestAnimationFrame(tick) : 0;
     }
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(tick);
+      if (!frame) {
+        previous = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
     }
     function scroll() {
-      const next =
-        last * clamp(window.scrollY / Math.max(1, sheet.offsetHeight - surface.offsetHeight));
+      const next = last * clamp(window.scrollY / range());
+      if (Math.abs(next - target) < 0.002 && (running || elapsed > 0)) return;
       if (Math.abs(next - target) > 0.0001) {
+        manual();
         angle %= Math.PI * 2;
         if (Math.abs(angle) > Math.PI) angle -= Math.sign(angle) * Math.PI * 2;
         goal = 0;
@@ -181,16 +260,27 @@ export default function Tour() {
       if (motion.matches) fallback();
       else if (studio) studio.resize();
       else void loadStudio();
-      scroll();
+      if (running || elapsed > 0) {
+        window.scrollTo({ top: (target * range()) / last, behavior: 'instant' });
+        schedule();
+      } else scroll();
     }
     function down(e: PointerEvent) {
       if (!e.isPrimary || e.button !== 0 || !studio) return;
+      if (running || elapsed > 0) {
+        manual();
+        zoomGoal = close > 0.5 ? 1 : 0;
+        setCab(zoomGoal === 1);
+      }
       screen.setPointerCapture(e.pointerId);
       drag = { id: e.pointerId, start: e.clientX, angle };
     }
     function move(e: PointerEvent) {
       if (!drag || drag.id !== e.pointerId) return;
-      goal = drag.angle + ((e.clientX - drag.start) * Math.PI * 2) / screen.clientWidth;
+      const dx = (e.clientX - drag.start) / screen.clientWidth;
+      goal = zoomGoal
+        ? Math.max(-1.2, Math.min(1.2, drag.angle + dx * 2.6))
+        : drag.angle + dx * Math.PI * 2;
       schedule();
     }
     function release() {
@@ -199,9 +289,64 @@ export default function Tour() {
     function key(e: KeyboardEvent) {
       if (!['ArrowRight', 'ArrowLeft', 'Home'].includes(e.key)) return;
       e.preventDefault();
+      if (running || elapsed > 0) manual();
       goal = e.key === 'Home' ? 0 : goal + ((e.key === 'ArrowLeft' ? -1 : 1) * Math.PI) / 8;
+      if (zoomGoal) goal = Math.max(-1.2, Math.min(1.2, goal));
       schedule();
     }
+    function interrupt() {
+      if (running || elapsed > 0) manual();
+    }
+    function hide() {
+      if (document.hidden && running) {
+        pause();
+        setCab(close > 0.5);
+      }
+    }
+    controls.current = {
+      stop: manual,
+      play() {
+        if (running) {
+          pause();
+          setCab(close > 0.5);
+          return;
+        }
+        if (elapsed === 0) {
+          wipeTime = 2;
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          target = progress = 0;
+        }
+        setCab(false);
+        running = true;
+        setPlaying(true);
+        schedule();
+      },
+      inspect() {
+        const enter = zoomGoal < 0.5;
+        manual();
+        if (target > 0.001) {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          target = progress = 0;
+        }
+        zoomGoal = Number(enter);
+        setCab(enter);
+        goal = 0;
+        if (enter) wipeTime = -0.55;
+        schedule();
+      },
+      light(value) {
+        lighting = Number(value);
+        schedule();
+      },
+      reset() {
+        manual();
+        angle = Math.atan2(Math.sin(angle), Math.cos(angle));
+        goal = 0;
+        schedule();
+      }
+    };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('wheel', interrupt, { passive: true });
     window.addEventListener('scroll', scroll, { passive: true });
     window.addEventListener('resize', resize);
     screen.addEventListener('webglcontextlost', lost);
@@ -216,7 +361,10 @@ export default function Tour() {
     return () => {
       window.clearTimeout(warmup);
       disposed = true;
+      controls.current = null;
       cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('wheel', interrupt);
       window.removeEventListener('scroll', scroll);
       window.removeEventListener('resize', resize);
       screen.removeEventListener('webglcontextlost', lost);
@@ -228,6 +376,10 @@ export default function Tour() {
       studio?.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    controls.current?.light(night);
+  }, [night]);
 
   return (
     <main
@@ -241,6 +393,7 @@ export default function Tour() {
         className={'tour-stage' + (interactive ? ' with-studio' : '')}
         ref={stage}
         data-scene={current}
+        data-night={night}
       >
         <header className="tour-header">
           <button className="tour-brand" onClick={() => go(0)} aria-label="FLOW home">
@@ -252,15 +405,19 @@ export default function Tour() {
             <button
               onClick={() => {
                 setMenu(false);
+                controls.current?.stop();
                 tracking.current?.showModal();
               }}
             >
               <ScanLine size={18} /> Track shipment
             </button>
           </nav>
-          <a className="tour-login" href="/login">
-            Sign in <ArrowUpRight size={17} />
-          </a>
+          <div className="tour-tools">
+            <ThemeToggle className="tour-light" />
+            <a className="tour-login" href="/login">
+              Sign in <ArrowUpRight size={17} />
+            </a>
+          </div>
           <button
             className="tour-menu"
             aria-label="Menu"
@@ -296,12 +453,22 @@ export default function Tour() {
                   {chapter.action}
                   <ArrowRight size={19} />
                 </a>
-                {current === 0 && (
-                  <button onClick={() => go(1)}>
-                    Explore FLOW <ArrowDown size={16} />
+                {interactive && (
+                  <button className="film-control" onClick={() => controls.current?.play()}>
+                    {playing ? (
+                      <Pause size={15} fill="currentColor" />
+                    ) : (
+                      <Play size={15} fill="currentColor" />
+                    )}
+                    {playing ? 'Pause tour' : 'Play tour'}
                   </button>
                 )}
-                {current === last && (
+                {!interactive && current === 0 && (
+                  <button onClick={() => go(1)}>
+                    Explore FLOW <ArrowRight size={16} />
+                  </button>
+                )}
+                {current === last && !interactive && (
                   <a href="/demo">
                     Try demo <ArrowUpRight size={16} />
                   </a>
@@ -328,9 +495,28 @@ export default function Tour() {
                 GPS &nbsp; B 9204 FLW
               </span>
             )}
-            {interactive && current !== 2 && (
+            {interactive && (
               <div className="tour-rotate">
-                <Rotate3D size={19} /> Drag to rotate
+                <span>
+                  <Rotate3D size={19} /> Drag to rotate
+                </span>
+                {current === 0 && !playing && (
+                  <button
+                    className="cab-control"
+                    aria-pressed={cab}
+                    onClick={() => controls.current?.inspect()}
+                  >
+                    {cab ? <ZoomOut size={16} /> : <Scan size={16} />}
+                    {cab ? 'Full truck' : 'Cab view'}
+                  </button>
+                )}
+                <button
+                  aria-label="Reset view"
+                  title="Reset view"
+                  onClick={() => controls.current?.reset()}
+                >
+                  <RotateCcw size={15} />
+                </button>
               </div>
             )}
           </div>

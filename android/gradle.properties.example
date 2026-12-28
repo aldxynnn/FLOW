@@ -4,8 +4,12 @@ org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8
 android.useAndroidX=true
 kotlin.code.style=official
 
-# Debug variant default is http://10.0.2.2:8080/api/
+# Debug defaults to the FLOW Railway API. Uncomment to run against a local emulator backend.
 # FLOW_DEBUG_API_BASE_URL=http://10.0.2.2:8080/api/
 
 # Release variant MUST use HTTPS (required for assembleRelease / bundleRelease):
-# FLOW_RELEASE_API_BASE_URL=https://api.example.com/api/
+# FLOW_RELEASE_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/
+
+# Optional public demo only. The value is readable from the APK.
+# FLOW_DEMO_PASSWORD=
+# For a dedicated demo release, also pass -PFLOW_DEMO_MODE=true at build time.

@@ -425,9 +425,11 @@ class TripRepository @Inject constructor(
             Gson().fromJson(raw, ApiError::class.java)?.message
         }.getOrNull()?.takeIf { it.isNotBlank() }
 
-        val message = parsedMessage
-            ?: raw.takeIf { it.isNotBlank() }
-            ?: "Server rejected request (${error.code()})"
+        val message = when (error.code()) {
+            429 -> "Too many requests. Please wait a moment and try again."
+            in 500..599 -> "Flow is temporarily unavailable. Please try again in a moment."
+            else -> parsedMessage ?: "Couldn’t complete this request. Check your details and try again."
+        }
 
         return IllegalStateException(message)
     }

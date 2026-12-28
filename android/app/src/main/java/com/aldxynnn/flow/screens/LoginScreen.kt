@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.BuildConfig
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowNight
 import com.aldxynnn.flow.ui.FlowRed
@@ -85,20 +84,21 @@ fun LoginScreen(
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 24.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         FleetBanner {
             Column(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(34.dp)
+                verticalArrangement = Arrangement.spacedBy(48.dp)
             ) {
                 FlowWordmark()
                 Text(
-                    text = "Freight in motion.",
+                    text = "Freight\nin motion.",
+                    lineHeight = 27.sp,
                     fontWeight = FontWeight.Bold,
                     color = FlowSurface,
-                    fontSize = 20.sp,
+                    fontSize = 25.sp,
                     letterSpacing = (-0.6).sp
                 )
             }
@@ -122,7 +122,7 @@ fun LoginScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Access your fleet operations",
+                text = "Use your fleet account to continue.",
                 color = Muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -266,22 +266,15 @@ fun LoginScreen(
             if (BuildConfig.DEMO_MODE) {
                 DemoAccessSection(
                     loading = loading,
-                    onFillDemoDriver = {
-                        username = "demo_driver"
-                        password = "FlowDemo!2026"
+                    onDemoDriver = {
+                        focusManager.clearFocus()
                         onDismissMessage()
+                        onLogin("demo_driver", BuildConfig.DEMO_PASSWORD)
                     }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(FlowGreen.copy(alpha = 0.30f))
-        )
         Spacer(modifier = Modifier.height(20.dp))
     }
 }

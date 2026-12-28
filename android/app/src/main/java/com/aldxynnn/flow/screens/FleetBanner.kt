@@ -20,7 +20,7 @@ import com.aldxynnn.flow.R
 import com.aldxynnn.flow.ui.FlowNight
 
 @Composable
-internal fun FlowWordmark() {
+internal fun FlowWordmark(ink: Color = Color.White) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.flow_mark), null, Modifier.size(34.dp))
         Text(
@@ -28,7 +28,7 @@ internal fun FlowWordmark() {
             modifier = Modifier.padding(start = 4.dp),
             fontSize = 26.sp,
             fontWeight = FontWeight.Black,
-            color = Color.White,
+            color = ink,
             letterSpacing = (-1.6).sp
         )
     }
@@ -42,16 +42,18 @@ internal fun FleetBanner(content: @Composable BoxScope.() -> Unit) {
             .background(FlowNight)
     ) {
         Image(
-            painter = painterResource(R.drawable.flow_road),
+            painter = painterResource(R.drawable.flow_yard),
             contentDescription = null,
             modifier = Modifier.matchParentSize(),
-            contentScale = ContentScale.Fit,
+            contentScale = ContentScale.Crop,
             alignment = Alignment.CenterEnd
         )
         Box(
             Modifier.matchParentSize().background(
                 Brush.horizontalGradient(
-                    listOf(FlowNight, FlowNight.copy(alpha = .88f), FlowNight.copy(alpha = .16f))
+                    0f to FlowNight.copy(alpha = .98f),
+                    .38f to FlowNight.copy(alpha = .83f),
+                    1f to FlowNight.copy(alpha = .08f)
                 )
             )
         )

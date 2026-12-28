@@ -43,7 +43,7 @@ export function TrackingDialog({ dialog }: { dialog: RefObject<HTMLDialogElement
         }}
       >
         <label className="block mt-5 text-sm font-semibold" htmlFor="tracking">
-          Tracking link or token from your dispatcher
+          Tracking link or code from your dispatcher
         </label>
         <input
           className="mt-2 w-full border border-flow-border p-3 rounded-lg text-sm"
@@ -52,12 +52,12 @@ export function TrackingDialog({ dialog }: { dialog: RefObject<HTMLDialogElement
           name="tracking"
           id="tracking"
           autoComplete="off"
-          placeholder="Paste your link or token"
+          placeholder="Paste your link or tracking code"
           onChange={() => setInvalid(false)}
         />
         {invalid && (
           <p className="text-flow-danger text-sm mt-2" role="alert">
-            Enter a FLOW link from this site or its tracking token.
+            Use a tracking link from this site or the code at the end of the link.
           </p>
         )}
         <button className="signal-button mt-5 w-full">

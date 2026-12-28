@@ -8,6 +8,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
+import com.aldxynnn.flow.ui.FlowInk
+import com.aldxynnn.flow.ui.FlowSurface
+import com.aldxynnn.flow.ui.Muted
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,13 +51,28 @@ fun TripListScreen(
     var showCreate by remember { mutableStateOf(false) }
     var showVehicle by remember { mutableStateOf(false) }
     var assignTrip by remember { mutableStateOf<Trip?>(null) }
-    var filter by remember { mutableStateOf("ALL") }
+    var filter by rememberSaveable { mutableStateOf("ALL") }
 
     val canPlan = role == "FLEET_MANAGER" || role == "ADMIN"
-    val visibleTrips = if (filter == "ALL") {
-        trips
-    } else {
-        trips.filter { it.status == filter }
+    var search by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val matches = remember(trips, search) {
+        val term = search.trim()
+        if (term.isEmpty()) trips else trips.filter { trip ->
+            listOf(trip.code, trip.origin, trip.destination, trip.vehiclePlate, trip.driverUsername)
+                .any { it.contains(term, ignoreCase = true) }
+        }
+    }
+    // Keep pending work in reach, preserving server order within each group.
+    val visibleTrips = remember(matches, filter) {
+        if (filter != "ALL") matches.filter { it.status == filter }
+        else matches.sortedBy { trip ->
+            when (trip.status) {
+                "IN_PROGRESS" -> 0
+                "ASSIGNED" -> 1
+                else -> 2
+            }
+        }
     }
 
     LazyColumn(
@@ -69,14 +95,43 @@ fun TripListScreen(
 
                 TripFilterBar(
                     filter = filter,
-                    onFilterChange = { filter = it }
+                    trips = matches,
+                    onFilterChange = { filter = it; focus.clearFocus() }
+                )
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = FlowSurface,
+                        focusedContainerColor = FlowSurface,
+                        unfocusedBorderColor = Border
+                    ),
+                    placeholder = { Text(if (role == "DRIVER") "Code, route or plate" else "Code, route, driver or plate", fontSize = 14.sp) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, "Search trips", tint = Muted) },
+                    trailingIcon = if (search.isEmpty()) null else {
+                        { IconButton(onClick = { search = "" }) { Icon(Icons.Outlined.Close, "Clear search") } }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })
                 )
             }
         }
 
         if (visibleTrips.isEmpty()) {
             item {
-                EmptyState(role = role, filter = filter)
+                if (loading && trips.isEmpty()) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else if (search.isNotBlank() || filter != "ALL") {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("No matching trips", fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { filter = "ALL"; search = ""; focus.clearFocus() }) { Text("Clear filters") }
+                    }
+                } else {
+                    EmptyState(role = role)
+                }
             }
         } else {
             items(visibleTrips, key = { it.id }) { trip ->
@@ -129,116 +184,58 @@ private fun TripListHeaderCard(
     onNewTrip: () -> Unit,
     onNewVehicle: () -> Unit
 ) {
-    FleetBanner {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FreightLabel("Trip manifest")
+                Text(
+                    text = when (role) {
+                        "DRIVER" -> "My trips"
+                        "DISPATCHER" -> "Assignment board"
+                        else -> "Trip planning"
+                    },
+                    color = FlowInk,
+                    fontSize = 26.sp,
+                    lineHeight = 32.sp,
+                    letterSpacing = (-.7).sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            RefreshControl(loading, onRefresh)
+        }
+        if (canPlan) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
+                Button(
+                    onClick = onNewTrip,
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FlowOrange,
+                        contentColor = FlowNight
+                    )
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(FlowOrange, RoundedCornerShape(50))
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = when (role) {
-                                "DRIVER" -> "MY TRIPS"
-                                "DISPATCHER" -> "OPERATIONS"
-                                else -> "TRIPS"
-                            },
-                            color = FlowOrange,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                    }
-
                     Text(
-                        text = when (role) {
-                            "DRIVER" -> "Assigned trips"
-                            "DISPATCHER" -> "Assignment board"
-                            else -> "Trip planning"
-                        },
-                        color = Color.White,
-                        fontSize = 25.sp,
-                        lineHeight = 30.sp,
+                        text = "New trip",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-
-                    Text(
-                        text = when (role) {
-                            "DRIVER" -> "Start your route, share live GPS, and submit proof of delivery."
-                            "DISPATCHER" -> "Assign drivers and monitor active deliveries."
-                            else -> "Schedule routes and track fleet delivery progress."
-                        },
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
-                    )
                 }
-
-                Spacer(modifier = Modifier.width(10.dp))
 
                 OutlinedButton(
-                    onClick = onRefresh,
-                    enabled = !loading,
-                    modifier = Modifier.height(48.dp),
+                    onClick = onNewVehicle,
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, Border),
-                    contentPadding = PaddingValues(horizontal = 13.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = FlowNight, contentColor = Color.White)
                 ) {
                     Text(
-                        text = if (loading) "Syncing…" else "Refresh",
+                        text = "Vehicle",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                }
-            }
-
-            if (canPlan) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = onNewTrip,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FlowOrange,
-                            contentColor = FlowNight
-                        )
-                    ) {
-                        Text(
-                            text = "New trip",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onNewVehicle,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                    ) {
-                        Text(
-                            text = "Vehicle",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
             }
         }

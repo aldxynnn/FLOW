@@ -11,8 +11,8 @@ function getAiStatusStyle(status: PodVerificationResponse['aiStatus']) {
   switch (status) {
     case 'VERIFIED':
       return {
-        badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-        iconClass: 'text-flow-green',
+        badge: 'bg-flow-signal-pale text-flow-signal-dark border-flow-signal-border',
+        iconClass: 'text-flow-signal',
         label: 'VERIFIED',
         Icon: ShieldCheck
       };
@@ -77,13 +77,13 @@ export function PodVerificationBreakdownCard({
         <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
           <div className="flex items-center justify-between gap-1">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-ink">
-              <CheckCircle2 className="h-3.5 w-3.5 text-flow-green" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-flow-signal" />
               File Integrity
             </span>
             <span
               className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
                 verification.integrityPassed
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  ? 'border-flow-signal-border bg-flow-signal-pale text-flow-signal-dark'
                   : 'border-red-200 bg-red-50 text-red-800'
               }`}
             >
@@ -102,7 +102,7 @@ export function PodVerificationBreakdownCard({
         <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
           <div className="flex items-center justify-between gap-1">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-ink">
-              <Cpu className="h-3.5 w-3.5 text-flow-green" />
+              <Cpu className="h-3.5 w-3.5 text-flow-signal" />
               Vision Audit
             </span>
             <span className="text-[11px] font-bold text-flow-ink tabular-nums">

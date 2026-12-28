@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import type {
-  GeofenceResponse,
-  GeofenceZoneType,
-  TripResponse
-} from '../../api/types';
+import type { GeofenceResponse, GeofenceZoneType, TripResponse } from '../../api/types';
 import type { MapFocusTarget } from '../../stores/opsStore';
 import { getGpsSignalStatus } from '../../lib/gps';
 import { detectWebGLCapability } from '../../lib/webgl';
@@ -55,7 +51,7 @@ function getGeofenceHex(zoneType: GeofenceZoneType): {
     case 'COLD_STORAGE':
       return { fill: '#0284c7', line: '#0369a1' };
     case 'HUB':
-      return { fill: '#0b7a55', line: '#065f46' };
+      return { fill: '#ff5618', line: '#963006' };
     case 'RESTRICTED':
       return { fill: '#b91c1c', line: '#991b1b' };
     case 'WAREHOUSE':
@@ -74,9 +70,7 @@ function buildGeofenceCollection(geofences: GeofenceResponse[]): GeoJsonData {
       const first = ring[0];
       const last = ring[ring.length - 1];
       const closedRing =
-        first && last && (first[0] !== last[0] || first[1] !== last[1])
-          ? [...ring, first]
-          : ring;
+        first && last && (first[0] !== last[0] || first[1] !== last[1]) ? [...ring, first] : ring;
       const colors = getGeofenceHex(g.zoneType);
       return {
         type: 'Feature',
@@ -172,7 +166,7 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
       type: 'fill',
       source: DRAFT_POLY_SOURCE_ID,
       paint: {
-        'fill-color': '#0b7a55',
+        'fill-color': '#ff5618',
         'fill-opacity': 0.22
       }
     });
@@ -183,7 +177,7 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
       type: 'line',
       source: DRAFT_POLY_SOURCE_ID,
       paint: {
-        'line-color': '#0b7a55',
+        'line-color': '#ed4906',
         'line-width': 2.5,
         'line-dasharray': [2, 2]
       }
@@ -204,7 +198,7 @@ function ensureNativeOverlayLayers(map: maplibregl.Map) {
       paint: {
         'circle-radius': 6,
         'circle-color': '#ffffff',
-        'circle-stroke-color': '#0b7a55',
+        'circle-stroke-color': '#b73904',
         'circle-stroke-width': 2
       }
     });
@@ -243,7 +237,7 @@ function LiveTrackingMapCanvas({
   const [savingDraft, setSavingDraft] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(() => {
     const capability = detectWebGLCapability();
-    return capability.supported ? null : capability.reason ?? 'WebGL unavailable';
+    return capability.supported ? null : (capability.reason ?? 'WebGL unavailable');
   });
 
   useEffect(() => {
@@ -263,9 +257,7 @@ function LiveTrackingMapCanvas({
         attributionControl: { compact: true }
       });
     } catch (err) {
-      setFallbackReason(
-        err instanceof Error ? err.message : 'Failed to initialize WebGL map'
-      );
+      setFallbackReason(err instanceof Error ? err.message : 'Failed to initialize WebGL map');
       return;
     }
 
@@ -276,10 +268,7 @@ function LiveTrackingMapCanvas({
     };
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
-    map.addControl(
-      new maplibregl.NavigationControl({ visualizePitch: true }),
-      'top-right'
-    );
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
     map.on('style.load', () => {
       ensure3DBuildingsLayer(map);
@@ -367,6 +356,12 @@ function LiveTrackingMapCanvas({
     });
   }, [mapFocusTarget, mapReady, fallbackReason]);
 
+  const previousFocus = useRef(mapFocusTarget);
+  useEffect(() => {
+    if (previousFocus.current && !mapFocusTarget) hasFittedRef.current = false;
+    previousFocus.current = mapFocusTarget;
+  }, [mapFocusTarget]);
+
   const activeGeofences = useMemo(
     () =>
       (Array.isArray(geofences) ? geofences : []).filter(
@@ -382,18 +377,15 @@ function LiveTrackingMapCanvas({
     ensureNativeOverlayLayers(map);
 
     const geofenceSource = map.getSource(GEOFENCE_SOURCE_ID) as
-      | maplibregl.GeoJSONSource
-      | undefined;
+      maplibregl.GeoJSONSource | undefined;
     geofenceSource?.setData(buildGeofenceCollection(activeGeofences));
 
     const draftPolySource = map.getSource(DRAFT_POLY_SOURCE_ID) as
-      | maplibregl.GeoJSONSource
-      | undefined;
+      maplibregl.GeoJSONSource | undefined;
     draftPolySource?.setData(buildDraftPolygonCollection(draftVertices));
 
     const draftPtsSource = map.getSource(DRAFT_PTS_SOURCE_ID) as
-      | maplibregl.GeoJSONSource
-      | undefined;
+      maplibregl.GeoJSONSource | undefined;
     draftPtsSource?.setData(buildDraftPointsCollection(draftVertices));
   }, [mapReady, styleVersion, fallbackReason, activeGeofences, draftVertices]);
 
@@ -431,11 +423,7 @@ function LiveTrackingMapCanvas({
       const signal = getGpsSignalStatus(trip, nowMs);
       const isSelected = trip.id === selectedTripId;
       const color =
-        signal.state === 'stale'
-          ? '#d97706'
-          : signal.state === 'no-signal'
-            ? '#b42318'
-            : '#0b7a55';
+        signal.state === 'stale' ? '#9a5800' : signal.state === 'no-signal' ? '#b42318' : '#026aa2';
 
       let entry = markersRef.current.get(trip.id);
       if (!entry) {
@@ -443,17 +431,16 @@ function LiveTrackingMapCanvas({
         const root = document.createElement('button');
         root.type = 'button';
         root.title = `${trip.code} • ${trip.driverUsername}`;
-        root.className = 'flex h-8 w-8 items-center justify-center bg-transparent p-0 cursor-pointer';
+        root.className = 'flex h-10 items-center justify-center bg-transparent p-0 cursor-pointer';
         root.addEventListener('click', () => {
           onSelectTripRef.current?.(trip.id);
         });
 
         const badge = document.createElement('span');
-        badge.className =
-          'flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-md transition-transform hover:scale-110';
+        badge.className = 'fleet-marker transition-transform hover:scale-110';
         root.appendChild(badge);
 
-        const marker = new maplibregl.Marker({ element: root })
+        const marker = new maplibregl.Marker({ element: root, offset: [0, -18] })
           .setLngLat([lng, lat])
           .setPopup(
             new maplibregl.Popup({ offset: 14 }).setText(
@@ -465,12 +452,14 @@ function LiveTrackingMapCanvas({
         markersRef.current.set(trip.id, entry);
       }
 
-      entry.badge.style.backgroundColor = color;
+      entry.badge.style.setProperty('--gps', color);
+      entry.badge.parentElement?.setAttribute('aria-label', trip.code + ' · ' + signal.label);
       entry.badge.style.transform = isSelected ? 'scale(1.2)' : 'scale(1)';
-      entry.badge.textContent = trip.code.slice(-2);
+      entry.badge.textContent = trip.code;
       entry.marker.setLngLat([lng, lat]);
     });
 
+    if (mapFocusTarget && !selectedTripId) return;
     if (activeWithCoords.length > 0 && (!hasFittedRef.current || autoFollow)) {
       if (selectedTripId) {
         const target = activeWithCoords.find((t) => t.id === selectedTripId);
@@ -484,6 +473,13 @@ function LiveTrackingMapCanvas({
           return;
         }
       }
+      const fitFleet = () => {
+        map.fitBounds(bounds, {
+          padding: { top: 100, bottom: 80, left: 65, right: 65 },
+          maxZoom: 14,
+          duration: 0
+        });
+      };
       if (!hasFittedRef.current) {
         if (activeWithCoords.length === 1) {
           const only = activeWithCoords[0];
@@ -491,12 +487,26 @@ function LiveTrackingMapCanvas({
             map.jumpTo({ center: [only.longitude, only.latitude], zoom: 13 });
           }
         } else {
-          map.fitBounds(bounds, { padding: {top: 92, bottom: 46, left: 45, right: 45}, maxZoom: 14 });
+          fitFleet();
         }
         hasFittedRef.current = true;
       }
+      if (autoFollow && activeWithCoords.length > 1 && !mapFocusTarget && !drawingGeofenceMode) {
+        map.on('resize', fitFleet);
+        return () => {
+          map.off('resize', fitFleet);
+        };
+      }
     }
-  }, [mapReady, trips, selectedTripId, autoFollow, fallbackReason]);
+  }, [
+    mapReady,
+    trips,
+    selectedTripId,
+    autoFollow,
+    fallbackReason,
+    mapFocusTarget,
+    drawingGeofenceMode
+  ]);
 
   if (fallbackReason) {
     return (
@@ -519,33 +529,35 @@ function LiveTrackingMapCanvas({
         </div>
       )}
 
-      <div className="absolute left-3 right-14 top-3 flex w-fit max-w-[calc(100%-4.25rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-flow-border bg-white/95 px-2.5 py-1.5 text-[11px] shadow-xs backdrop-blur">
+      <div className="absolute bottom-7 left-3 flex flex-wrap items-center gap-3 rounded-lg border border-flow-border bg-white px-3 py-2 text-[11px] shadow-xs">
         <span className="inline-flex items-center gap-1.5 font-medium text-flow-ink">
-          <span className="h-2 w-2 rounded-full bg-flow-green" /> Live GPS
+          <span className="h-2 w-2 rounded-full bg-sky-700" /> Live GPS
         </span>
         <span className="inline-flex items-center gap-1.5 font-medium text-amber-700">
-          <span className="h-2 w-2 rounded-full bg-amber-600" /> Stale Signal
+          <span className="h-2 w-2 rounded-full bg-amber-600" /> Stale
         </span>
         <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
-          <span className="h-2 w-2 rounded-full bg-red-600" /> No Signal
+          <span className="h-2 w-2 rounded-full bg-red-600" /> No signal
         </span>
+      </div>
+      <div className="map-controls absolute left-3 top-3 flex items-center gap-1 rounded-xl border border-flow-border bg-white p-1 text-xs shadow-xs">
         <button
           type="button"
+          aria-pressed={is3D}
           onClick={() => setIs3D((v) => !v)}
-          className={`ml-1 rounded px-2 py-0.5 font-semibold transition ${
-            is3D
-              ? 'bg-flow-ink text-white'
-              : 'bg-flow-surface text-flow-muted hover:text-flow-ink'
+          className={`rounded-lg px-2 py-0.5 font-semibold transition ${
+            is3D ? 'bg-flow-ink text-white' : 'bg-flow-surface text-flow-muted hover:text-flow-ink'
           }`}
         >
           {is3D ? '3D Tilt' : '2D Flat'}
         </button>
         <button
           type="button"
+          aria-pressed={autoFollow}
           onClick={() => setAutoFollow((v) => !v)}
-          className={`rounded px-2 py-0.5 font-medium transition ${
+          className={`rounded-lg px-2 py-0.5 font-semibold transition ${
             autoFollow
-              ? 'bg-flow-green-soft text-flow-green-dark'
+              ? 'bg-flow-signal-soft text-flow-signal-dark'
               : 'bg-flow-surface text-flow-muted hover:text-flow-ink'
           }`}
         >
@@ -554,13 +566,13 @@ function LiveTrackingMapCanvas({
       </div>
 
       {drawingGeofenceMode && (
-        <div className="absolute bottom-3 left-3 right-3 z-10 rounded-xl border border-flow-green bg-white/95 p-3 shadow-lg backdrop-blur">
+        <div className="absolute bottom-3 left-3 right-3 z-10 rounded-xl border border-flow-signal bg-white/95 p-3 shadow-lg backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-bold text-flow-ink">
               Draw Geofence Polygon{' '}
               <span className="font-normal text-flow-muted tabular-nums">
-                ({draftVertices.length} point{draftVertices.length === 1 ? '' : 's'} — click
-                map to add vertices, min 3)
+                ({draftVertices.length} point{draftVertices.length === 1 ? '' : 's'} — click map to
+                add vertices, min 3)
               </span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -592,13 +604,13 @@ function LiveTrackingMapCanvas({
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               placeholder="Geofence name (e.g. Karawang Hub)"
-              className="min-w-[180px] flex-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs text-flow-ink focus:border-flow-green focus:outline-none"
+              className="min-w-[180px] flex-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs text-flow-ink focus:border-flow-signal focus:outline-none"
             />
             <select
               aria-label="Geofence zone type"
               value={draftZoneType}
               onChange={(e) => setDraftZoneType(e.target.value as GeofenceZoneType)}
-              className="rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs text-flow-ink focus:border-flow-green focus:outline-none"
+              className="rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs text-flow-ink focus:border-flow-signal focus:outline-none"
             >
               <option value="WAREHOUSE">WAREHOUSE</option>
               <option value="HUB">HUB</option>
@@ -625,7 +637,7 @@ function LiveTrackingMapCanvas({
                   setSavingDraft(false);
                 }
               }}
-              className="rounded-lg bg-flow-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
+              className="rounded-lg bg-flow-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-flow-signal-dark disabled:opacity-50"
             >
               {savingDraft ? 'Saving…' : 'Save Geofence'}
             </button>

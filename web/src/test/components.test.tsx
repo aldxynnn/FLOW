@@ -17,7 +17,7 @@ describe('Core UI components', () => {
     );
 
     expect(screen.getByText('Reconnecting (#2)')).toBeInTheDocument();
-    await userEvent.click(screen.getByTitle('Reconnect WebSocket'));
+    await userEvent.click(screen.getByTitle('Reconnect to live updates'));
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -142,6 +142,18 @@ describe('Core UI components', () => {
     }
   });
 
+  it('keeps the isolated demo available when hosted demo shortcuts lack a password', () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true');
+    vi.stubEnv('VITE_DEMO_PASSWORD', '');
+    try {
+      render(<LoginPage />);
+      expect(screen.queryByText('Demo access')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Try the demo/i })).toHaveAttribute('href', '/demo');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('fills demo dispatcher and admin credentials via Demo access when VITE_DEMO_MODE=true', async () => {
     vi.stubEnv('VITE_DEMO_MODE', 'true');
     vi.stubEnv('VITE_DEMO_PASSWORD', 'test-fixture-only');
@@ -166,7 +178,7 @@ describe('Core UI components', () => {
       expect(passwordInput.type).toBe('password');
 
       expect(
-        screen.getByText(/First request may take ~30–60s while the free-tier server wakes from idle/i)
+        screen.getByText(/The first sign-in may take up to a minute/i)
       ).toBeInTheDocument();
     } finally {
       vi.unstubAllEnvs();

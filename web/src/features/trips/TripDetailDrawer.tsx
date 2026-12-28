@@ -1,25 +1,19 @@
+import { isTrackingTokenUsable } from '../../lib/tracking';
+import { DispatchTime, Waypoints } from '../../components/common/Manifest';
 import { trackingUrl } from '../../demo/mode';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, X } from 'lucide-react';
 import { issueTripTrackingToken } from '../../api/ops';
 import { getTrip, getTripRoute } from '../../api/trips';
-import type { TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
 import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { RoutePlaybackMap } from '../../components/map/RoutePlaybackMap';
-import { formatTimestamp } from '../../lib/format';
 import { type TripDrawerTab, useOpsStore } from '../../stores/opsStore';
 import { TripIssuesPanel } from './TripIssuesPanel';
 import { TripPodCard } from './TripPodCard';
-
-function isTrackingTokenUsable(trip: TripResponse): boolean {
-  if (!trip.trackingToken) return false;
-  if (!trip.trackingTokenExpiresAt) return true;
-  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
-  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
-}
+import { Waybill } from './Waybill';
 
 export function TripDetailDrawer() {
   const selectedTripId = useOpsStore((s) => s.selectedTripId);
@@ -55,9 +49,10 @@ export function TripDetailDrawer() {
   const trip = tripQuery.data;
 
   const tabs: { id: TripDrawerTab; label: string }[] = [
-    { id: 'route', label: 'Route & Tracking' },
+    { id: 'route', label: 'Route' },
     { id: 'pod', label: 'Proof of Delivery' },
-    { id: 'issues', label: 'Driver Issues' }
+    { id: 'issues', label: 'Issues' },
+    { id: 'waybill', label: 'Waybill' }
   ];
 
   return (
@@ -70,7 +65,7 @@ export function TripDetailDrawer() {
       }}
       className="fixed inset-0 z-40 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
     >
-      <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
+      <div className="trip-drawer flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-flow-border px-5 py-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -81,13 +76,16 @@ export function TripDetailDrawer() {
               {trip && <GpsSignalBadge trip={trip} />}
             </div>
             {trip && (
-              <p className="mt-1 text-xs text-flow-muted">
-                {trip.origin} → {trip.destination} • {trip.driverUsername} ({trip.vehiclePlate})
-              </p>
+              <div>
+                <Waypoints {...trip} />
+                <p className="text-xs text-flow-muted">
+                  {trip.driverUsername} · <b className="font-mono">{trip.vehiclePlate}</b>
+                </p>
+              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="drawer-actions flex items-center gap-2">
             {trip && (
               <button
                 type="button"
@@ -101,11 +99,7 @@ export function TripDetailDrawer() {
                       void queryClient.invalidateQueries({ queryKey: ['trips'] });
                     }
                     if (token) {
-                      window.open(
-                        trackingUrl(token),
-                        '_blank',
-                        'noopener,noreferrer'
-                      );
+                      window.open(trackingUrl(token), '_blank', 'noopener,noreferrer');
                     }
                   } catch (err) {
                     addToast(
@@ -114,10 +108,10 @@ export function TripDetailDrawer() {
                     );
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs font-semibold text-flow-green-dark hover:border-flow-green"
+                className="inline-flex items-center gap-1 rounded-lg border border-flow-border bg-flow-surface px-2.5 py-1.5 text-xs font-semibold text-flow-signal-dark hover:border-flow-signal"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                Open Customer View
+                Customer view
               </button>
             )}
             <button
@@ -137,11 +131,12 @@ export function TripDetailDrawer() {
             return (
               <button
                 key={tab.id}
+                aria-pressed={active}
                 type="button"
                 onClick={() => openTripDrawer(selectedTripId, tab.id)}
                 className={`rounded-t-lg px-3.5 py-2 text-xs font-semibold transition ${
                   active
-                    ? 'border border-b-white border-flow-border bg-white text-flow-green-dark'
+                    ? 'border border-b-transparent border-flow-border bg-white text-flow-signal-dark'
                     : 'text-flow-muted hover:text-flow-ink'
                 }`}
               >
@@ -151,27 +146,48 @@ export function TripDetailDrawer() {
           })}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div key={selectedTripTab} className="flex-1 overflow-y-auto p-5">
+          {selectedTripTab === 'waybill' &&
+            (trip ? (
+              <Waybill trip={trip} />
+            ) : tripQuery.isError ? (
+              <button
+                className="text-sm font-bold text-flow-signal"
+                onClick={() => void tripQuery.refetch()}
+              >
+                Retry loading waybill
+              </button>
+            ) : (
+              <p role="status" className="text-sm text-flow-muted">
+                Loading waybill…
+              </p>
+            ))}
           {selectedTripTab === 'route' && (
             <div className="space-y-4">
               {trip && (
-                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                <div className="grid grid-cols-3 gap-2 text-xs">
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">Started</div>
                     <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
-                      {formatTimestamp(trip.startedAt)}
+                      <DispatchTime value={trip.startedAt} />
                     </div>
                   </div>
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">Completed</div>
                     <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
-                      {formatTimestamp(trip.completedAt)}
+                      <DispatchTime value={trip.completedAt} />
                     </div>
                   </div>
                   <div className="rounded-lg border border-flow-border-soft bg-flow-surface p-2.5">
                     <div className="text-flow-muted">ETA</div>
                     <div className="mt-0.5 font-medium text-flow-ink tabular-nums">
-                      {trip.status === 'COMPLETED' ? 'Delivered' : trip.status === 'CANCELLED' ? 'Cancelled' : trip.etaMinutes + ' min'}
+                      {trip.status === 'COMPLETED'
+                        ? 'Delivered'
+                        : trip.status === 'CANCELLED'
+                          ? 'Cancelled'
+                          : trip.etaMinutes > 0
+                            ? trip.etaMinutes + ' min'
+                            : '—'}
                     </div>
                   </div>
                 </div>

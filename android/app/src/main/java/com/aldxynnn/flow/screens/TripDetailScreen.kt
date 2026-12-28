@@ -5,11 +5,6 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,19 +35,16 @@ import com.aldxynnn.flow.core.network.TripLocation
 import com.aldxynnn.flow.core.network.TripPod
 import com.aldxynnn.flow.core.network.TripRoute
 import com.aldxynnn.flow.ui.Border
-import com.aldxynnn.flow.ui.FlowAmber
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowNight
+import com.aldxynnn.flow.ui.FlowAccent
+import com.aldxynnn.flow.ui.FlowSignal
+import com.aldxynnn.flow.ui.FlowSky
+import com.aldxynnn.flow.ui.SoftSky
 import com.aldxynnn.flow.ui.FlowInk
 import com.aldxynnn.flow.ui.FlowInkSoft
-import com.aldxynnn.flow.ui.FlowRed
 import com.aldxynnn.flow.ui.FlowSurface
-import com.aldxynnn.flow.ui.FlowSurfaceSubtle
 import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftAmber
-import com.aldxynnn.flow.ui.SoftGreen
-import com.aldxynnn.flow.ui.SoftRed
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -63,6 +58,7 @@ fun TripDetailScreen(
     issues: List<TripIssue> = emptyList(),
     pendingOfflineCount: Int = 0,
     isTrackingThisTrip: Boolean = false,
+    onEnableTracking: () -> Unit,
     actionLoading: Boolean,
     podSubmitting: Boolean = false,
     issueSubmitting: Boolean = false,
@@ -164,63 +160,122 @@ fun TripDetailScreen(
     val canReportIssue = role == "DRIVER" &&
         (trip.status == "ASSIGNED" || trip.status == "IN_PROGRESS")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FlowBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        TripDetailTopBar(
-            tripStatus = trip.status,
-            isTrackingThisTrip = isTrackingThisTrip,
-            onBack = onBack
+    val tabs = buildList {
+        add("Route")
+        if (pod != null || canSubmitPod) add("Delivery")
+        if (issues.isNotEmpty() || canReportIssue) add("Issues")
+    }
+    var currentTab by rememberSaveable(trip.id) { mutableStateOf("Route") }
+    val tab = currentTab.takeIf { it in tabs } ?: "Route"
+    var confirming by rememberSaveable(trip.id) { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(FlowBackground)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = FlowInk)
+            }
+            Text("Trip details", modifier = Modifier.weight(1f), color = FlowInk, fontSize = 19.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+            if (isTrackingThisTrip) {
+                Surface(color = SoftSky, shape = RoundedCornerShape(50)) {
+                    Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Outlined.GpsFixed, null, Modifier.size(14.dp), tint = FlowSky)
+                        Text("GPS live", color = FlowSky, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (role == "DRIVER" && trip.status == "IN_PROGRESS" && !isTrackingThisTrip) {
+                TextButton(onClick = onEnableTracking) {
+                    Icon(Icons.Outlined.GpsFixed, null, Modifier.size(16.dp), tint = FlowAccent)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Enable GPS", color = FlowAccent, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+
+        if (tabs.size > 1) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                tabs.forEach { section ->
+                    val current = section == tab
+                    Surface(
+                        onClick = { currentTab = section },
+                        modifier = Modifier.weight(1f).semantics { selected = current },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (current) FlowNight else FlowSurface,
+                        border = BorderStroke(1.dp, if (current) FlowNight else Border)
+                    ) {
+                        Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                            Text(if (section == "Issues" && issues.isNotEmpty()) "Issues (${issues.size})" else section,
+                                color = if (current) Color.White else FlowInkSoft,
+                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        key(tab) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (tab == "Route") {
+                    Waybill(trip, role)
+                    if (locations.isNotEmpty() || (trip.latitude != null && trip.longitude != null)) {
+                        TripMapCard(trip = trip, locations = locations, totalDistanceMeters = route?.totalDistanceMeters)
+                    } else {
+                        Text(when (trip.status) {
+                            "ASSIGNED" -> "The map will appear after the first GPS update."
+                            "IN_PROGRESS" -> "Waiting for a GPS update."
+                            else -> "No GPS updates were recorded."
+                        }, color = Muted, fontSize = 13.sp)
+                    }
+                    if (trip.status != "ASSIGNED" || pendingOfflineCount > 0) {
+                        TripStatusDetailsCard(trip, route, pendingOfflineCount)
+                    }
+                } else {
+                    Text(trip.code, color = Muted, fontSize = 12.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    Text(trip.destination, color = FlowInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    if (tab == "Delivery") {
+                        ProofOfDeliveryCard(pod = pod, canSubmit = canSubmitPod, onOpenForm = { showPodSheet = true })
+                    } else {
+                        TripIssuesCard(issues = issues, canReport = canReportIssue, onOpenReport = { showIssueSheet = true })
+                    }
+                }
+            }
+        }
+
+        if (role == "DRIVER" && (trip.status == "ASSIGNED" || trip.status == "IN_PROGRESS")) {
+            Surface(color = FlowSurface, border = BorderStroke(1.dp, Border)) {
+                Button(
+                    onClick = { if (trip.status == "ASSIGNED") onStart() else confirming = true },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 50.dp),
+                    shape = RoundedCornerShape(13.dp), enabled = !actionLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = FlowSignal, contentColor = FlowNight)
+                ) {
+                    Text(when {
+                        actionLoading -> "Saving…"
+                        trip.status == "ASSIGNED" -> "Start trip"
+                        else -> "Complete trip"
+                    }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+    if (confirming && trip.status == "IN_PROGRESS" && role == "DRIVER") {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Complete this trip?") },
+            text = { Text("Confirm delivery to ${trip.destination}. GPS tracking for this trip will stop.") },
+            confirmButton = {
+                Button(enabled = !actionLoading, onClick = { confirming = false; onComplete() }) { Text("Complete trip") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Go back") } }
         )
-
-        TripDetailHeaderCard(trip = trip, role = role)
-
-        TripMapCard(
-            trip = trip,
-            locations = locations,
-            totalDistanceMeters = route?.totalDistanceMeters
-        )
-
-        TripStatusDetailsCard(
-            trip = trip,
-            role = role,
-            route = route,
-            pendingOfflineCount = pendingOfflineCount
-        )
-
-        if (role == "DRIVER") {
-            TripDriverActionButton(
-                status = trip.status,
-                actionLoading = actionLoading,
-                onStart = onStart,
-                onComplete = onComplete
-            )
-        }
-
-        if (pod != null || canSubmitPod) {
-            ProofOfDeliveryCard(
-                pod = pod,
-                canSubmit = canSubmitPod,
-                onOpenForm = { showPodSheet = true }
-            )
-        }
-
-        if (issues.isNotEmpty() || canReportIssue) {
-            TripIssuesCard(
-                issues = issues,
-                canReport = canReportIssue,
-                onOpenReport = { showIssueSheet = true }
-            )
-        }
-
-        if (role != "DRIVER") {
-            OperationsNoticeCard(driverUsername = trip.driverUsername)
-        }
     }
 
     if (showPodSheet) {
@@ -293,170 +348,34 @@ fun TripDetailScreen(
 }
 
 @Composable
-private fun TripDetailTopBar(
-    tripStatus: String,
-    isTrackingThisTrip: Boolean,
-    onBack: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(
-            onClick = onBack,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = "← Back",
-                color = FlowInkSoft,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        if (isTrackingThisTrip) {
-            Surface(
-                color = SoftGreen,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.padding(end = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.GpsFixed,
-                        contentDescription = null,
-                        tint = FlowGreenDark,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "GPS LIVE",
-                        color = FlowGreenDark,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        TripDetailStatusPill(status = tripStatus)
-    }
-}
-
-@Composable
-private fun TripDetailHeaderCard(trip: Trip, role: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, Border)
-    ) {
-        Column(
-            modifier = Modifier.padding(19.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Text(
-                text = trip.code,
-                color = FlowGreenDark,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-            Text(
-                text = "${trip.origin} → ${trip.destination}",
-                color = FlowInk,
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = if (role == "DRIVER") {
-                    "Vehicle ${trip.vehiclePlate}"
-                } else {
-                    "${trip.vehiclePlate}  •  ${trip.driverUsername}"
-                },
-                color = Muted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-}
-
-@Composable
 private fun TripStatusDetailsCard(
     trip: Trip,
-    role: String,
     route: TripRoute?,
     pendingOfflineCount: Int
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, Border)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(
-                text = "TRIP STATUS",
-                color = Muted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            AnimatedContent(
-                targetState = trip.status,
-                transitionSpec = { (fadeIn() + scaleIn()).togetherWith(fadeOut()) },
-                label = "trip_status"
-            ) { state ->
-                Text(
-                    text = state.replace('_', ' '),
-                    color = tripStatusColor(state),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = Border)
-            Spacer(modifier = Modifier.height(4.dp))
-
-            TripDetailInfoLine(label = "Origin", value = trip.origin)
-            TripDetailInfoDivider()
-            TripDetailInfoLine(label = "Destination", value = trip.destination)
-            TripDetailInfoDivider()
-            TripDetailInfoLine(label = "Vehicle", value = trip.vehiclePlate)
-            if (role != "DRIVER") {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        color = FlowSurface, border = BorderStroke(1.dp, Border)) {
+        Column(modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp)) {
+            if (trip.startedAt != null) {
+                TripDetailInfoLine(label = "Started", value = localTripTime(trip.startedAt))
                 TripDetailInfoDivider()
-                TripDetailInfoLine(label = "Driver", value = trip.driverUsername)
             }
-            TripDetailInfoDivider()
-            TripDetailInfoLine(
-                label = "ETA",
-                value = if (trip.status == "COMPLETED" || trip.status == "CANCELLED") {
-                    "—"
-                } else {
-                    "${trip.etaMinutes} minutes"
-                }
-            )
-            TripDetailInfoDivider()
+            if (trip.status == "COMPLETED" && trip.completedAt != null) {
+                TripDetailInfoLine(label = "Delivered", value = localTripTime(trip.completedAt))
+                TripDetailInfoDivider()
+            }
             TripDetailInfoLine(
                 label = "Distance",
                 value = route?.totalDistanceMeters?.let(::formatTripDistance) ?: "—"
             )
             TripDetailInfoDivider()
+            TripDetailInfoLine(label = "GPS update", value = localTripTime(trip.lastLocationAt))
+            TripDetailInfoDivider()
             TripDetailInfoLine(
-                label = "Last GPS",
-                value = trip.latitude?.let { lat ->
-                    String.format(Locale.US, "%.5f, %.5f", lat, trip.longitude ?: 0.0)
-                } ?: "Waiting for location"
+                label = "Position",
+                value = if (trip.latitude != null && trip.longitude != null) {
+                    String.format(Locale.US, "%.5f, %.5f", trip.latitude, trip.longitude)
+                } else "—"
             )
             if (pendingOfflineCount > 0) {
                 TripDetailInfoDivider()
@@ -469,132 +388,10 @@ private fun TripStatusDetailsCard(
     }
 }
 
-@Composable
-private fun TripDriverActionButton(
-    status: String,
-    actionLoading: Boolean,
-    onStart: () -> Unit,
-    onComplete: () -> Unit
-) {
-    when (status) {
-        "ASSIGNED" -> {
-            Button(
-                onClick = onStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
-                enabled = !actionLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White,
-                    disabledContainerColor = FlowGreen.copy(alpha = 0.55f),
-                    disabledContentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = if (actionLoading) "Starting…" else "Start trip",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        "IN_PROGRESS" -> {
-            Button(
-                onClick = onComplete,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
-                enabled = !actionLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlowGreen,
-                    contentColor = Color.White,
-                    disabledContainerColor = FlowGreen.copy(alpha = 0.55f),
-                    disabledContentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = if (actionLoading) "Completing…" else "Complete trip",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OperationsNoticeCard(driverUsername: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, Border)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(FlowGreen, RoundedCornerShape(50))
-                )
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = "OPERATIONS VIEW",
-                    color = FlowGreenDark,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-            }
-            Text(
-                text = "Driver: $driverUsername",
-                color = FlowInk,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Use the assignment board to change ownership of this trip.",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
-        }
-    }
-}
-
 private fun formatTripDistance(meters: Double): String = if (meters >= 1000.0) {
     String.format(Locale.US, "%.2f km", meters / 1000.0)
 } else {
     String.format(Locale.US, "%.0f m", meters)
-}
-
-@Composable
-private fun TripDetailStatusPill(status: String) {
-    val color = tripStatusColor(status)
-    Surface(
-        color = when (status) {
-            "IN_PROGRESS" -> SoftGreen
-            "COMPLETED" -> FlowSurfaceSubtle
-            "CANCELLED" -> SoftRed
-            else -> SoftAmber
-        },
-        shape = RoundedCornerShape(50)
-    ) {
-        Text(
-            text = status.replace('_', ' '),
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-            color = color,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
-        )
-    }
 }
 
 @Composable
@@ -626,11 +423,4 @@ internal fun TripDetailInfoLine(label: String, value: String) {
 @Composable
 internal fun TripDetailInfoDivider() {
     HorizontalDivider(color = Border)
-}
-
-private fun tripStatusColor(status: String): Color = when (status) {
-    "IN_PROGRESS" -> FlowGreen
-    "COMPLETED" -> Muted
-    "CANCELLED" -> FlowRed
-    else -> FlowAmber
 }

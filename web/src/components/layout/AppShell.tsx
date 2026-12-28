@@ -1,10 +1,13 @@
+import { ThemeToggle } from '../common/ThemeToggle';
 import { Wordmark } from '../common/Wordmark';
 import { QuickFind } from './QuickFind';
 import { demoMode } from '../../demo/mode';
 import './workspace.css';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
   Bell,
+  Ellipsis,
+  X,
   ClipboardList,
   FileBarChart2,
   LayoutDashboard,
@@ -87,8 +90,16 @@ export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProp
     }
   ];
 
+  const moreDialog = useRef<HTMLDialogElement>(null);
+  const visibleNav = navItems.filter((item) => item.visible);
+  const extraNav = visibleNav.length > 5 ? visibleNav.slice(4) : [];
   const activeNavLabel =
     navItems.find((item) => item.id === activeView)?.label ?? activeView.replace('-', ' ');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    moreDialog.current?.close();
+  }, [activeView]);
 
   const handleLogout = async () => {
     if (demoMode) {
@@ -107,49 +118,113 @@ export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProp
 
   return (
     <div className="ops">
-      <aside className="ops-side">
-        <div className="ops-logo">
-          <button aria-label="FLOW overview" onClick={() => setActiveView('overview')}>
+      <div className="ops-top">
+        <div className="ops-bar">
+          <button
+            aria-label="FLOW overview"
+            className="ops-logo"
+            onClick={() => setActiveView('overview')}
+          >
             <Wordmark />
           </button>
-          <button className="compact-exit" onClick={handleLogout}>
-            <LogOut size={15} />
-            {demoMode ? 'Exit demo' : 'Sign out'}
-          </button>
-        </div>
-        <p className="ops-caption">Workspace</p>
-        <nav aria-label="Workspace">
-          {navItems
-            .filter((item) => item.visible)
-            .map((item) => (
+          <nav aria-label="Workspace">
+            {visibleNav.map((item) => (
               <button
                 key={item.id}
+                className={extraNav.includes(item) ? 'ops-secondary' : undefined}
                 onClick={() => setActiveView(item.id)}
                 aria-current={activeView === item.id ? 'page' : undefined}
               >
                 {item.icon} {item.label}
               </button>
             ))}
-        </nav>
-        <div className="ops-account">
-          <div className="flex items-center gap-3">
-            <span className="avatar">{user?.username.slice(0, 2).toUpperCase()}</span>
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">{user?.username}</div>
-              <div className="mt-1 font-mono text-[10px] text-[#aec6bd]">
-                {user?.role.replace('_', ' ')}
+            {extraNav.length > 0 && (
+              <button
+                type="button"
+                className="ops-more"
+                aria-haspopup="dialog"
+                aria-current={extraNav.some((item) => item.id === activeView) ? 'page' : undefined}
+                onClick={() => moreDialog.current?.showModal()}
+              >
+                <Ellipsis /> More
+              </button>
+            )}
+          </nav>
+          {extraNav.length > 0 && (
+            <dialog
+              className="quick-results ops-more-dialog"
+              aria-label="More options"
+              ref={moreDialog}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) moreDialog.current?.close();
+              }}
+            >
+              <div className="p-4">
+                <div className="flex items-center justify-between pl-3">
+                  <h2 className="font-bold">More</h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    className="p-3"
+                    onClick={() => moreDialog.current?.close()}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                {extraNav.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-xl p-3 text-sm font-semibold hover:bg-flow-surface"
+                    aria-current={activeView === item.id ? 'page' : undefined}
+                    onClick={() => {
+                      moreDialog.current?.close();
+                      setActiveView(item.id);
+                    }}
+                  >
+                    {item.icon} {item.label}
+                  </button>
+                ))}
               </div>
-            </div>
+            </dialog>
+          )}
+          <div className="ops-account">
+            <ThemeToggle />
+            <button
+              onClick={() => setActiveView('profile')}
+              aria-label="Account details"
+              className="flex items-center gap-2 text-left"
+            >
+              <span className="avatar">{user?.username.slice(0, 2).toUpperCase()}</span>
+              <span className="ops-identity">
+                <span className="truncate">{user?.username}</span>
+                <small>{user?.role.replace('_', ' ')}</small>
+              </span>
+            </button>
+            <button
+              onClick={handleLogout}
+              className="ops-exit"
+              title={demoMode ? 'Exit demo' : 'Sign out'}
+            >
+              <LogOut size={17} />
+              <span className="sr-only">{demoMode ? 'Exit demo' : 'Sign out'}</span>
+            </button>
           </div>
-          <button onClick={handleLogout}>
-            <LogOut size={15} />
-            {demoMode ? 'Exit demo' : 'Sign out'}
-          </button>
         </div>
-      </aside>
+      </div>
       <div className="min-w-0">
         <header className="ops-header">
-          <h1>{activeNavLabel}</h1>
+          <div>
+            <p className="dispatch-date">
+              {new Date().toLocaleDateString('en-GB', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+              })}
+            </p>
+            <h1>{activeNavLabel}</h1>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <QuickFind />
             {issueAlerts.length > 0 && (
@@ -183,6 +258,7 @@ export function AppShell({ onRefreshAll, onReconnectWs, children }: AppShellProp
               type="button"
               onClick={onRefreshAll}
               title="Refresh operational data"
+              aria-label="Refresh operational data"
               className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-3 py-1.5 text-xs font-medium text-flow-ink-soft hover:bg-flow-surface"
             >
               <RefreshCw className="h-3.5 w-3.5" />

@@ -106,7 +106,7 @@ export function VehicleMaintenanceModal({
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-flow-border px-5 py-4">
           <div className="flex items-center gap-2">
-            <Wrench className="h-4 w-4 text-flow-green" />
+            <Wrench className="h-4 w-4 text-flow-signal" />
             <div>
               <h3 className="text-sm font-bold text-flow-ink">
                 Maintenance — {vehicle.plateNumber}
@@ -184,7 +184,7 @@ export function VehicleMaintenanceModal({
                 <button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="rounded-lg bg-flow-green px-3.5 py-1.5 font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
+                  className="rounded-lg bg-flow-signal px-3.5 py-1.5 font-semibold text-white hover:bg-flow-signal-dark disabled:opacity-50"
                 >
                   {createMutation.isPending ? 'Saving...' : 'Save Log'}
                 </button>
@@ -246,7 +246,7 @@ export function VehicleMaintenanceModal({
                               nextStatus: 'COMPLETED'
                             })
                           }
-                          className="rounded-lg bg-flow-green px-2.5 py-1 font-semibold text-white hover:bg-flow-green-dark"
+                          className="rounded-lg bg-flow-signal px-2.5 py-1 font-semibold text-white hover:bg-flow-signal-dark"
                         >
                           Complete
                         </button>

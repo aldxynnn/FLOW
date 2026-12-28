@@ -2,12 +2,14 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @import "./brand.css";
+@import "./appearance.css";
 
 @theme {
-  --color-flow-green: #0b7a55;
-  --color-flow-green-dark: #07583e;
-  --color-flow-green-soft: #e3f2ec;
-  --color-flow-green-pale: #f0f7f3;
+  --color-flow-signal-border: #ffc7ad;
+  --color-flow-signal: #b73904;
+  --color-flow-signal-dark: #963006;
+  --color-flow-signal-soft: #ffe9dd;
+  --color-flow-signal-pale: #fff3ec;
   --color-flow-accent: #ad3a0a;
   --color-flow-ink: #1b1c1e;
   --color-flow-ink-soft: #42454b;

@@ -1,18 +1,18 @@
 # FLOW — Offline-First Fleet Driver App
 
-**FLOW helps a small logistics team dispatch delivery trips and see where their trucks are, even when drivers lose signal on the road.**
+**FLOW helps logistics teams assign trips, follow trucks and confirm deliveries.**
 
-Drivers use a native Android app to start trips, share GPS, and submit proof of delivery. If the phone goes offline in a tunnel or a rural area, every action is saved on the phone and sent in the original order once the connection is back. Dispatchers follow every trip live on a web console.
+Drivers use a native Android app to start trips, share GPS, and submit proof of delivery. If the phone goes offline, it queues trip starts, GPS points and trip completions in order until the connection returns. Dispatchers follow every trip live on a web console.
 
 [![FLOW CI](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/FLOW/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v2.2.2-112F25)](RELEASE-NOTES.md)
+[![Release](https://img.shields.io/badge/Release-v2.2.2-DB4810)](RELEASE-NOTES.md)
 [![License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
 **Stack:** Android (Kotlin, Jetpack Compose, Hilt, Room, WorkManager) · Backend (Kotlin, Spring Boot 4, PostgreSQL 17 + PostGIS) · Web (React 19, TypeScript, MapLibre GL)
 
 ---
 
-## Local design preview
+## Product tour and demo
 
 ![FLOW tour with a graphite truck and an orange shipping container](docs/screenshots/flow-tour.png)
 
@@ -20,16 +20,20 @@ On Windows, run [Review-FLOW.cmd](Review-FLOW.cmd) with Node.js 22+ installed. K
 
 | View | How to try it |
 | --- | --- |
-| Product tour · `/` | Scroll or use the chapters to follow a shipment. Drag the truck or focus it and use the arrow keys. Press Home to reset the angle. Reduced motion and browsers without WebGL2 use a still for each chapter. |
+| Product tour · `/` | Scroll or use the chapters to follow a shipment. Drag the truck or focus it and use the arrow keys. Press Home to reset the angle. Select **Cab view** to inspect the cab or **Play tour** to watch the 30-second delivery sequence. Scroll or drag to take control. Reduced motion and browsers without WebGL2 use a still for each chapter. |
 | Dispatcher · `/demo` | Select **Try demo**. Filter stale GPS signals, locate a vehicle, then use **Ctrl+K** or **Cmd+K** to find plate `9204`. Open **Proof of Delivery**. |
 | Customer · `/demo/track/4` | Review a completed sample shipment. Real dispatcher links continue to use `/track/:token`. |
 | Sign in · `/login` | Use the existing backend and organization credentials. Signed-in users go straight to their workspace. |
 
+Use the sun or moon button to change the web theme. Flow remembers the choice on this browser across the tour, sign-in, workspace, and tracking pages. Printed waybills stay light. On smaller screens, administrators can open **More** for Audit Log, People, and Profile.
+
 The dispatcher demo uses in-memory sample data. It never starts an authenticated API or WebSocket session. Opening a new tab or reloading starts a fresh run. Map tiles require internet access. The Android app and real account login still use the backend described below.
+
+For a separate API host, set `VITE_API_BASE_URL` to its API root (including `/api`) before building. Local development defaults to `http://localhost:8080/api`. The production site at `flow-fleet-operations.vercel.app` defaults to the hosted Railway API. Other builds use same-origin `/api` and `/ws` endpoints unless configured explicitly. Allow the web origin on the API server and include the target API and WebSocket origins in the hosting policy.
 
 ### Android preview on Windows
 
-The default debug build connects to the development server at `10.0.2.2:8080` from the Android emulator. To use the hosted API without running a local backend, build a separate preview with the Android SDK and Java installed. From the repository root in PowerShell, run
+Debug builds connect to the hosted Railway API by default. For the **Sign in as demo driver** shortcut, set `FLOW_DEMO_PASSWORD` to the public seed password in your ignored `android/gradle.properties` or build environment. The shortcut stays hidden if the value is empty. Install the Android SDK and Java 21, then run the following in PowerShell from the repository root.
 
 ```powershell
 cd android
@@ -40,20 +44,26 @@ Copy-Item -LiteralPath .\app\build\outputs\apk\debug\app-debug.apk -Destination 
 ..\Review-FLOW.cmd
 ```
 
-Choose **Driver app** then **Get the Android app**. For a public demo installation, set `VITE_DEMO_MODE=true` and optionally `VITE_DEMO_PASSWORD` for autofill. Only use a public demo value because Vite embeds it in the browser bundle. The launcher detects the APK at startup. Restart it after adding the file. This local debug APK uses the hosted backend and the driver account below. The sample web workspace runs independently. Git ignores the APK and production builds link to GitHub Releases.
+Choose **Driver app**, then **Get the Android app**. Restart the launcher after adding the APK. Git ignores the local APK. Production builds link to GitHub Releases.
+
+On a dedicated public demo deployment, set both `VITE_DEMO_MODE=true` and `VITE_DEMO_PASSWORD` to enable sample account shortcuts. Any value included in a web bundle or APK is public. Never use private credentials for these shortcuts or mix the demo dataset with real fleet data. The isolated web demo needs neither setting.
 
 ## Try it in 1 minute
 
 | What | Link | Login |
 | :--- | :--- | :--- |
-| **Web console** (dispatcher view) | [flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app) | Use **Try demo** in the local preview or sign in with your dispatcher account |
+| **Web console** (dispatcher view) | [flow-fleet-operations.vercel.app](https://flow-fleet-operations.vercel.app) | Use **Try demo** for sample trips or sign in for live dispatch |
 | **Android app** (driver view) | [Download APK from Releases](https://github.com/aldxynnn/FLOW/releases/latest) | `demo_driver` |
 | Backend health | [/api/health](https://flow-production-6d55181e.up.railway.app/api/health) | — |
 
 > [!NOTE]
-> The backend runs on a free tier. The first request after a quiet period can take ~30 seconds while it wakes up. Demo data is reset automatically every night.
+> The hosted API may take a moment to wake up. Only authenticated sessions use the live fleet. Trips shown under `/demo` stay in that browser tab.
 
 **Suggested walkthrough:** open the web console as dispatcher → watch the live trip on the map → open the trip to see its route and the customer tracking link → install the APK, log in as the driver, and turn on airplane mode while a trip is running to see the offline queue.
+
+### Dispatcher workspace
+
+![Sample fleet with live and stale GPS indicators in dark mode](docs/screenshots/flow-workspace.png)
 
 ### Offline sync in action
 
@@ -127,13 +137,13 @@ Full diagrams, file-level details, and design trade-offs are in [docs/ARCHITECTU
 
 ## Tests & CI
 
-GitHub Actions runs every push on all three apps: [`ci.yml`](.github/workflows/ci.yml).
+[GitHub Actions](.github/workflows/ci.yml) checks all three apps on pull requests and pushes to `main` or `master`.
 
 | App | What is tested | Tests |
 | :--- | :--- | :---: |
-| Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 37 |
+| Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 38 |
 | Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
-| Web | Unit/component tests (Vitest) and end-to-end checks for the tour, demo and live workflows (Playwright) | 40 |
+| Web | 39 unit and component tests (Vitest) and 11 browser scenarios for the tour, demo and dispatch workflows (Playwright) | 50 |
 
 ---
 
@@ -161,8 +171,10 @@ cp gradle.properties.example gradle.properties
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The emulator build talks to `http://10.0.2.2:8080/api/`. Release builds require an HTTPS URL:
-`./gradlew assembleRelease -PFLOW_RELEASE_API_BASE_URL=https://your-api.example.com/api/`
+Debug builds use Railway. To run your own backend on the emulator host, pass `-PFLOW_DEBUG_API_BASE_URL=http://10.0.2.2:8080/api/`. Release builds require an explicit HTTPS URL:
+`./gradlew assembleRelease -PFLOW_RELEASE_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/`
+
+For a dedicated demo release, provide the public sample `FLOW_DEMO_PASSWORD` and append `-PFLOW_DEMO_MODE=true`. Customer builds should keep demo mode off and use the project’s release key. Check the installed app version under **Account**. The build variant remains available in Android package metadata.
 
 All environment variables are listed in [`.env.example`](.env.example).
 

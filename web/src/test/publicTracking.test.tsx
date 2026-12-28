@@ -63,7 +63,7 @@ describe('Public shipment tracking', () => {
     });
     expect(screen.getByText(/35 min/i)).toBeInTheDocument();
     expect(screen.getByText('62%')).toBeInTheDocument();
-    expect(screen.getByText('Verified Read-Only Link')).toBeInTheDocument();
+    expect(screen.getByText('View only')).toBeInTheDocument();
   });
 
   it('displays clear expired message on 410 Gone public tracking link', async () => {

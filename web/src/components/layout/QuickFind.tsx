@@ -87,7 +87,7 @@ export function QuickFind() {
           ) : (
             matches.slice(0, 30).map((t) => (
               <button
-                className="flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left text-sm hover:bg-flow-surface focus:bg-flow-green-soft"
+                className="flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left text-sm hover:bg-flow-surface focus:bg-flow-signal-soft"
                 key={t.id}
                 onClick={() => inspect(t.id)}
               >

@@ -2,6 +2,7 @@ package com.aldxynnn.flow.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,34 +31,21 @@ fun DashboardScreen(
 ) {
     val role = session?.role.orEmpty()
 
-    val title = when (role) {
-        "DRIVER" -> "Good to go, ${session?.username.orEmpty()}"
-        "DISPATCHER" -> "Operations at a glance"
-        "FLEET_MANAGER" -> "Fleet operations"
-        "ADMIN" -> "Workspace overview"
-        else -> "Overview"
-    }
-
-    val subtitle = when (role) {
-        "DRIVER" -> "Your assigned routes, status and live location in one place."
-        "DISPATCHER" -> "Keep assignments moving and resolve operational bottlenecks."
-        "FLEET_MANAGER" -> "Plan trips against your real drivers and available vehicles."
-        "ADMIN" -> "A clean view of access, fleet and operational activity."
-        else -> ""
-    }
+    val active = trips.firstOrNull { it.status == "IN_PROGRESS" }
+    val assigned = trips.filter { it.status == "ASSIGNED" }
+    val focus = active ?: assigned.firstOrNull()
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(FlowBackground),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             DashboardHeroHeader(
-                title = title,
-                subtitle = subtitle,
                 role = role,
+                pendingOfflineCount = pendingOfflineCount,
                 loading = loading,
                 onRefresh = onRefresh
             )
@@ -70,13 +58,21 @@ fun DashboardScreen(
         }
 
         if (role == "DRIVER") {
-            val active = trips.firstOrNull { it.status == "IN_PROGRESS" }
-            item {
-                DriverFocusSection(
-                    active = active,
-                    trips = trips,
-                    onOpenTrip = onOpenTrip
-                )
+            if (loading && trips.isEmpty()) {
+                item { LinearProgressIndicator() }
+            } else if (focus != null) {
+                item {
+                    Waybill(focus, role) { onOpenTrip(focus) }
+                }
+                val remaining = assigned.filterNot { it.id == focus.id }
+                if (remaining.isNotEmpty()) {
+                    item { NextTripHeading(remaining.size) }
+                    items(remaining.take(4), key = { it.id }) { trip ->
+                        TripListCard(trip, role, onOpenTrip = { onOpenTrip(trip) }, onAssign = {})
+                    }
+                }
+            } else {
+                item { EmptyState(role, "ASSIGNED") }
             }
             item {
                 DriverOfflineSyncAndSafetyCard(
@@ -99,7 +95,7 @@ fun DashboardScreen(
             }
         }
 
-        if (trips.isEmpty()) {
+        if (trips.isEmpty() && role != "DRIVER" && !loading) {
             item {
                 EmptyState(role)
             }

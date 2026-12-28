@@ -68,7 +68,7 @@ export function App() {
   if (publicTrackToken) {
     return (
       <ErrorBoundary
-        fallbackTitle="Customer tracking view encountered an error"
+        fallbackTitle="Tracking is temporarily unavailable"
         fallbackMessage="Reload this page to retry loading live shipment tracking."
       >
         <Suspense
@@ -90,7 +90,7 @@ export function App() {
         fallback={
           <div
             role="status"
-            className="grid min-h-screen place-items-center bg-[#081713] text-white"
+            className="grid min-h-screen place-items-center bg-flow-bg text-flow-ink"
           >
             Loading FLOW…
           </div>

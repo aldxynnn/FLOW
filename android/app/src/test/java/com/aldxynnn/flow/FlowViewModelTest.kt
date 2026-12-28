@@ -110,6 +110,20 @@ class FlowViewModelTest {
     }
 
     @Test
+    fun `login network errors show a retry message without exposing host details`() = runTest {
+        coEvery { repository.login(any(), any()) } throws java.net.UnknownHostException("private-api.invalid")
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.login("driver01", "password123")
+        advanceUntilIdle()
+
+        assertEquals("Couldn’t connect to Flow. Check your connection and try again.", vm.uiState.value.loginError)
+        assertEquals(false, vm.uiState.value.authLoading)
+        coVerify(exactly = 0) { sessionStore.saveLogin(any()) }
+    }
+
+    @Test
     fun `login success saves session and enqueues pending sync`() = runTest {
         val loginResponse = LoginResponse(
             accessToken = "acc-1",

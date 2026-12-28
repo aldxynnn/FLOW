@@ -1,7 +1,13 @@
+import { isTrackingTokenUsable } from '../../lib/tracking';
+import { Waypoints } from '../../components/common/Manifest';
 import { demoMode, trackingUrl } from '../../demo/mode';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUpRight,
+  Clock3,
+  ListFilter,
+  ArrowRight,
   CheckCheck,
   Crosshair,
   ExternalLink,
@@ -17,22 +23,14 @@ import { issueTripTrackingToken } from '../../api/ops';
 import { listTrips } from '../../api/trips';
 import type { GeofenceZoneType, TripResponse } from '../../api/types';
 import { GpsSignalBadge } from '../../components/common/GpsSignalBadge';
-import { TripStatusBadge } from '../../components/common/StatusBadge';
 import { LiveTrackingMap } from '../../components/map/LiveTrackingMap';
 import { getGpsSignalStatus } from '../../lib/gps';
 import { formatTimestamp } from '../../lib/format';
-import { canDispatch } from '../../lib/rbac';
+import { canDispatch, canViewVehicles } from '../../lib/rbac';
 import { useAuthStore } from '../../stores/authStore';
 import { useOpsStore } from '../../stores/opsStore';
 import { DriverSafetyPanel } from './DriverSafetyPanel';
 import { GeofenceManagerDrawer } from './GeofenceManagerDrawer';
-
-function isTrackingTokenUsable(trip: TripResponse): boolean {
-  if (!trip.trackingToken) return false;
-  if (!trip.trackingTokenExpiresAt) return true;
-  const expiresAtMs = Date.parse(trip.trackingTokenExpiresAt);
-  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now() + 60_000;
-}
 
 export function OverviewPage() {
   const queryClient = useQueryClient();
@@ -51,6 +49,7 @@ export function OverviewPage() {
   const addToast = useOpsStore((s) => s.addToast);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [issuesOnly, setIssuesOnly] = useState(false);
+  const clearMapFocus = useOpsStore((s) => s.clearMapFocus);
   const focusMap = useOpsStore((s) => s.focusMapOn);
   const dispatchEnabled = canDispatch(user?.role);
 
@@ -138,10 +137,32 @@ export function OverviewPage() {
   const hasLoadError = summaryQuery.isError || tripsQuery.isError;
 
   const kpis = [
-    { label: 'Active Trips', value: summary?.activeTrips ?? '—', icon: Route },
-    { label: 'Assigned Trips', value: summary?.assignedTrips ?? '—', icon: ListChecks },
-    { label: 'Completed Trips', value: summary?.completedTrips ?? '—', icon: CheckCheck },
-    { label: 'Available Vehicles', value: summary?.availableVehicles ?? '—', icon: Truck },
+    {
+      label: 'Active Trips',
+      value: summary?.activeTrips ?? '—',
+      icon: Route,
+      go: () => setActiveView('trips', { trip: 'IN_PROGRESS' })
+    },
+    {
+      label: 'Assigned Trips',
+      value: summary?.assignedTrips ?? '—',
+      icon: ListChecks,
+      go: () => setActiveView('trips', { trip: 'ASSIGNED' })
+    },
+    {
+      label: 'Completed Trips',
+      value: summary?.completedTrips ?? '—',
+      icon: CheckCheck,
+      go: () => setActiveView('trips', { trip: 'COMPLETED' })
+    },
+    {
+      label: 'Available Vehicles',
+      value: summary?.availableVehicles ?? '—',
+      icon: Truck,
+      go: canViewVehicles(user?.role)
+        ? () => setActiveView('vehicles', { vehicle: 'AVAILABLE' })
+        : undefined
+    },
     { label: 'Active Drivers', value: summary?.activeDrivers ?? '—', icon: Users }
   ];
 
@@ -152,9 +173,7 @@ export function OverviewPage() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
         >
-          <span>
-            Operational telemetry is temporarily unreachable (the server may be waking from idle).
-          </span>
+          <span>We couldn’t refresh the fleet. Check your connection and try again.</span>
           <button
             type="button"
             onClick={() => {
@@ -169,15 +188,21 @@ export function OverviewPage() {
       )}
 
       <div className="fleet-stats">
-        {kpis.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="fleet-stat">
-            <span>
-              <Icon size={16} />
-              {label}
-            </span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+        {kpis.map(({ label, value, icon: Icon, go }) => {
+          const Tile = go ? 'button' : 'div';
+          return (
+            <Tile key={label} className="fleet-stat" onClick={go}>
+              <span>
+                <Icon size={16} />
+                {label}
+              </span>
+              <strong>
+                {value}
+                {go && <ArrowUpRight size={15} />}
+              </strong>
+            </Tile>
+          );
+        })}
       </div>
 
       <div className="fleet-board">
@@ -185,6 +210,11 @@ export function OverviewPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-flow-ink">Live Fleet Map</h2>
             <div className="flex flex-wrap items-center gap-1.5">
+              {mapFocusTarget && (
+                <button className="text-xs font-bold text-flow-signal px-2" onClick={clearMapFocus}>
+                  Show fleet
+                </button>
+              )}
               <span className="mr-0.5 text-xs text-flow-muted tabular-nums">
                 {activeTrips.length} active trip{activeTrips.length === 1 ? '' : 's'}
               </span>
@@ -192,9 +222,9 @@ export function OverviewPage() {
                 <button
                   type="button"
                   onClick={() => setGeofenceDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs tabular-nums transition hover:border-flow-green hover:bg-flow-surface"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-flow-border bg-white px-2.5 py-1 text-xs font-semibold text-flow-ink shadow-2xs tabular-nums transition hover:border-flow-signal hover:bg-flow-surface"
                 >
-                  <Pentagon className="h-3.5 w-3.5 text-flow-green" />
+                  <Pentagon className="h-3.5 w-3.5 text-flow-signal" />
                   Geofences ({geofences.filter((g) => g.active).length})
                 </button>
               )}
@@ -202,14 +232,16 @@ export function OverviewPage() {
           </div>
 
           <LiveTrackingMap
-            heightClassName="h-[340px] sm:h-[440px]"
+            heightClassName="h-[315px] sm:h-[448px]"
             trips={trips}
             geofences={geofences}
             drawingGeofenceMode={drawingGeofenceMode}
             onSaveDrawnGeofence={handleSaveDrawnGeofence}
             onCancelDrawing={() => setDrawingGeofenceMode(false)}
             mapFocusTarget={mapFocusTarget}
-            selectedTripId={selectedTripId}
+            selectedTripId={
+              activeTrips.find((t) => t.code === mapFocusTarget?.label)?.id ?? selectedTripId
+            }
             onSelectTrip={(tripId) => {
               setActiveView('trips');
               openTripDrawer(tripId, 'route');
@@ -219,24 +251,27 @@ export function OverviewPage() {
 
         <section className="run-panel">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-flow-ink">Active Execution</h2>
+            <h2 className="text-sm font-bold text-flow-ink">Trips in motion</h2>
             <button
               type="button"
               onClick={() => setActiveView('trips')}
-              className="text-xs font-semibold text-flow-green hover:underline"
+              className="flex items-center gap-2 text-xs font-bold text-flow-signal hover:underline"
             >
-              View all trips
+              View all trips <ArrowRight size={15} />
             </button>
           </div>
 
-          <div className="fleet-active space-y-3">
+          <div className="fleet-active">
             {(issuesOnly || needsAttention.length > 0) && (
               <button
                 className="flex w-full items-center justify-between rounded-lg bg-flow-warning-soft px-3 py-2 text-xs font-bold text-flow-warning"
                 aria-pressed={issuesOnly}
                 onClick={() => setIssuesOnly((v) => !v)}
               >
-                <span>GPS needs attention · {needsAttention.length}</span>
+                <span className="flex items-center gap-2">
+                  <ListFilter size={15} />
+                  GPS needs attention · {needsAttention.length}
+                </span>
                 <span>{issuesOnly ? 'Show all' : 'Filter'}</span>
               </button>
             )}
@@ -252,7 +287,11 @@ export function OverviewPage() {
               </div>
             ) : (
               visibleTrips.map((trip) => (
-                <div key={trip.id} className="fleet-run">
+                <div
+                  key={trip.id}
+                  className="fleet-run"
+                  data-located={mapFocusTarget?.label === trip.code}
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -262,22 +301,23 @@ export function OverviewPage() {
                     className="block w-full text-left"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-flow-ink">{trip.code}</span>
-                      <div className="flex items-center gap-1.5">
-                        <GpsSignalBadge trip={trip} nowMs={nowMs} />
-                        <TripStatusBadge status={trip.status} />
-                      </div>
+                      <span className="font-mono text-sm font-bold text-flow-ink">{trip.code}</span>
+                      <GpsSignalBadge trip={trip} nowMs={nowMs} />
                     </div>
-                    <div className="fleet-stops">
-                      <span>{trip.origin}</span>
-                      <span>{trip.destination}</span>
-                    </div>
+                    <Waypoints {...trip} />
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-flow-muted">
                       <span>
-                        {trip.driverUsername} • {trip.vehiclePlate}
+                        <span>{trip.driverUsername}</span> ·{' '}
+                        <b className="font-mono">{trip.vehiclePlate}</b>
                       </span>
-                      <span className="tabular-nums">
-                        Last ping: {formatTimestamp(trip.lastLocationAt)}
+                      <span className="tabular-nums" title={formatTimestamp(trip.lastLocationAt)}>
+                        {trip.lastLocationAt && Number.isFinite(Date.parse(trip.lastLocationAt))
+                          ? 'Ping ' +
+                            new Date(trip.lastLocationAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })
+                          : 'No GPS update'}
                       </span>
                     </div>
                   </button>
@@ -294,13 +334,18 @@ export function OverviewPage() {
                         <Crosshair size={14} /> Locate
                       </button>
                     )}
+                    {trip.etaMinutes > 0 && (
+                      <span className="run-eta">
+                        <Clock3 size={13} /> ETA {trip.etaMinutes} min
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleOpenCustomerView(trip)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-green hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-flow-signal hover:underline"
                     >
                       <ExternalLink className="h-3 w-3" />
-                      Open Customer View
+                      Customer view
                     </button>
                   </div>
                 </div>

@@ -29,18 +29,18 @@ fun FlowSplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowNight),
+            .background(FlowSurface),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            FlowWordmark()
+            FlowWordmark(ink = FlowNight)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Fleet Operations",
-                color = FlowSurface,
+                color = FlowNight,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )

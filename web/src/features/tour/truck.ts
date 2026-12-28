@@ -17,16 +17,27 @@ function container() {
   const sideInk = print(3072, 816, (c) => {
     const color = c.createLinearGradient(0, 0, 0, 816);
     color.addColorStop(0, '#af3002');
-    color.addColorStop(0.04, '#fa550c');
-    color.addColorStop(0.85, '#f54b05');
+    color.addColorStop(0.04, '#ff5f19');
+    color.addColorStop(0.85, '#ff4d07');
     color.addColorStop(1, '#b02c05');
     c.fillStyle = color;
     c.fillRect(0, 0, 3072, 816);
+    // Angled enamel bands wrap the ends, clear of the serial and waybill marks.
+    c.save();
+    c.transform(1, 0, -0.44, 1, 0, 0);
+    for (const x of [120, 3000]) {
+      c.fillStyle = '#90210275';
+      c.fillRect(x, 0, 172, 816);
+      c.fillStyle = '#ffb57e75';
+      c.fillRect(x + 191, 0, 35, 816);
+      c.fillRect(x + 246, 0, 14, 816);
+    }
+    c.restore();
     c.fillStyle = '#fff9eb';
     c.font = 'bold 482px Arial';
     c.textAlign = 'left';
-    mark(c, 470, 189, 426);
-    c.fillText('FLOW', 946, 579, 1450);
+    mark(c, 525, 172, 460);
+    c.fillText('FLOW', 1022, 579, 1450);
     c.font = 'bold 39px monospace';
     c.fillText('FLWU  040204  7', 2643, 100);
     c.fillText('45G1', 2643, 156);
@@ -39,11 +50,24 @@ function container() {
       c.fillStyle = k % 2 ? '#26090023' : '#fff8e621';
       c.fillRect(seed % 3072, (seed >> 7) % 816, 1.9, k % 14 ? 1.9 : 7);
     }
+    // Slightly uneven paint along the rolled edges; run-off under the top rail.
+    for (let k = 0; k < 820; k++) {
+      seed = (seed * 16807) % 2147483647;
+      const x = seed % 3072,
+        length = 9 + (seed % 109);
+      const streak = c.createLinearGradient(x, 0, x, length);
+      streak.addColorStop(0, '#48170342');
+      streak.addColorStop(1, '#48170300');
+      c.fillStyle = streak;
+      c.fillRect(x, 0, 1 + (seed % 4), length);
+      c.fillStyle = '#4b250f54';
+      c.fillRect(x, 809 - (seed % 19), 1 + (seed % 13), 1 + (seed % 3));
+    }
     for (let i = 0; i < 40; i++) {
       const left = i * 76.8;
       const occlusion = c.createLinearGradient(left, 0, left + 76.8, 0);
       occlusion.addColorStop(0, '#3c10001c');
-      occlusion.addColorStop(0.27, '#3910002a');
+      occlusion.addColorStop(0.27, '#3910001a');
       occlusion.addColorStop(0.47, '#44100000');
       occlusion.addColorStop(0.78, '#ffffff0a');
       occlusion.addColorStop(1, '#3c10001c');
@@ -51,6 +75,8 @@ function container() {
       c.fillRect(left, 0, 77, 816);
     }
   });
+  sideInk.roughness = 0.41;
+  sideInk.metalness = 0.2;
   const lettering = print(512, 400, (c) => {
     c.fillStyle = '#ed4906';
     c.fillRect(0, 0, 512, 400);
@@ -71,9 +97,11 @@ function container() {
     deck(paint, 0, 4.055, -3.625 + i * 0.254, 2.218, 0.042, 0.135, 0.019);
   }
   for (const s of [-1, 1]) {
-    const side = new T.PlaneGeometry(10.24, 2.684, 160, 1);
+    // Flat pressed steel between folds, with a small radius at each bend.
+    const side = new T.PlaneGeometry(10.24, 2.684, 480, 1);
+    const profile = [0, 0, 0, 0.002, 0.017, 0.032, 0.034, 0.034, 0.034, 0.032, 0.017, 0.002];
     for (let i = 0; i < side.attributes.position!.count; i++)
-      side.attributes.position!.setZ(i, (i % 161) % 4 < 2 ? 0 : 0.035);
+      side.attributes.position!.setZ(i, profile[(i % 481) % 12]!);
     side.computeVertexNormals();
     part(load, side, sideInk, s * 1.216, 2.621, 1.345).rotation.y = (s * Math.PI) / 2;
     deck(iron, s * 1.176, 2.63, 1.345, 0.032, 2.7, 10.3);
@@ -122,26 +150,29 @@ function container() {
   }
   const carton = finish(0x936939, 0.03, 0.94),
     tape = finish(0x805430, 0.05, 0.55);
+  const cargo = new T.Group();
+  const pack = block.bind(null, cargo);
   // Leave an unloading lane between the first pallet and the rear doors.
   for (let i = 0; i < 4; i++)
     for (const s of [-1, 1]) {
       const x = 0.589 * s,
         z = 4.428 - i * 2.02;
-      for (let k = 0; k < 4; k++) deck(tape, x, 1.358, z - 0.719 + k * 0.48, 1.089, 0.137, 0.12);
-      deck(carton, x, 1.449, z, 1.09, 0.059, 1.92);
+      for (let k = 0; k < 4; k++) pack(tape, x, 1.358, z - 0.719 + k * 0.48, 1.089, 0.137, 0.12);
+      pack(carton, x, 1.449, z, 1.09, 0.059, 1.92);
       for (let r = 0; r < 4; r++)
         for (const row of [-1, 1]) {
           const y = 1.769 + r * 0.571,
             zz = z + row * 0.48;
-          deck(carton, x, y, zz, 1.048, 0.559, 0.94, 0.016);
-          deck(tape, x, y, zz, 0.084, 0.563, 0.95);
-          deck(white, x + 0.279, y + 0.06, zz + 0.473, 0.279, 0.161, 0.009);
-          deck(black, x + 0.234, y + 0.074, zz + 0.48, 0.139, 0.036, 0.004);
-          deck(black, x + 0.25, y + 0.04, zz + 0.48, 0.168, 0.013, 0.004);
+          pack(carton, x, y, zz, 1.048, 0.559, 0.94, 0.016);
+          pack(tape, x, y, zz, 0.084, 0.563, 0.95);
+          pack(white, x + 0.279, y + 0.06, zz + 0.473, 0.279, 0.161, 0.009);
+          pack(black, x + 0.234, y + 0.074, zz + 0.48, 0.139, 0.036, 0.004);
+          pack(black, x + 0.25, y + 0.04, zz + 0.48, 0.168, 0.013, 0.004);
         }
     }
+  load.add(weld(cargo));
   weld(load);
-  return { load, doors };
+  return { load, doors, cargo };
 }
 
 function crane() {
@@ -179,8 +210,8 @@ function crane() {
 
 export function buildTruck() {
   const body = new T.Group(),
-    wheels = tractor(body);
-  const { load, doors } = container(),
+    { wheels, lightCab, wipers } = tractor(body);
+  const { load, doors, cargo } = container(),
     lift = crane(),
     gate = new T.Group();
   const rear = new T.Group();
@@ -212,7 +243,7 @@ export function buildTruck() {
     block(gate, bumper, sign * 0.9, -0.089, 0.511, 0.095, 0.112, 1.24);
   }
   body.add(weld(rear), load, lift, weld(gate));
-  return { body, wheels, doors, load, lift, gate };
+  return { body, wheels, doors, load, lift, gate, lightCab, wipers, cargo };
 }
 
 export function buildParcel() {
@@ -230,12 +261,15 @@ export function buildParcel() {
       c.fillRect(rand() * 1024, rand() * 768, rand() * 3, 1.4);
     }
   });
+  kraft.roughness = 0.92;
+  kraft.metalness = 0;
   const tape = print(128, 1024, (c) => {
     c.fillStyle = '#ff4e08';
     c.fillRect(0, 0, 128, 1024);
     c.fillStyle = '#ffedde';
     for (let i = 0; i < 7; i++) mark(c, 18, i * 154, 90);
   });
+  tape.roughness = 0.25;
   const label = print(1024, 768, (c) => {
     c.fillStyle = '#fffcf4';
     c.fillRect(0, 0, 1024, 768);
@@ -265,6 +299,7 @@ export function buildParcel() {
     part(parcel, new T.PlaneGeometry(0.48, 0.12), stencil, 0.582 * s, -0.216, 0).rotation.y =
       (s * Math.PI) / 2;
   block(parcel, kraft, 0, 0, 0, 1.16, 0.804, 0.92, 0.019);
+  block(parcel, finish(0x5c381d), 0, 0.402, 0, 1.13, 0.001, 0.006);
   block(parcel, tape, -0.253, 0, 0, 0.118, 0.81, 0.928, 0.005);
   block(parcel, tape, 0.413, 0, 0, 0.118, 0.81, 0.928, 0.005);
   part(parcel, new T.PlaneGeometry(0.494, 0.37), label, 0.084, 0.407, 0.08).rotation.x =

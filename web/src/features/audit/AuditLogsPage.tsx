@@ -83,7 +83,7 @@ export function AuditLogsPage() {
                 Security &amp; Operations Audit Ledger
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full border border-flow-border bg-flow-surface px-2 py-0.5 text-[10px] font-semibold text-flow-muted">
-                <Lock className="h-3 w-3 text-flow-green" />
+                <Lock className="h-3 w-3 text-flow-signal" />
                 SHA-256 Hash-Chained
               </span>
             </div>
@@ -96,7 +96,7 @@ export function AuditLogsPage() {
             type="button"
             onClick={() => verifyMutation.mutate()}
             disabled={verifyMutation.isPending}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-flow-green bg-flow-green px-3 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-flow-green-dark disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-flow-signal bg-flow-signal px-3 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-flow-signal-dark disabled:opacity-60"
           >
             {verifyMutation.isPending ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -123,13 +123,13 @@ export function AuditLogsPage() {
             data-testid="audit-chain-verification-badge"
             className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
               verification.valid
-                ? 'border-emerald-200 bg-emerald-50/80 text-emerald-950'
+                ? 'border-flow-signal-border bg-flow-signal-pale/80 text-flow-signal-dark'
                 : 'border-red-200 bg-red-50 text-red-950'
             }`}
           >
             <div className="flex items-center gap-2.5">
               {verification.valid ? (
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-flow-accent" />
               ) : (
                 <ShieldX className="h-4 w-4 shrink-0 text-red-600" />
               )}
@@ -226,7 +226,7 @@ export function AuditLogsPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="fleet-table audit-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
@@ -273,10 +273,10 @@ export function AuditLogsPage() {
                           : 'hover:bg-flow-surface/70'
                       }
                     >
-                      <td className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
+                      <td data-label="Timestamp" className="whitespace-nowrap px-4 py-3 text-flow-muted tabular-nums">
                         {formatTimestamp(log.createdAt)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Actor" className="px-4 py-3">
                         <span className="font-semibold text-flow-ink">{log.actorUsername}</span>
                         {log.actorRole && (
                           <span className="ml-1.5 rounded bg-flow-surface px-1.5 py-0.5 text-[10px] font-medium text-flow-muted">
@@ -284,31 +284,31 @@ export function AuditLogsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Action" className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-semibold text-flow-green-dark">
+                          <span className="font-mono text-[11px] font-semibold text-flow-signal-dark">
                             {log.action}
                           </span>
                           {log.criticalEvent && (
-                            <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-800">
+                            <span className="rounded border border-flow-signal-border bg-flow-signal-pale px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-flow-signal-dark">
                               Chained
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-flow-ink-soft">
+                      <td data-label="Entity" className="px-4 py-3 text-flow-ink-soft">
                         {log.entityType}
                         {log.entityId ? ` #${log.entityId}` : ''}
                       </td>
-                      <td className="max-w-md px-4 py-3 text-flow-ink-soft">
+                      <td data-label="Details" className="max-w-md px-4 py-3 text-flow-ink-soft">
                         {log.details ?? '—'}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-flow-muted">
+                      <td data-label="Digest" className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-flow-muted">
                         <span title={log.entryHash ?? undefined}>
                           {shortHash(log.entryHash)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-flow-muted">
+                      <td data-label="IP address" className="px-4 py-3 font-mono text-[11px] text-flow-muted">
                         {log.ipAddress ?? '—'}
                       </td>
                     </tr>

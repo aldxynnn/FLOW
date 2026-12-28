@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { projectFinish } from './surfaces';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -32,7 +33,7 @@ export function block(
 ) {
   return part(
     parent,
-    r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d),
+    r ? new RoundedBoxGeometry(w, h, d, r >= 0.045 ? 3 : 1, r) : new T.BoxGeometry(w, h, d),
     mat,
     x,
     y,
@@ -104,7 +105,9 @@ export function weld(group: T.Group) {
     const source: T.BufferGeometry = mesh.geometry;
     const g = source.index ? source.toNonIndexed() : source;
     g.applyMatrix4(mesh.matrix);
-    if (!mesh.material.map) g.deleteAttribute('uv');
+    if (mesh.material.roughnessMap && !mesh.material.map) {
+      if (source.type !== 'LatheGeometry') projectFinish(g);
+    } else if (!mesh.material.map) g.deleteAttribute('uv');
     const list = byMaterial.get(mesh.material) ?? [];
     list.push(g);
     byMaterial.set(mesh.material, list);

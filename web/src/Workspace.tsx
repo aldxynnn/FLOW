@@ -28,7 +28,7 @@ export default function AuthenticatedWorkspace() {
   return (
     <ErrorBoundary
       fallbackTitle="Operations console encountered an error"
-      fallbackMessage="Reload the workspace to restore live telemetry and dispatch controls."
+      fallbackMessage="Reload the workspace to restore live updates and dispatch controls."
       onReset={handleRefreshAll}
     >
       <AppShell onRefreshAll={handleRefreshAll} onReconnectWs={reconnectNow}>

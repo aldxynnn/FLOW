@@ -34,6 +34,6 @@ export function canManageGeofences(role?: Role | null): boolean {
 
 export const VEHICLE_STATUS_LABELS: Record<VehicleStatus, string> = {
   AVAILABLE: 'Available',
-  ON_TRIP: 'On Trip (In Use)',
+  ON_TRIP: 'On trip',
   MAINTENANCE: 'Maintenance'
 };

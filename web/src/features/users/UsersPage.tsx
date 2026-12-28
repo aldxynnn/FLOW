@@ -77,7 +77,7 @@ export function UsersPage() {
         className="rounded-2xl border border-flow-border bg-white p-4 shadow-xs"
       >
         <div className="flex items-center gap-2 text-sm font-bold text-flow-ink">
-          <UserPlus className="h-4 w-4 text-flow-green" />
+          <UserPlus className="h-4 w-4 text-flow-signal" />
           Create Account
         </div>
         <div className="mt-3 grid gap-3 text-xs sm:grid-cols-4">
@@ -112,7 +112,7 @@ export function UsersPage() {
           <button
             type="submit"
             disabled={createMutation.isPending}
-            className="rounded-xl bg-flow-green px-4 py-2 font-semibold text-white hover:bg-flow-green-dark disabled:opacity-50"
+            className="rounded-xl bg-flow-signal px-4 py-2 font-semibold text-white hover:bg-flow-signal-dark disabled:opacity-50"
           >
             {createMutation.isPending ? 'Creating...' : 'Create User'}
           </button>
@@ -140,7 +140,7 @@ export function UsersPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-flow-border bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="fleet-table people-table overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-flow-border bg-flow-surface text-[11px] font-bold uppercase tracking-wider text-flow-muted">
               <tr>
@@ -172,20 +172,20 @@ export function UsersPage() {
               ) : (
                 users.map((u) => (
                   <tr key={u.id} className="hover:bg-flow-surface/70">
-                    <td className="px-4 py-3 font-bold text-flow-ink">{u.username}</td>
-                    <td className="px-4 py-3 font-medium text-flow-ink-soft">{u.role}</td>
-                    <td className="px-4 py-3">
+                    <td data-label="Username" className="px-4 py-3 font-bold text-flow-ink">{u.username}</td>
+                    <td data-label="Role" className="px-4 py-3 font-medium text-flow-ink-soft">{u.role}</td>
+                    <td data-label="Status" className="px-4 py-3">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                           u.enabled
-                            ? 'bg-emerald-50 text-emerald-800'
+                            ? 'bg-flow-signal-pale text-flow-signal-dark'
                             : 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         {u.enabled ? 'Active' : 'Disabled'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Action" className="px-4 py-3 text-right">
                       <button
                         type="button"
                         disabled={u.username === currentUser?.username || toggleMutation.isPending}

@@ -26,7 +26,7 @@ val debugApiBaseUrl = normalizeBaseUrl(
         .orElse(providers.environmentVariable("FLOW_DEBUG_API_BASE_URL"))
         .orElse(providers.gradleProperty("FLOW_API_BASE_URL"))
         .orElse(providers.environmentVariable("FLOW_API_BASE_URL"))
-        .orElse("http://10.0.2.2:8080/api/")
+        .orElse("https://flow-production-6d55181e.up.railway.app/api/")
         .get(),
     requireHttps = false,
     sourceName = "FLOW_DEBUG_API_BASE_URL"
@@ -49,6 +49,17 @@ val releaseApiBaseUrl = normalizeBaseUrl(
     requireHttps = true,
     sourceName = "FLOW_RELEASE_API_BASE_URL"
 )
+
+// Demo credentials are public in any APK that includes them.
+val demoPassword = providers.gradleProperty("FLOW_DEMO_PASSWORD")
+    .orElse(providers.environmentVariable("FLOW_DEMO_PASSWORD"))
+    .orElse("")
+    .get()
+
+fun buildConfigString(value: String): String {
+    require(value.none { it.isISOControl() }) { "Invalid control character in build configuration" }
+    return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}
 
 val releaseDemoMode = providers.gradleProperty("FLOW_DEMO_MODE")
     .orElse(providers.environmentVariable("FLOW_DEMO_MODE"))
@@ -78,23 +89,18 @@ android {
         debug {
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
-            buildConfigField("boolean", "DEMO_MODE", "true")
-            buildConfigField(
-                "String",
-                "API_BASE_URL",
-                "\"${debugApiBaseUrl.replace("\"", "\\\"")}\""
-            )
+            buildConfigField("boolean", "DEMO_MODE", demoPassword.isNotBlank().toString())
+            buildConfigField("String", "DEMO_PASSWORD", buildConfigString(demoPassword))
+            buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
         }
 
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            buildConfigField("boolean", "DEMO_MODE", releaseDemoMode.toString())
-            buildConfigField(
-                "String",
-                "API_BASE_URL",
-                "\"${releaseApiBaseUrl.replace("\"", "\\\"")}\""
-            )
+            val enableDemo = releaseDemoMode && demoPassword.isNotBlank()
+            buildConfigField("boolean", "DEMO_MODE", enableDemo.toString())
+            buildConfigField("String", "DEMO_PASSWORD", buildConfigString(if (enableDemo) demoPassword else ""))
+            buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
 
             proguardFiles(
                 getDefaultProguardFile(

@@ -2,6 +2,10 @@ package com.aldxynnn.flow.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.Color
+import com.aldxynnn.flow.BuildConfig
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,17 +18,15 @@ import androidx.compose.ui.unit.sp
 import com.aldxynnn.flow.core.session.Session
 import com.aldxynnn.flow.ui.Border
 import com.aldxynnn.flow.ui.FlowBackground
-import com.aldxynnn.flow.ui.FlowGreen
-import com.aldxynnn.flow.ui.FlowGreenDark
+import com.aldxynnn.flow.ui.FlowAccentDark
 import com.aldxynnn.flow.ui.FlowInk
-import com.aldxynnn.flow.ui.FlowInkSoft
 import com.aldxynnn.flow.ui.FlowSurface
 import com.aldxynnn.flow.ui.Muted
-import com.aldxynnn.flow.ui.SoftGreen
 
 @Composable
 fun ProfileScreen(
     session: Session?,
+    pendingOfflineCount: Int,
     onLogout: () -> Unit
 ) {
     val role = session?.role.orEmpty()
@@ -33,6 +35,7 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(FlowBackground)
+            .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -57,126 +60,46 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 ProfileInfoRow(label = "Access", value = roleDescription(role))
                 ProfileDivider()
-                ProfileInfoRow(label = "Authentication", value = "Keystore-encrypted JWT session")
+                ProfileInfoRow(label = "Signed in on", value = "This Android device")
                 ProfileDivider()
                 ProfileInfoRow(
-                    label = "Driver sync",
+                    label = "Trip updates",
                     value = if (role == "DRIVER") {
-                        "Room offline queue + WorkManager retry"
+                        if (pendingOfflineCount > 0) "$pendingOfflineCount waiting for a connection"
+                        else "All synced. Offline updates are sent when you reconnect."
                     } else {
-                        "Server-backed live data"
+                        "Refresh to get the latest fleet activity."
                     }
                 )
                 ProfileDivider()
-                ProfileInfoRow(label = "Data source", value = "Operational database")
+                ProfileInfoRow(label = "App version", value = BuildConfig.VERSION_NAME.removeSuffix("-debug"))
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = FlowSurface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Border)
+        if (pendingOfflineCount > 0) {
+            Text("You still have unsent updates. Reconnect before signing out.", color = FlowAccentDark, fontSize = 13.sp)
+        }
+        OutlinedButton(
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, Border),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowInk)
         ) {
-            Column(
-                modifier = Modifier.padding(15.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Session",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "You are signed in as ${session?.username ?: "User"}",
-                    color = FlowInkSoft,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                OutlinedButton(
-                    onClick = onLogout,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Border),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowInk)
-                ) {
-                    Text(
-                        text = "Sign out",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            Text(text = "Sign out", fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun ProfileHeader(username: String, role: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = FlowSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Border)
-    ) {
-        Row(
-            modifier = Modifier.padding(19.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(56.dp),
-                color = SoftGreen,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = username.take(1).uppercase(),
-                        color = FlowGreenDark,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .background(FlowGreen, RoundedCornerShape(50))
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "ACCOUNT",
-                        color = FlowGreenDark,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                }
-                Text(
-                    text = username,
-                    color = FlowInk,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = role.replace('_', ' '),
-                    color = Muted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+    FleetBanner {
+        Column(Modifier.padding(20.dp)) {
+            FreightLabel("Flow · ${role.replace('_', ' ')}", Color.White)
+            Spacer(Modifier.height(52.dp))
+            Text(username, color = Color.White, fontSize = 25.sp, lineHeight = 30.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+            Text("Fleet workspace", color = Color.White, fontSize = 13.sp)
         }
     }
 }
@@ -204,6 +127,6 @@ private fun roleDescription(role: String) = when (role) {
     "ADMIN" -> "Users and system access"
     "FLEET_MANAGER" -> "Fleet planning and trip creation"
     "DISPATCHER" -> "Live assignment and operations"
-    "DRIVER" -> "Assigned routes and GPS execution"
+    "DRIVER" -> "View routes, track trips and record deliveries"
     else -> "Standard access"
 }

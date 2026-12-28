@@ -8,8 +8,8 @@
 
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F4F6F8</item>
-        <item name="android:navigationBarColor">#F4F6F8</item>
+        <item name="android:statusBarColor">#F4F4F1</item>
+        <item name="android:navigationBarColor">#F4F4F1</item>
         <item name="android:windowActionModeOverlay">true</item>
 
     </style>
@@ -25,7 +25,7 @@
         name="Theme.FLOW.Starting"
         parent="Theme.SplashScreen">
 
-        <item name="windowSplashScreenBackground">#191B1E</item>
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
 
         <item name="windowSplashScreenAnimatedIcon">
             @drawable/flow_mark
