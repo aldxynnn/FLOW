@@ -10,6 +10,10 @@ kotlin.code.style=official
 # Release variant MUST use HTTPS (required for assembleRelease / bundleRelease):
 # FLOW_RELEASE_API_BASE_URL=https://flow-production-6d55181e.up.railway.app/api/
 
+# Release signing (prefer android/keystore.properties or environment variables; never commit secrets):
+# See android/keystore.properties.example for storeFile, storePassword, keyAlias, keyPassword.
+# Pass -PFLOW_REQUIRE_RELEASE_SIGNING=true to fail fast if release signing is not configured.
+
 # Optional public demo only. The value is readable from the APK.
 # FLOW_DEMO_PASSWORD=
 # For a dedicated demo release, also pass -PFLOW_DEMO_MODE=true at build time.
