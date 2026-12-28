@@ -197,6 +197,9 @@
     transform: none;
   }
 }
+.fleet-stats.driver-stats {
+  grid-template-columns: 1.8fr repeat(2, 1fr);
+}
 .fleet-stats {
   display: grid;
   grid-template-columns: 1.8fr repeat(4, 1fr);
@@ -562,6 +565,9 @@ button.fleet-stat:hover strong svg {
   }
   .fleet-board {
     grid-template-columns: 100%;
+  }
+  .fleet-stats.driver-stats {
+    grid-template-columns: repeat(2, 1fr);
   }
   .fleet-stats {
     grid-template-columns: repeat(4, 1fr);

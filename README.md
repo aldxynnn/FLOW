@@ -143,7 +143,7 @@ Full diagrams, file-level details, and design trade-offs are in [docs/ARCHITECTU
 | :--- | :--- | :---: |
 | Android | ViewModel, offline queue order, sync retry rules, token refresh under concurrent 401s, Room migration, image compression, safety scoring | 38 |
 | Backend | Auth/RBAC, trip lifecycle, geofences, audit chain, batch writer, demo maintenance, plus integration tests against real PostGIS (Testcontainers) | 68 |
-| Web | 39 unit and component tests (Vitest) and 11 browser scenarios for the tour, demo and dispatch workflows (Playwright) | 50 |
+| Web | 39 unit and component tests (Vitest) and 12 browser scenarios for the tour, demo, dispatch and driver workflows (Playwright) | 51 |
 
 ---
 
