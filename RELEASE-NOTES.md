@@ -16,8 +16,9 @@
 - **Direct Website APK Download & Documentation Overhaul:** Wired the landing tour's **Get the Android app** action to the stable GitHub Releases direct download URL (`FLOW-Android.apk`), fixed `.gitignore`'s unanchored `data/` pattern (recovering `TripRepositoryTest` into active CI coverage), replaced all pre-redesign screenshots with 21 optimized WebP captures, and expanded automated verification to **164 passing tests** (`68` backend, `45` Android, `39` web unit/component, `12` Playwright E2E).
 
 ### Compatibility & Installation Notes
-- **Package ID:** `com.aldxynnn.flow` (`versionName = 3.0.0`, `versionCode = 7`, `minSdk = 26`, `targetSdk = 37`).
-- **Upgrade note:** Earlier `v2.1.0`–`v2.2.2` preview APKs were debug-signed (`2.2.2-debug`). Because `v3.0.0` is a properly signed release APK (`DEBUG=false`), devices with `v2.1.0`–`v2.2.2` installed must uninstall the previous debug preview build before installing `v3.0.0` (devices on `v2.0.0` signed with the same release certificate can upgrade in place).
+- **Package ID:** `com.aldxynnn.flow` (`versionName = 3.0.0`, `versionCode = 7`, `minSdk = 26`, `targetSdk = 37`, `DEBUG = false`, R8 minified + resource shrunk, `2.73 MB`).
+- **Signing & Upgrade Note:** Signed with FLOW's PKCS12 4096-bit RSA release keystore (APK Signature Scheme v2 & v3, certificate SHA-256 `b6ef08bd7d960e2eaaa7b598f11199cd1bdcbf6c802dc4ee371103ad96e5cca6`). Earlier `v2.1.0`–`v2.2.2` preview builds were debug-signed (`2.2.2-debug`) and superseded `v2.0.0` used a retired JKS key; devices with any prior FLOW installation must uninstall the previous build once before installing `v3.0.0`. Future `v3.x+` releases signed with this release key will upgrade in place seamlessly.
+- **Artifact & Verification:** Attached on GitHub Releases as `FLOW-Android.apk` with companion `FLOW-Android.apk.sha256` (`71ceaf74b15a5d3e8d0d1beb57194091fa5743462c6ccc83d4a68fb0ac8c7ac1`).
 - **Backend compatibility:** Fully compatible with the existing Railway backend (`2.2.0`, Flyway `V1`–`V9`) at `https://flow-production-6d55181e.up.railway.app/api/`.
 
 ---
