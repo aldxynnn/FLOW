@@ -4,11 +4,11 @@ import { getMe } from './api/auth';
 import { ApiClientError } from './api/client';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastStack } from './components/common/ToastStack';
+import Tour from './features/tour/Tour';
 import { LoginPage } from './features/auth/LoginPage';
 import { useAuthStore } from './stores/authStore';
 
 const AuthenticatedWorkspace = lazy(() => import('./Workspace'));
-const Tour = lazy(() => import('./features/tour/Tour'));
 const PublicTrackingPage = lazy(() =>
   import('./features/tracking/PublicTrackingPage').then((m) => ({ default: m.PublicTrackingPage }))
 );

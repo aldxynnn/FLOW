@@ -50,7 +50,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('reduced motion keeps all tour actions without loading the 3D scene', async ({ page }) => {
+test('reduced motion keeps tour navigation and delivery actions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Driver app' }).click();
@@ -60,7 +60,6 @@ test('reduced motion keeps all tour actions without loading the 3D scene', async
     'href',
     'https://github.com/aldxynnn/FLOW/releases/latest/download/FLOW-Android.apk'
   );
-  await expect(page.locator('.tour-stage')).not.toHaveClass(/with-studio/);
   await page.getByRole('button', { name: 'Delivery', exact: true }).click();
   await expect(page.getByRole('link', { name: 'View sample delivery' })).toHaveAttribute(
     'href',
@@ -128,4 +127,59 @@ test('theme follows sign-in, demo, reload and customer tracking in a second tab'
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await customer.close();
+});
+
+test('mobile swipes move the scene continuously with either motion preference', async ({ browser }) => {
+  test.setTimeout(60000);
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce'
+  });
+  const client = await page.context().newCDPSession(page);
+  const stage = page.locator('.tour-stage');
+  const journey = () => stage.evaluate((el) => Number(el.style.getPropertyValue('--journey')));
+  await page.goto('/');
+  await expect(stage).toBeVisible();
+  await expect(stage).not.toHaveClass(/with-studio/);
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart', touchPoints: [{ x: 190, y: 510 }]
+  });
+  for (const y of [480, 430, 360, 310]) {
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x: 190, y }]
+    });
+  }
+  await expect.poll(journey).toBeGreaterThan(0.1);
+  expect(await journey()).toBeLessThan(0.5);
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(stage).toHaveClass(/with-studio/, { timeout: 25000 });
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    const position = reducedMotion === 'reduce' ? 0.35 : 1.25;
+    await page.evaluate((p) => window.scrollTo(0, innerHeight * p), position);
+    await expect.poll(journey, { timeout: 10000 }).toBeCloseTo(position, 2);
+    await expect(stage).toHaveClass(/with-studio/);
+  }
+  await page.close();
+});
+
+test('Play tour works on the first click before the model loads', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (/\/studio-[^/]+\.js$/.test(request.url())) requests.push(request.url());
+  });
+  await page.goto('/');
+  const play = page.getByRole('button', { name: 'Play tour' });
+  await expect(play).toBeVisible();
+  await page.locator('.tour-object img').evaluate((img) => (img as HTMLImageElement).decode());
+  expect(requests).toHaveLength(0);
+  await play.click();
+  const pause = page.getByRole('button', { name: 'Pause tour' });
+  await expect(pause).toBeVisible({ timeout: 20000 });
+  await pause.click();
+  await expect(play).toBeVisible();
+  await expect(page.locator('.tour-stage')).toHaveClass(/with-studio/);
+  expect(requests).toHaveLength(1);
 });

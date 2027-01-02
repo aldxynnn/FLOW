@@ -93,6 +93,7 @@ export default function Tour() {
   const [current, setCurrent] = useState(0);
   const [menu, setMenu] = useState(false);
   const [interactive, setInteractive] = useState(false);
+  const [available, setAvailable] = useState(() => Boolean(window.WebGL2RenderingContext));
   const night = useDarkMode();
   const initialNight = useRef(night);
   const [playing, setPlaying] = useState(false);
@@ -119,6 +120,7 @@ export default function Tour() {
       sheet = reel.current!,
       screen = canvas.current!;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let pending: 'play' | 'inspect' | undefined;
     let studio: Studio | undefined;
     let loading = false,
       disposed = false,
@@ -143,6 +145,7 @@ export default function Tour() {
       setPlaying(false);
     }
     function manual() {
+      pending = undefined;
       pause();
       elapsed = 0;
       zoomGoal = 0;
@@ -162,26 +165,27 @@ export default function Tour() {
     }
     function lost() {
       failed = true;
+      setAvailable(false);
       fallback();
     }
     async function loadStudio() {
-      if (loading || studio || failed || motion.matches || !window.WebGL2RenderingContext) return;
+      if (loading || studio || failed || disposed || !window.WebGL2RenderingContext) return;
       loading = true;
       try {
         const { createStudio } = await import('./studio');
-        if (disposed || motion.matches) return;
+        if (disposed || failed) return;
         studio = createStudio(screen);
         studio.resize();
-        angle = 0;
-        studio.render(progress, angle, dark);
+        if (pending) controls.current?.[pending]();
+        pending = undefined;
         schedule();
-        setInteractive(true);
       } catch {
         lost();
       } finally {
         loading = false;
       }
     }
+    let firstFrame = true;
     function tick(time: number) {
       const delta = Math.max(1, time - previous);
       const dt = Math.min(190, delta);
@@ -214,7 +218,7 @@ export default function Tour() {
       angle += (goal - angle) * (drag ? smooth : 1 - Math.exp(-dt / 180));
       if (motion.matches || Math.abs(target - progress) < 0.001) progress = target;
       if (Math.abs(angle - goal) < 0.001) angle = goal;
-      const p = motion.matches ? Math.round(progress) : progress;
+      const p = progress;
       const page = Math.round(p);
       setCurrent(page);
       surface.style.setProperty(
@@ -222,6 +226,8 @@ export default function Tour() {
         String(1 - 0.57 * clamp((Math.abs(p - page) - 0.19) * 3.25))
       );
       surface.style.setProperty('--journey', String(p));
+      // Give immediate scroll feedback while WebGL loads or if it is unavailable.
+      if (!studio) surface.style.setProperty('--poster-offset', (page - p) * 12 + '%');
       const moving =
         running ||
         wipeTime < 1.45 ||
@@ -232,6 +238,10 @@ export default function Tour() {
       if (studio) {
         try {
           studio.render(p, angle, dark, moving, close, mileage, wipe);
+          if (firstFrame) {
+            firstFrame = false;
+            setInteractive(true);
+          }
         } catch {
           lost();
         }
@@ -253,20 +263,20 @@ export default function Tour() {
         if (Math.abs(angle) > Math.PI) angle -= Math.sign(angle) * Math.PI * 2;
         goal = 0;
       }
+      if (next > 0 && !studio && !loading && !failed) void loadStudio();
       target = next;
       schedule();
     }
     function resize() {
-      if (motion.matches) fallback();
-      else if (studio) studio.resize();
-      else void loadStudio();
+      studio?.resize();
       if (running || elapsed > 0) {
         window.scrollTo({ top: (target * range()) / last, behavior: 'instant' });
         schedule();
       } else scroll();
     }
     function down(e: PointerEvent) {
-      if (!e.isPrimary || e.button !== 0 || !studio) return;
+      if (!e.isPrimary || e.button !== 0 || failed) return;
+      void loadStudio();
       if (running || elapsed > 0) {
         manual();
         zoomGoal = close > 0.5 ? 1 : 0;
@@ -289,6 +299,7 @@ export default function Tour() {
     function key(e: KeyboardEvent) {
       if (!['ArrowRight', 'ArrowLeft', 'Home'].includes(e.key)) return;
       e.preventDefault();
+      void loadStudio();
       if (running || elapsed > 0) manual();
       goal = e.key === 'Home' ? 0 : goal + ((e.key === 'ArrowLeft' ? -1 : 1) * Math.PI) / 8;
       if (zoomGoal) goal = Math.max(-1.2, Math.min(1.2, goal));
@@ -306,6 +317,11 @@ export default function Tour() {
     controls.current = {
       stop: manual,
       play() {
+        if (!studio) {
+          pending = 'play';
+          void loadStudio();
+          return;
+        }
         if (running) {
           pause();
           setCab(close > 0.5);
@@ -322,6 +338,11 @@ export default function Tour() {
         schedule();
       },
       inspect() {
+        if (!studio) {
+          pending = 'inspect';
+          void loadStudio();
+          return;
+        }
         const enter = zoomGoal < 0.5;
         manual();
         if (target > 0.001) {
@@ -335,6 +356,7 @@ export default function Tour() {
         schedule();
       },
       light(value) {
+        if (lighting !== Number(value)) void loadStudio();
         lighting = Number(value);
         schedule();
       },
@@ -355,11 +377,14 @@ export default function Tour() {
     screen.addEventListener('lostpointercapture', release);
     screen.addEventListener('keydown', key);
     motion.addEventListener('change', resize);
-    // Give the printed poster and the direct sign-in path priority over GPU setup.
+    // Keep the full-size poster until the first user interaction needs WebGL.
+    screen.addEventListener('pointermove', loadStudio, { once: true });
+    screen.addEventListener('focus', loadStudio);
+    if (initialNight.current) void loadStudio();
     scroll();
-    const warmup = window.setTimeout(resize, 450);
     return () => {
-      window.clearTimeout(warmup);
+      screen.removeEventListener('pointermove', loadStudio);
+      screen.removeEventListener('focus', loadStudio);
       disposed = true;
       controls.current = null;
       cancelAnimationFrame(frame);
@@ -453,7 +478,7 @@ export default function Tour() {
                   {chapter.action}
                   <ArrowRight size={19} />
                 </a>
-                {interactive && (
+                {available && (
                   <button className="film-control" onClick={() => controls.current?.play()}>
                     {playing ? (
                       <Pause size={15} fill="currentColor" />
@@ -463,12 +488,12 @@ export default function Tour() {
                     {playing ? 'Pause tour' : 'Play tour'}
                   </button>
                 )}
-                {!interactive && current === 0 && (
+                {!available && current === 0 && (
                   <button onClick={() => go(1)}>
                     Explore FLOW <ArrowRight size={16} />
                   </button>
                 )}
-                {current === last && !interactive && (
+                {current === last && !available && (
                   <a href="/demo">
                     Try demo <ArrowUpRight size={16} />
                   </a>
@@ -483,19 +508,19 @@ export default function Tour() {
             <canvas
               ref={canvas}
               role="img"
-              tabIndex={interactive ? 0 : -1}
+              tabIndex={available ? 0 : -1}
               aria-label={
                 chapter.name +
                 ' model. Drag or use left and right arrows to rotate. Home resets the view.'
               }
-              aria-hidden={!interactive}
+              aria-hidden={!available}
             />
             {interactive && current === 2 && (
               <span className="tour-pin" aria-hidden="true">
                 GPS &nbsp; B 9204 FLW
               </span>
             )}
-            {interactive && (
+            {available && (
               <div className="tour-rotate">
                 <span>
                   <Rotate3D size={19} /> Drag to rotate

@@ -12,6 +12,12 @@
   ],
   "headers": [
     {
+      "source": "/",
+      "headers": [
+        { "key": "Link", "value": "</assets/flow-hero.webp>; rel=preload; as=image; fetchpriority=high" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
